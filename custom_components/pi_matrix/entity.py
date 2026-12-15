@@ -1,9 +1,14 @@
 """Base entity."""
 
+from collections.abc import Awaitable
+from typing import Any
+
 from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .api import InvalidField, PiMatrixError
 from .const import DEFAULT_PORT, DOMAIN
 from .coordinator import PiMatrixCoordinator
 
@@ -31,3 +36,12 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
             sw_version=((c.data or {}).get("update") or {}).get("installed"),
             configuration_url=f"http://{host}:{port}/",
         )
+
+    async def _send(self, coro: Awaitable[Any]) -> Any:
+        """Await a client call, mapping client errors to HA errors."""
+        try:
+            return await coro
+        except InvalidField as err:
+            raise ServiceValidationError(f"{err.field}: {err.message}") from err
+        except PiMatrixError as err:
+            raise HomeAssistantError(f"pi-matrix request failed: {err}") from err

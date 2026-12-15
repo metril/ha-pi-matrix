@@ -1,0 +1,78 @@
+"""Playlist selector."""
+
+from homeassistant.components.select import SelectEntity
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .api import PiMatrixError
+from .api_models import Playlist
+from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
+from .entity import PiMatrixEntity
+
+PARALLEL_UPDATES = 1
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: PiMatrixConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    async_add_entities([PlaylistSelect(entry.runtime_data.coordinator)])
+
+
+class PlaylistSelect(PiMatrixEntity, SelectEntity):
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "playlist")
+        self._labels: dict[str, str] = {}  # playlist id -> option label
+        self._revision: int | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        await self._refresh()
+
+    async def _refresh(self) -> None:
+        revision = self.coordinator.data["library_revision"]
+        try:
+            playlists = await self.coordinator.client.playlists()
+        except PiMatrixError:
+            return  # retried on the next library event
+        self._revision = revision
+        self._labels = _labels(playlists)
+        self.async_write_ha_state()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        if self.coordinator.data["library_revision"] != self._revision:
+            self.coordinator.config_entry.async_create_background_task(
+                self.hass, self._refresh(), "pi_matrix playlists"
+            )
+        super()._handle_coordinator_update()
+
+    @property
+    def options(self) -> list[str]:
+        return list(self._labels.values())
+
+    @property
+    def current_option(self) -> str | None:
+        content = self.coordinator.data["panel"].get("content") or {}
+        if content.get("type") != "playlist":
+            return None
+        return self._labels.get(content["id"])
+
+    async def async_select_option(self, option: str) -> None:
+        pid = next((i for i, label in self._labels.items() if label == option), None)
+        if pid is None:
+            return
+        body = dict(self.coordinator.data["panel"])
+        body["content"] = {"type": "playlist", "id": pid}
+        await self._send(self.coordinator.client.put_panel(body))  # type: ignore[arg-type]
+
+
+def _labels(playlists: list[Playlist]) -> dict[str, str]:
+    counts: dict[str, int] = {}
+    for p in playlists:
+        counts[p["name"]] = counts.get(p["name"], 0) + 1
+    return {
+        p["id"]: p["name"] if counts[p["name"]] == 1 else f"{p['name']} ({p['id']})"
+        for p in playlists
+    }

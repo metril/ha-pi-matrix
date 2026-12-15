@@ -19,7 +19,13 @@ def default_state() -> dict[str, Any]:
         "power_settings": {},
         "display": {},
         "library_revision": 1,
-        "update": {},
+        "update": {"auto": False},
+        "fans": {
+            "fans": [
+                {"fault": False, "mode": {"mode": "auto"}, "percent": 30, "rpm": 900},
+                {"fault": False, "mode": {"mode": "auto"}, "percent": 30, "rpm": 900},
+            ]
+        },
     }
 
 
@@ -30,6 +36,7 @@ class FakePi:
         self.state: dict[str, Any] = default_state()
         self.pages: dict[str, dict] = {}
         self.playlists: dict[str, dict] = {}
+        self.curve = [{"percent": 20, "temp_c": 40.0}, {"percent": 100, "temp_c": 70.0}]
         self.calls: list[tuple[str, str, Any]] = []
         self.token = TOKEN
         self.code = CODE
@@ -123,7 +130,12 @@ class FakePi:
             return await self._events(request)
         if path == "/capabilities":
             return web.json_response(
-                {"panel": {"width": 64, "height": 64}, "unit_id": self.unit_id}
+                {
+                    "panel": {"width": 64, "height": 64},
+                    "unit_id": self.unit_id,
+                    "fans": 2,
+                    "strip_effects": ["solid", "rainbow", "breathe"],
+                }
             )
         if path == "/state":
             return web.json_response(self.state)
@@ -137,8 +149,13 @@ class FakePi:
                     {"field": "content.id", "message": "unknown page"}, status=422
                 )
             self.state[key] = body
+            await self.push({"type": key, "data": body})
             return web.json_response(body)
         if path.startswith("/fans/"):
+            if method == "GET":
+                return web.json_response(
+                    {"mode": {"mode": "auto"}, "curve": self.curve}
+                )
             return web.json_response(body or {"mode": "auto"})
         if path == "/pages":
             return web.json_response(list(self.pages.values()))
@@ -167,6 +184,8 @@ class FakePi:
         if path == "/system/update":
             if method == "POST":
                 return web.Response(status=202)
+            self.state["update"] = {**self.state["update"], "auto": body["auto"]}
+            await self.push({"type": "update", "data": self.state["update"]})
             return web.json_response({"auto": body["auto"]})
         return web.json_response({"error": "not found"}, status=404)
 
