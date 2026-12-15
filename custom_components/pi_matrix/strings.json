@@ -1,0 +1,42 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Connect to pi-matrix",
+        "description": "Enter the address of your pi-matrix.",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "Set up {name}?",
+        "description": "Found pi-matrix {name} at {host}. A pairing code will be shown on its panels in the next step."
+      },
+      "pair": {
+        "title": "Pair with {name}",
+        "description": "Enter the 6-digit code shown on the panels.",
+        "data": {
+          "code": "Pairing code"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Pair again with {name}",
+        "description": "The access token for {name} is no longer valid. A new pairing code will be shown on the panels in the next step."
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the pi-matrix.",
+      "invalid_code": "Wrong or expired code. Check the panels, or reopen this step for a new code.",
+      "too_many_attempts": "Too many attempts. Wait a while and try again."
+    },
+    "abort": {
+      "already_configured": "This pi-matrix is already configured.",
+      "cannot_connect": "Cannot reach the pi-matrix.",
+      "not_ipv4_address": "Only IPv4 addresses are supported.",
+      "reauth_successful": "Re-authentication was successful.",
+      "unique_id_mismatch": "This is a different pi-matrix than the one being re-authenticated."
+    }
+  }
+}
