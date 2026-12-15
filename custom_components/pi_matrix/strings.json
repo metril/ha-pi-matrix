@@ -92,6 +92,56 @@
       "reboot": {
         "name": "Reboot"
       }
+    },
+    "sensor": {
+      "fan_1_rpm": {
+        "name": "Fan 1 speed"
+      },
+      "fan_2_rpm": {
+        "name": "Fan 2 speed"
+      },
+      "temperature": {
+        "name": "Temperature"
+      },
+      "clock": {
+        "name": "CPU clock"
+      },
+      "core_voltage": {
+        "name": "Core voltage"
+      },
+      "load": {
+        "name": "Load"
+      },
+      "memory": {
+        "name": "Memory used"
+      },
+      "disk": {
+        "name": "Disk used"
+      }
+    },
+    "binary_sensor": {
+      "under_voltage": {
+        "name": "Under-voltage"
+      },
+      "throttled": {
+        "name": "Throttled"
+      },
+      "fan_1_problem": {
+        "name": "Fan 1 problem"
+      },
+      "fan_2_problem": {
+        "name": "Fan 2 problem"
+      }
+    },
+    "image": {
+      "preview": {
+        "name": "Preview"
+      }
+    },
+    "update": {
+      "firmware": {
+        "name": "Firmware"
+      }
     }
   }
 }

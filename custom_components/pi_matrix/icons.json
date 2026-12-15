@@ -1,18 +1,35 @@
 {
   "entity": {
     "light": {
-      "panel": { "default": "mdi:led-strip-variant" },
-      "strip": { "default": "mdi:led-strip" }
+      "panel": {
+        "default": "mdi:led-strip-variant"
+      },
+      "strip": {
+        "default": "mdi:led-strip"
+      }
     },
     "fan": {
-      "fan_1": { "default": "mdi:fan" },
-      "fan_2": { "default": "mdi:fan" }
+      "fan_1": {
+        "default": "mdi:fan"
+      },
+      "fan_2": {
+        "default": "mdi:fan"
+      }
     },
     "select": {
-      "playlist": { "default": "mdi:playlist-play" }
+      "playlist": {
+        "default": "mdi:playlist-play"
+      }
     },
     "switch": {
-      "auto_update": { "default": "mdi:update" }
+      "auto_update": {
+        "default": "mdi:update"
+      }
+    },
+    "image": {
+      "preview": {
+        "default": "mdi:television-guide"
+      }
     }
   }
 }
