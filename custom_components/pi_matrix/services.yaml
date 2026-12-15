@@ -1,0 +1,63 @@
+send_notification:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: pi_matrix
+    text:
+      selector:
+        text:
+    color:
+      selector:
+        color_rgb:
+    icon:
+      selector:
+        text:
+    image_url:
+      selector:
+        text:
+    duration_s:
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 3600
+          unit_of_measurement: s
+    urgent:
+      default: false
+      selector:
+        boolean:
+show_image:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: pi_matrix
+    url:
+      required: true
+      selector:
+        text:
+    duration_s:
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 3600
+          unit_of_measurement: s
+    urgent:
+      default: false
+      selector:
+        boolean:
+show_page:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: pi_matrix
+    page:
+      required: true
+      selector:
+        text:

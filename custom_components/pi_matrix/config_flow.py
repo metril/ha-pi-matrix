@@ -5,13 +5,20 @@ from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
 from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .api import CodeError, PiMatrixClient, PiMatrixError, RateLimited
-from .const import DEFAULT_PORT, DOMAIN
+from .const import CONF_INFO_ENTITIES, DEFAULT_PORT, DOMAIN
 
 CONF_TOKEN = "token"
 CONF_CODE = "code"
@@ -20,8 +27,42 @@ CODE_RE = re.compile(r"\d{6}")
 CODE_SCHEMA = vol.Schema({vol.Required(CONF_CODE): str})
 
 
+MAX_INFO_ENTITIES = 64
+
+
+class PiMatrixOptionsFlow(OptionsFlowWithReload):
+    """Pick the entities shown as info pages."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if len(user_input[CONF_INFO_ENTITIES]) > MAX_INFO_ENTITIES:
+                errors[CONF_INFO_ENTITIES] = "too_many_entities"
+            else:
+                return self.async_create_entry(data=user_input)
+        current = (user_input or self.config_entry.options).get(CONF_INFO_ENTITIES, [])
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_INFO_ENTITIES, default=current): EntitySelector(
+                        EntitySelectorConfig(multiple=True)
+                    )
+                }
+            ),
+            errors=errors,
+        )
+
+
 class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> PiMatrixOptionsFlow:
+        return PiMatrixOptionsFlow()
 
     def __init__(self) -> None:
         self._host = ""

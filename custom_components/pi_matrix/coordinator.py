@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -62,6 +63,12 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
         self.auth_failed = False
         self.setup_done = False
         self._task: asyncio.Task | None = None
+        self._full_listeners: list[Callable[[], None]] = []
+
+    def async_add_full_listener(self, cb: Callable[[], None]) -> Callable[[], None]:
+        """Call `cb` on every `full` event (first connect and each reconnect)."""
+        self._full_listeners.append(cb)
+        return lambda: self._full_listeners.remove(cb)
 
     def apply(self, event: Event) -> None:
         """Merge one event into the state and notify listeners."""
@@ -79,6 +86,9 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
             else:
                 return
         self.async_set_updated_data(data)
+        if kind == "full":
+            for cb in list(self._full_listeners):
+                cb()
 
     def async_start(self) -> None:
         self._task = self.config_entry.async_create_background_task(

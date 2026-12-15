@@ -1,0 +1,126 @@
+"""Action tests."""
+
+import pytest
+from aiohttp import web
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+
+from custom_components.pi_matrix.const import DOMAIN
+
+from .test_controls import calls
+from .test_coordinator import fast_backoff, setup  # noqa: F401
+
+
+@pytest.fixture
+async def img_server(socket_enabled):
+    big = b"x" * (5 * 1024 * 1024)
+
+    async def small(_):
+        return web.Response(body=b"\x89PNG-small", content_type="image/png")
+
+    async def huge(_):
+        return web.Response(body=big, content_type="image/png")
+
+    async def redir(_):
+        raise web.HTTPFound("ftp://example.invalid/x.png")
+
+    app = web.Application()
+    app.router.add_get("/small.png", small)
+    app.router.add_get("/huge.png", huge)
+    app.router.add_get("/redir.png", redir)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", 0).start()
+    yield f"http://127.0.0.1:{runner.addresses[0][1]}"
+    await runner.cleanup()
+
+
+async def call(hass, service, entry, **data):
+    await hass.services.async_call(
+        DOMAIN,
+        service,
+        {"config_entry_id": entry.entry_id, **data},
+        blocking=True,
+    )
+
+
+async def test_send_notification(hass: HomeAssistant, fake_pi):
+    entry = await setup(hass, fake_pi)
+    await call(
+        hass,
+        "send_notification",
+        entry,
+        text="hi",
+        color=[1, 2, 3],
+        duration_s=5,
+        urgent=True,
+    )
+    body = calls(fake_pi, "POST", "/notifications")[-1]
+    assert body == {
+        "text": "hi",
+        "color": {"r": 1, "g": 2, "b": 3},
+        "duration_s": 5,
+        "urgent": True,
+    }
+
+
+async def test_needs_text_or_image(hass, fake_pi):
+    entry = await setup(hass, fake_pi)
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "send_notification", entry, duration_s=5)
+
+
+async def test_image_url(hass, fake_pi, img_server):
+    entry = await setup(hass, fake_pi)
+    await call(hass, "send_notification", entry, image_url=img_server + "/small.png")
+    assert calls(fake_pi, "POST", "/media")
+    media = [c for c in fake_pi.calls if c[1] == "/media"]
+    assert media and calls(fake_pi, "POST", "/notifications")[-1]["image"] == "m1"
+    await call(hass, "show_image", entry, url=img_server + "/small.png")
+    assert len(calls(fake_pi, "POST", "/notifications")) == 2
+
+
+async def test_image_too_big(hass, fake_pi, img_server):
+    entry = await setup(hass, fake_pi)
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "show_image", entry, url=img_server + "/huge.png")
+    assert not calls(fake_pi, "POST", "/media")
+
+
+@pytest.mark.parametrize("path", ["ftp://example.invalid/a.png", "/redir.png"])
+async def test_bad_scheme(hass, fake_pi, img_server, path):
+    entry = await setup(hass, fake_pi)
+    url = path if "://" in path else img_server + path
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "show_image", entry, url=url)
+    assert not calls(fake_pi, "POST", "/media")
+
+
+async def test_unknown_entry(hass, fake_pi):
+    await setup(hass, fake_pi)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN,
+            "show_page",
+            {"config_entry_id": "nope", "page": "clock"},
+            blocking=True,
+        )
+
+
+async def test_queue_full(hass, fake_pi):
+    entry = await setup(hass, fake_pi)
+    fake_pi.fail_next("/notifications", 429)
+    with pytest.raises(HomeAssistantError, match="notification queue full"):
+        await call(hass, "send_notification", entry, text="x")
+
+
+async def test_show_page(hass, fake_pi):
+    entry = await setup(hass, fake_pi)
+    await call(hass, "show_page", entry, page="clock")
+    assert calls(fake_pi, "PUT", "/panel")[-1]["content"] == {
+        "type": "page",
+        "id": "clock",
+    }
+    fake_pi.fail_next("/panel", 422, {"field": "content.id", "message": "unknown"})
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "show_page", entry, page="bad")
