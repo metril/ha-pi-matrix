@@ -90,6 +90,7 @@ async def test_revoke_starts_reauth_once_and_stops(hass: HomeAssistant, fake_pi)
         seen = fake_pi.ws_attempts
         await asyncio.sleep(0.1)
         await hass.async_block_till_done()
+    assert not entry.runtime_data.coordinator.last_update_success
     assert reauth.call_count == 1
     assert fake_pi.ws_attempts == seen
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -113,6 +114,18 @@ async def test_unload_cancels_listener(hass: HomeAssistant, fake_pi):
     task = c._task
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert task.done()
+
+
+async def test_malformed_event_reconnects(hass: HomeAssistant, fake_pi, caplog):
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    await fake_pi.push({"type": "library", "data": {}})
+    await until(hass, lambda: fake_pi.ws_attempts >= 2 and c.last_update_success)
+    assert "Bad event" in caplog.text
+    assert not c._task.done()
+    await fake_pi.push({"type": "stats", "data": {"cpu": 2}})
+    await until(hass, lambda: c.data["stats"] == {"cpu": 2})
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 FULL = {"panel": {"on": True}, "stats": {}, "library_revision": 1}

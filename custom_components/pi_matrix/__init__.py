@@ -2,7 +2,7 @@
 
 import asyncio
 
-from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN
+from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -12,7 +12,7 @@ from .api import AuthError, CannotConnect, PiMatrixClient, PiMatrixError
 from .const import DEFAULT_PORT, SETUP_TIMEOUT
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator, PiMatrixRuntime
 
-PLATFORMS: list = []
+PLATFORMS: list[Platform] = []
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -37,7 +37,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
     coordinator.async_start()
     try:
         async with asyncio.timeout(SETUP_TIMEOUT):
-            await coordinator.first_full.wait()
+            await coordinator.got_first_full.wait()
     except TimeoutError as err:
         await coordinator.async_stop()
         raise ConfigEntryNotReady("no state from the Pi") from err

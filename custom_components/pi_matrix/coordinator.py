@@ -58,7 +58,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
         self.client = client
         self.capabilities = capabilities
         self.unit_id: str = capabilities["unit_id"]
-        self.first_full = asyncio.Event()
+        self.got_first_full = asyncio.Event()
         self.auth_failed = False
         self.setup_done = False
         self._task: asyncio.Task | None = None
@@ -101,14 +101,18 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
                         step = 0
                     self.apply(event)
                     if event["type"] == "full":
-                        self.first_full.set()
-            except AuthError:
+                        self.got_first_full.set()
+            except AuthError as exc:
                 self.auth_failed = True
-                self.first_full.set()
+                self.got_first_full.set()
+                self.async_set_update_error(exc)
                 if self.setup_done:
                     self.config_entry.async_start_reauth(self.hass)
                 return
             except PiMatrixError as exc:
+                err = exc
+            except Exception as exc:
+                _LOGGER.exception("Bad event from the Pi, reconnecting")
                 err = exc
             self.async_set_update_error(err or PiMatrixError("event stream closed"))
             await asyncio.sleep(BACKOFF[min(step, len(BACKOFF) - 1)])
