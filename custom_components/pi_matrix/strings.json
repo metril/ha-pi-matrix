@@ -46,5 +46,52 @@
       "unique_id_mismatch": "This is a different pi-matrix than the one being re-authenticated.",
       "already_in_progress": "Setup is already in progress for this pi-matrix."
     }
+  },
+  "entity": {
+    "light": {
+      "panel": {
+        "name": "Panel"
+      },
+      "strip": {
+        "name": "Strip"
+      }
+    },
+    "fan": {
+      "fan_1": {
+        "name": "Fan 1",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "Auto"
+            }
+          }
+        }
+      },
+      "fan_2": {
+        "name": "Fan 2",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "Auto"
+            }
+          }
+        }
+      }
+    },
+    "select": {
+      "playlist": {
+        "name": "Playlist"
+      }
+    },
+    "switch": {
+      "auto_update": {
+        "name": "Auto update"
+      }
+    },
+    "button": {
+      "reboot": {
+        "name": "Reboot"
+      }
+    }
   }
 }
