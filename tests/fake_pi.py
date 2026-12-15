@@ -42,6 +42,7 @@ class FakePi:
         self.code = CODE
         self.unit_id = "unit-0001"
         self.revoked = False
+        self.push_delay = 0.0
         self.ws_attempts = 0
         self._fail: dict[str, list[tuple[int, Any]]] = {}
         self._ws: list[web.WebSocketResponse] = []
@@ -84,6 +85,10 @@ class FakePi:
     async def push(self, event: dict[str, Any]) -> None:
         for ws in list(self._ws):
             await ws.send_json(event)
+
+    async def _late(self, key: str, body: Any) -> None:
+        await asyncio.sleep(self.push_delay)
+        await self.push({"type": key, "data": body})
 
     async def drop_ws(self) -> None:
         for ws in list(self._ws):
@@ -149,7 +154,12 @@ class FakePi:
                     {"field": "content.id", "message": "unknown page"}, status=422
                 )
             self.state[key] = body
-            await self.push({"type": key, "data": body})
+            if self.push_delay:
+                task = asyncio.get_running_loop().create_task(self._late(key, body))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
+            else:
+                await self.push({"type": key, "data": body})
             return web.json_response(body)
         if path.startswith("/fans/"):
             if method == "GET":

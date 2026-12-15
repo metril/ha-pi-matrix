@@ -45,3 +45,11 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
             raise ServiceValidationError(f"{err.field}: {err.message}") from err
         except PiMatrixError as err:
             raise HomeAssistantError(f"pi-matrix request failed: {err}") from err
+
+    async def _put_settings(self, key: str, coro: Awaitable[Any]) -> None:
+        """Send a panel/strip PUT and store the reply before the push arrives."""
+        result = await self._send(coro)
+        if isinstance(result, dict):
+            data = dict(self.coordinator.data)
+            data[key] = result
+            self.coordinator.async_set_updated_data(data)  # type: ignore[arg-type]

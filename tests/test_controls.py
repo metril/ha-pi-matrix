@@ -73,14 +73,20 @@ async def test_fans(hass: HomeAssistant, fake_pi):
         "curve": fake_pi.curve,
     }
     await svc(hass, "fan", "set_preset_mode", "fan.matrix_fan_2", preset_mode="auto")
-    assert calls(fake_pi, "PUT", "/fans/2")[-1] == {"mode": {"mode": "auto"}}
+    assert calls(fake_pi, "PUT", "/fans/2")[-1] == {
+        "mode": {"mode": "auto"},
+        "curve": fake_pi.curve,
+    }
     await svc(hass, "fan", "turn_off", "fan.matrix_fan_2")
     assert calls(fake_pi, "PUT", "/fans/2")[-1]["mode"] == {
         "mode": "manual",
         "percent": 0,
     }
     await svc(hass, "fan", "turn_on", "fan.matrix_fan_2")
-    assert calls(fake_pi, "PUT", "/fans/2")[-1] == {"mode": {"mode": "auto"}}
+    assert calls(fake_pi, "PUT", "/fans/2")[-1] == {
+        "mode": {"mode": "auto"},
+        "curve": fake_pi.curve,
+    }
 
 
 async def test_fans_null_unavailable(hass: HomeAssistant, fake_pi):
@@ -168,3 +174,20 @@ async def test_all_unavailable_on_ws_drop(hass: HomeAssistant, fake_pi):
     await until(
         hass, lambda: all(hass.states.get(e).state != "unavailable" for e in ents)
     )
+
+
+async def test_back_to_back_calls_both_stick(hass: HomeAssistant, fake_pi):
+    fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
+    fake_pi.state["panel"] = {
+        "on": True,
+        "brightness": 50,
+        "content": {"type": "blank"},
+    }
+    await setup(hass, fake_pi)
+    fake_pi.push_delay = 0.1
+    await svc(hass, "select", "select_option", "select.matrix_playlist", option="Day")
+    await svc(hass, "light", "turn_on", "light.matrix_panel", brightness=255)
+    last = calls(fake_pi, "PUT", "/panel")[-1]
+    assert last["content"] == {"type": "playlist", "id": "a"}
+    assert last["brightness"] == 100
+    await until(hass, lambda: not fake_pi._tasks)
