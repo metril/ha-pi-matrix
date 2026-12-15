@@ -1,0 +1,16 @@
+[project]
+name = "pi-matrix-ha"
+version = "0"
+requires-python = ">=3.14"
+
+[dependency-groups]
+dev = ["pytest-homeassistant-custom-component", "pytest-xdist", "ruff", "datamodel-code-generator"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -n auto"
+asyncio_mode = "auto"
+
+[tool.ruff]
+target-version = "py314"
+extend-exclude = ["app", "web", "os", "bench", "docs"]
