@@ -78,7 +78,7 @@ class PiMatrixFan(PiMatrixEntity, FanEntity):
         await self._put({"mode": "manual", "percent": p}, keep_curve=True)
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
-        await self._put({"mode": AUTO})
+        await self._put({"mode": AUTO}, keep_curve=True)
 
     async def async_turn_on(
         self,

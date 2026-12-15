@@ -2,6 +2,7 @@
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import PiMatrixError
@@ -25,17 +26,26 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
         super().__init__(coordinator, "playlist")
         self._labels: dict[str, str] = {}  # playlist id -> option label
         self._revision: int | None = None
+        self._loading = False
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         await self._refresh()
 
     async def _refresh(self) -> None:
-        revision = self.coordinator.data["library_revision"]
+        if self._loading:
+            return
+        self._loading = True
         try:
-            playlists = await self.coordinator.client.playlists()
-        except PiMatrixError:
-            return  # retried on the next library event
+            revision = self.coordinator.data["library_revision"]
+            try:
+                playlists = await self.coordinator.client.playlists()
+            except PiMatrixError:
+                return  # retried on the next coordinator update
+        finally:
+            self._loading = False
+        if self._revision is not None and revision < self._revision:
+            return  # stale result
         self._revision = revision
         self._labels = _labels(playlists)
         self.async_write_ha_state()
@@ -62,10 +72,10 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         pid = next((i for i, label in self._labels.items() if label == option), None)
         if pid is None:
-            return
+            raise ServiceValidationError(f"Unknown playlist: {option}")
         body = dict(self.coordinator.data["panel"])
         body["content"] = {"type": "playlist", "id": pid}
-        await self._send(self.coordinator.client.put_panel(body))  # type: ignore[arg-type]
+        await self._put_settings("panel", self.coordinator.client.put_panel(body))  # type: ignore[arg-type]
 
 
 def _labels(playlists: list[Playlist]) -> dict[str, str]:
