@@ -3374,6 +3374,7 @@
         "type": "object",
         "description": "Snapshot of Pi health figures.",
         "required": [
+          "temp_c",
           "clock_mhz",
           "load_1m",
           "mem_used_pct",
