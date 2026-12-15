@@ -64,6 +64,10 @@ class InvalidField(PiMatrixError):
         self.message = message
 
 
+class TooLarge(PiMatrixError):
+    """413: upload over the size limit."""
+
+
 class QuotaFull(PiMatrixError):
     """507: storage quota exhausted."""
 
@@ -106,6 +110,8 @@ class PiMatrixClient:
             raise RateLimited
         if s == 409:
             raise Conflict(body)
+        if s == 413:
+            raise TooLarge
         if s == 422:
             d = body if isinstance(body, dict) else {}
             raise InvalidField(str(d.get("field", "")), str(d.get("message", "")))

@@ -8,9 +8,28 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .api import InvalidField, PiMatrixError
+from .api import Conflict, InvalidField, PiMatrixError, QuotaFull, RateLimited, TooLarge
 from .const import DEFAULT_PORT, DOMAIN
 from .coordinator import PiMatrixCoordinator
+
+
+def to_ha_error(err: PiMatrixError) -> HomeAssistantError:
+    """Map a client error to a clear Home Assistant error."""
+    if isinstance(err, InvalidField):
+        return ServiceValidationError(f"{err.field}: {err.message}")
+    if isinstance(err, Conflict):
+        body = err.body if isinstance(err.body, dict) else {}
+        refs = body.get("referrers")
+        if refs:
+            return HomeAssistantError(f"in use by: {', '.join(map(str, refs))}")
+        return HomeAssistantError("conflict with the current pi-matrix state")
+    if isinstance(err, RateLimited):
+        return HomeAssistantError("pi-matrix is rate limiting requests, try again")
+    if isinstance(err, TooLarge):
+        return ServiceValidationError("upload is too large (limit 4 MiB)")
+    if isinstance(err, QuotaFull):
+        return HomeAssistantError("pi-matrix storage is full")
+    return HomeAssistantError(f"pi-matrix request failed: {err}")
 
 
 class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
@@ -41,10 +60,8 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
         """Await a client call, mapping client errors to HA errors."""
         try:
             return await coro
-        except InvalidField as err:
-            raise ServiceValidationError(f"{err.field}: {err.message}") from err
         except PiMatrixError as err:
-            raise HomeAssistantError(f"pi-matrix request failed: {err}") from err
+            raise to_ha_error(err) from err
 
     async def _put_settings(self, key: str, coro: Awaitable[Any]) -> None:
         """Send a panel/strip PUT and store the reply before the push arrives."""

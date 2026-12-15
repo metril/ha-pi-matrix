@@ -7,3 +7,4 @@ API_BASE = "/api/v1"
 REQUEST_TIMEOUT = 10
 WS_IDLE_TIMEOUT = 75  # Pi pings every 30 s
 SETUP_TIMEOUT = 10
+CONF_INFO_ENTITIES = "info_entities"
