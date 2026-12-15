@@ -282,7 +282,7 @@
             }
           },
           "429": {
-            "description": "More than 5 starts in a minute",
+            "description": "More than 5 starts in a minute, or the wrong-code budget is used up",
             "content": {
               "application/json": {
                 "schema": {
