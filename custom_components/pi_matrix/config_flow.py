@@ -1,5 +1,6 @@
 """Config flow: manual host, zeroconf discovery, pairing and reauth."""
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -15,6 +16,7 @@ from .const import DEFAULT_PORT, DOMAIN
 CONF_TOKEN = "token"
 CONF_CODE = "code"
 CLIENT_NAME = "Home Assistant"
+CODE_RE = re.compile(r"\d{6}")
 CODE_SCHEMA = vol.Schema({vol.Required(CONF_CODE): str})
 
 
@@ -54,7 +56,9 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_HOST, default=self._host): str,
-                    vol.Required(CONF_PORT, default=self._port): int,
+                    vol.Required(CONF_PORT, default=self._port): vol.All(
+                        int, vol.Range(min=1, max=65535)
+                    ),
                 }
             ),
             errors=errors,
@@ -84,6 +88,7 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         if user_input is not None:
             return await self.async_step_pair()
+        self._set_confirm_only()
         return self.async_show_form(
             step_id="zeroconf_confirm",
             description_placeholders={"name": self._title, "host": self._host},
@@ -95,8 +100,11 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         client = self._client()
         if user_input is not None:
+            code = user_input[CONF_CODE].strip()
             try:
-                token = await client.pair(user_input[CONF_CODE].strip(), CLIENT_NAME)
+                if not CODE_RE.fullmatch(code):
+                    raise CodeError
+                token = await client.pair(code, CLIENT_NAME)
             except CodeError:
                 errors["base"] = "invalid_code"
             except RateLimited:
@@ -121,15 +129,8 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _finish(self, token: str) -> ConfigFlowResult:
         if self.source == "reauth":
-            entry = self._get_reauth_entry()
-            try:
-                health = await self._client().health()
-            except PiMatrixError:
-                return self.async_abort(reason="cannot_connect")
-            await self.async_set_unique_id(health["unit_id"])
-            self._abort_if_unique_id_mismatch()
             return self.async_update_reload_and_abort(
-                entry, data_updates={CONF_TOKEN: token}
+                self._get_reauth_entry(), data_updates={CONF_TOKEN: token}
             )
         return self.async_create_entry(
             title=self._title,
@@ -148,6 +149,12 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         if user_input is not None:
+            try:
+                health = await self._client().health()
+            except PiMatrixError:
+                return self.async_abort(reason="cannot_connect")
+            await self.async_set_unique_id(health["unit_id"], raise_on_progress=False)
+            self._abort_if_unique_id_mismatch()
             return await self.async_step_pair()
         return self.async_show_form(
             step_id="reauth_confirm",
