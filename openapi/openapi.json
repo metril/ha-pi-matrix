@@ -289,18 +289,18 @@
         "parameters": [
           {
             "name": "name",
-            "in": "path",
+            "in": "query",
             "description": "Display name, at most 64 characters.",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
             "name": "temporary",
-            "in": "path",
+            "in": "query",
             "description": "Temporary media is kept in memory only (at most 8 items).",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "boolean"
             }
