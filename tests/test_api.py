@@ -78,8 +78,6 @@ async def test_upload_notify_preview(fake_pi, session):
     assert await c.preview() == b"\x89PNG"
 
 
-# aiohttp 3.14 re-arms the client ws heartbeat timer during close().
-@pytest.mark.parametrize("expected_lingering_timers", [True])
 async def test_events_first_is_full(fake_pi, session):
     c = client(fake_pi, session)
     gen = c.events()

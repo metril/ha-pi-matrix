@@ -1,9 +1,54 @@
 """The pi-matrix integration."""
 
+import asyncio
+
+from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
+
+from .api import AuthError, CannotConnect, PiMatrixClient, PiMatrixError
+from .const import DEFAULT_PORT, SETUP_TIMEOUT
+from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator, PiMatrixRuntime
+
+PLATFORMS: list = []
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Set up the integration (entry setup comes later)."""
     return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> bool:
+    client = PiMatrixClient(
+        async_get_clientsession(hass),
+        entry.data[CONF_HOST],
+        entry.data.get(CONF_PORT, DEFAULT_PORT),
+        entry.data[CONF_TOKEN],
+    )
+    try:
+        caps = await client.capabilities()
+    except AuthError as err:
+        raise ConfigEntryAuthFailed from err
+    except (CannotConnect, PiMatrixError) as err:
+        raise ConfigEntryNotReady(str(err)) from err
+
+    coordinator = PiMatrixCoordinator(hass, entry, client, caps)
+    coordinator.async_start()
+    try:
+        async with asyncio.timeout(SETUP_TIMEOUT):
+            await coordinator.first_full.wait()
+    except TimeoutError as err:
+        await coordinator.async_stop()
+        raise ConfigEntryNotReady("no state from the Pi") from err
+    if coordinator.auth_failed:
+        raise ConfigEntryAuthFailed
+    coordinator.setup_done = True
+    entry.runtime_data = PiMatrixRuntime(coordinator, client)
+    entry.async_on_unload(coordinator.async_stop)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
