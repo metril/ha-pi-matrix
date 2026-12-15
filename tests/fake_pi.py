@@ -1,7 +1,6 @@
 """In-process fake of the Pi HTTP/WebSocket API for tests."""
 
 import asyncio
-import json
 from typing import Any
 
 from aiohttp import WSMsgType, web
@@ -38,6 +37,7 @@ class FakePi:
         self.revoked = False
         self._fail: dict[str, list[tuple[int, Any]]] = {}
         self._ws: list[web.WebSocketResponse] = []
+        self._tasks: set[asyncio.Task] = set()
         self._runner: web.AppRunner | None = None
         self.host = "127.0.0.1"
         self.port = 0
@@ -69,7 +69,9 @@ class FakePi:
         """Make every later request 401 and close the open sockets."""
         self.revoked = True
         for ws in list(self._ws):
-            asyncio.get_running_loop().create_task(ws.close(code=4401))
+            task = asyncio.get_running_loop().create_task(ws.close(code=4401))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
 
     async def push(self, event: dict[str, Any]) -> None:
         for ws in list(self._ws):
@@ -179,7 +181,7 @@ class FakePi:
         return web.json_response(body)
 
     async def _events(self, request: web.Request) -> web.StreamResponse:
-        ws = web.WebSocketResponse(heartbeat=30)
+        ws = web.WebSocketResponse(heartbeat=None)
         await ws.prepare(request)
         self._ws.append(ws)
         await ws.send_json({"type": "full", "data": self.state})
@@ -193,4 +195,4 @@ class FakePi:
         return ws
 
 
-__all__ = ["CODE", "TOKEN", "FakePi", "json"]
+__all__ = ["CODE", "TOKEN", "FakePi"]

@@ -1,5 +1,6 @@
 """REST and WebSocket client for the pi-matrix API."""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from typing import Any
@@ -138,8 +139,6 @@ class PiMatrixClient:
                 await self._raise(resp)
                 if raw:
                     return await resp.read()
-                if resp.status == 204 or not resp.content_length and resp.status == 202:
-                    return None
                 return await _body(resp)
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CannotConnect(str(err)) from err
@@ -152,6 +151,8 @@ class PiMatrixClient:
 
     async def pair(self, code: str, name: str) -> str:
         res = await self._req("POST", "/pair", json_body={"code": code, "name": name})
+        if not isinstance(res, dict) or not isinstance(res.get("token"), str):
+            raise PiMatrixError("unexpected pairing response")
         self._token = res["token"]
         return res["token"]
 
@@ -220,12 +221,13 @@ class PiMatrixClient:
     async def events(self) -> AsyncIterator[Event]:
         """Yield events until the socket closes; raises AuthError on a 401."""
         try:
-            ws = await self._session.ws_connect(
-                self._base + "/events",
-                headers=self._headers,
-                heartbeat=WS_HEARTBEAT,
-                timeout=aiohttp.ClientWSTimeout(ws_close=REQUEST_TIMEOUT),
-            )
+            async with asyncio.timeout(REQUEST_TIMEOUT):
+                ws = await self._session.ws_connect(
+                    self._base + "/events",
+                    headers=self._headers,
+                    heartbeat=WS_HEARTBEAT,
+                    timeout=aiohttp.ClientWSTimeout(ws_close=REQUEST_TIMEOUT),
+                )
         except aiohttp.WSServerHandshakeError as err:
             if err.status == 401:
                 raise AuthError from err
@@ -236,9 +238,10 @@ class PiMatrixClient:
             async for msg in ws:
                 if msg.type is aiohttp.WSMsgType.TEXT:
                     try:
-                        yield json.loads(msg.data)
+                        event = json.loads(msg.data)
                     except ValueError:
                         continue
+                    yield event
                 elif msg.type in (
                     aiohttp.WSMsgType.CLOSE,
                     aiohttp.WSMsgType.CLOSING,
@@ -248,5 +251,7 @@ class PiMatrixClient:
                     break
             if ws.close_code in AUTH_CLOSE:
                 raise AuthError
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise CannotConnect(str(err)) from err
         finally:
             await ws.close()
