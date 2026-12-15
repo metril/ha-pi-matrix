@@ -87,6 +87,60 @@
       }
     },
     "/fans/{n}": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "get_fan",
+        "parameters": [
+          {
+            "name": "n",
+            "in": "path",
+            "description": "Fan number, 1 or 2",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FanSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "n is not 1 or 2",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
       "put": {
         "tags": [
           "settings"
@@ -189,6 +243,675 @@
         },
         "security": [
           {}
+        ]
+      }
+    },
+    "/media": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "list_media",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MediaInfo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "upload_media",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Display name, at most 64 characters.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "temporary",
+            "in": "query",
+            "description": "Temporary media is kept in memory only (at most 8 items).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "PNG, JPEG or GIF bytes, at most 4 MiB",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Media quota full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/media/{id}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "get_media",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stored file with its own content type; immutable",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "delete_media",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pages that show it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InUse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "Showing one first, then queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationInfo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Notification"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queued"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid, or `icon`/`image` is unknown media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Queue full (16)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "clear",
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/notifications/{id}": {
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "dismiss",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/pages": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "list_pages",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Page"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/pages/{id}": {
+      "put": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "put_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Page id, must equal the body id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Page"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Replaced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Page limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "delete_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Used by playlists (or `panel`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InUse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/pages/{id}/data": {
+      "patch": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "patch_page_data",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
         ]
       }
     },
@@ -355,6 +1078,187 @@
         ]
       }
     },
+    "/playlists": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "list_playlists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Playlist"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/playlists/{id}": {
+      "put": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "put_playlist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Playlist id, must equal the body id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Playlist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Replaced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Playlist"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Playlist"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Playlist limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "delete_playlist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`panel` while the panel shows it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InUse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/power": {
       "put": {
         "tags": [
@@ -404,6 +1308,137 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/preview": {
+      "get": {
+        "tags": [
+          "preview"
+        ],
+        "operationId": "get_preview",
+        "parameters": [
+          {
+            "name": "scale",
+            "in": "query",
+            "description": "Integer 1-8, default 4.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Last frame, after white balance, before the power limit",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "preview"
+        ],
+        "operationId": "post_preview",
+        "parameters": [
+          {
+            "name": "scale",
+            "in": "query",
+            "description": "Integer 1-8, default 4.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Page"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The page at t=0, white balanced; not shown on the panel",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid page, or unknown `media`/`icon`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
                 }
               }
             }
@@ -576,6 +1611,50 @@
         ]
       }
     },
+    "/system/backup": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "get_backup",
+        "responses": {
+          "200": {
+            "description": "Settings, library and persistent media. Never tokens, Wi-Fi or SSH keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Another backup or restore is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/system/reboot": {
       "post": {
         "tags": [
@@ -587,6 +1666,92 @@
             "description": "Rebooting in about 1 s"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/system/restore": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Replaced settings, library and media"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over 96 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing was changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Another backup or restore is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Does not fit the quotas",
             "content": {
               "application/json": {
                 "schema": {
@@ -673,9 +1838,62 @@
   },
   "components": {
     "schemas": {
+      "Backup": {
+        "type": "object",
+        "required": [
+          "format",
+          "app_version",
+          "settings",
+          "library",
+          "media"
+        ],
+        "properties": {
+          "app_version": {
+            "type": "string"
+          },
+          "format": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Always 1.",
+            "minimum": 0
+          },
+          "library": {
+            "$ref": "#/components/schemas/Library"
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupMedia"
+            },
+            "description": "Persistent media only."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Settings"
+          }
+        }
+      },
+      "BackupMedia": {
+        "type": "object",
+        "required": [
+          "info",
+          "data_b64"
+        ],
+        "properties": {
+          "data_b64": {
+            "type": "string",
+            "description": "The stored file (PNG or GIF), base64."
+          },
+          "info": {
+            "$ref": "#/components/schemas/MediaInfo"
+          }
+        }
+      },
       "Capabilities": {
         "type": "object",
         "required": [
+          "page_types",
+          "limits",
+          "media_used",
           "content_types",
           "strip_effects",
           "panel",
@@ -700,6 +1918,18 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits"
+          },
+          "media_used": {
+            "$ref": "#/components/schemas/MediaUsage"
+          },
+          "page_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "panel": {
             "$ref": "#/components/schemas/PanelSize"
@@ -789,6 +2019,42 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "page"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "playlist"
+                ]
+              }
+            }
           }
         ]
       },
@@ -807,6 +2073,43 @@
           "temp_c": {
             "type": "number",
             "format": "float"
+          }
+        }
+      },
+      "DisplayStatus": {
+        "type": "object",
+        "required": [
+          "source",
+          "queued"
+        ],
+        "properties": {
+          "notification": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "playlist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
           }
         }
       },
@@ -955,6 +2258,52 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/DisplayStatus"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "display"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "type": "object",
+                "required": [
+                  "revision"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  }
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "library"
+                ]
+              }
+            }
           }
         ],
         "description": "Adjacently tagged (`{\"type\": ..., \"data\": ...}`) because `Fans` carries an Option."
@@ -1095,9 +2444,14 @@
           "strip",
           "stats",
           "power",
-          "power_settings"
+          "power_settings",
+          "display",
+          "library_revision"
         ],
         "properties": {
+          "display": {
+            "$ref": "#/components/schemas/DisplayStatus"
+          },
           "fans": {
             "oneOf": [
               {
@@ -1107,6 +2461,11 @@
                 "type": "null"
               }
             ]
+          },
+          "library_revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           },
           "panel": {
             "$ref": "#/components/schemas/PanelSettings"
@@ -1139,6 +2498,496 @@
             "type": "string"
           }
         }
+      },
+      "InUse": {
+        "type": "object",
+        "description": "409 body: ids of what still uses the thing being deleted (`panel` when the panel shows it).",
+        "required": [
+          "referrers"
+        ],
+        "properties": {
+          "referrers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Library": {
+        "type": "object",
+        "properties": {
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Page"
+            },
+            "default": []
+          },
+          "playlists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Playlist"
+            },
+            "default": []
+          }
+        }
+      },
+      "Limits": {
+        "type": "object",
+        "required": [
+          "upload_bytes",
+          "media_items",
+          "media_bytes",
+          "pages",
+          "playlists",
+          "playlist_items",
+          "notifications"
+        ],
+        "properties": {
+          "media_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "media_items": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "notifications": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "pages": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "playlist_items": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "playlists": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "upload_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "MediaInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "width",
+          "height",
+          "frames",
+          "bytes",
+          "animated",
+          "temporary"
+        ],
+        "properties": {
+          "animated": {
+            "type": "boolean"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "frames": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "temporary": {
+            "type": "boolean"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "MediaUsage": {
+        "type": "object",
+        "required": [
+          "items",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "items": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/Rgb"
+          },
+          "duration_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "urgent": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NotificationInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "notification"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "notification": {
+            "$ref": "#/components/schemas/Notification"
+          },
+          "shown_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Milliseconds since the controller started; `None` while still queued.",
+            "minimum": 0
+          }
+        }
+      },
+      "Page": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PageKind"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "duration_s": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "PageData": {
+        "type": "object",
+        "description": "Live data pushed into a page without a full rewrite.",
+        "properties": {
+          "percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float"
+          },
+          "points": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "float"
+            }
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PageKind": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "color",
+              "type"
+            ],
+            "properties": {
+              "color": {
+                "$ref": "#/components/schemas/Rgb"
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "label",
+              "value",
+              "unit",
+              "color",
+              "type"
+            ],
+            "properties": {
+              "color": {
+                "$ref": "#/components/schemas/Rgb"
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "value"
+                ]
+              },
+              "unit": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "icon",
+              "color",
+              "type"
+            ],
+            "properties": {
+              "color": {
+                "$ref": "#/components/schemas/Rgb"
+              },
+              "icon": {
+                "type": "string"
+              },
+              "text": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "icon"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "media",
+              "type"
+            ],
+            "properties": {
+              "media": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "image"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "label",
+              "percent",
+              "color",
+              "bar",
+              "type"
+            ],
+            "properties": {
+              "bar": {
+                "$ref": "#/components/schemas/Rgb"
+              },
+              "color": {
+                "$ref": "#/components/schemas/Rgb"
+              },
+              "label": {
+                "type": "string"
+              },
+              "percent": {
+                "type": "number",
+                "format": "float"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "progress"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "label",
+              "points",
+              "color",
+              "type"
+            ],
+            "properties": {
+              "color": {
+                "$ref": "#/components/schemas/Rgb"
+              },
+              "label": {
+                "type": "string"
+              },
+              "max": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "float"
+              },
+              "min": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "float"
+              },
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "format": "float"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "graph"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "h24",
+              "seconds",
+              "date",
+              "color",
+              "type"
+            ],
+            "properties": {
+              "color": {
+                "$ref": "#/components/schemas/Rgb"
+              },
+              "date": {
+                "type": "boolean"
+              },
+              "h24": {
+                "type": "boolean"
+              },
+              "seconds": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "clock"
+                ]
+              }
+            }
+          }
+        ]
       },
       "PairRequest": {
         "type": "object",
@@ -1222,6 +3071,47 @@
           }
         }
       },
+      "Playlist": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "items"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistItem"
+            }
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaylistItem": {
+        "type": "object",
+        "required": [
+          "page"
+        ],
+        "properties": {
+          "duration_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "page": {
+            "type": "string"
+          }
+        }
+      },
       "PowerEstimate": {
         "type": "object",
         "required": [
@@ -1288,6 +3178,19 @@
           }
         }
       },
+      "Queued": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "Rgb": {
         "type": "object",
         "required": [
@@ -1310,6 +3213,95 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "fans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FanSettings"
+            },
+            "default": [
+              {
+                "curve": [
+                  {
+                    "percent": 30,
+                    "temp_c": 40.0
+                  },
+                  {
+                    "percent": 50,
+                    "temp_c": 55.0
+                  },
+                  {
+                    "percent": 100,
+                    "temp_c": 70.0
+                  }
+                ],
+                "mode": {
+                  "mode": "auto"
+                }
+              },
+              {
+                "curve": [
+                  {
+                    "percent": 30,
+                    "temp_c": 40.0
+                  },
+                  {
+                    "percent": 50,
+                    "temp_c": 55.0
+                  },
+                  {
+                    "percent": 100,
+                    "temp_c": 70.0
+                  }
+                ],
+                "mode": {
+                  "mode": "auto"
+                }
+              }
+            ]
+          },
+          "panel": {
+            "$ref": "#/components/schemas/PanelSettings",
+            "default": {
+              "brightness": 100,
+              "content": {
+                "type": "blank"
+              },
+              "on": true,
+              "white_balance": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          },
+          "power": {
+            "$ref": "#/components/schemas/PowerSettings",
+            "default": {
+              "full_white_a_per_panel": 4.0,
+              "j1_budget_a": 7.0,
+              "lead_budget_a": 3.799999952316284,
+              "pi_reserve_a": 1.5,
+              "strip_ma_per_led": 60.0
+            }
+          },
+          "strip": {
+            "$ref": "#/components/schemas/StripSettings",
+            "default": {
+              "brightness": 128,
+              "color": {
+                "b": 255,
+                "g": 255,
+                "r": 255
+              },
+              "effect": "solid",
+              "on": false
+            }
           }
         }
       },
@@ -1351,6 +3343,16 @@
             ]
           }
         }
+      },
+      "Source": {
+        "type": "string",
+        "enum": [
+          "override",
+          "notification",
+          "page",
+          "playlist",
+          "content"
+        ]
       },
       "SshKeys": {
         "type": "object",
