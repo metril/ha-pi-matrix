@@ -190,7 +190,7 @@ class PiMatrixClient:
         return await self._req("PATCH", f"/pages/{id}/data", json_body=d)
 
     async def delete_page(self, id: str) -> None:
-        await self._req("DELETE", f"/pages/{id}")
+        await self._req("DELETE", f"/pages/{id}", allow=(404,))
 
     async def playlists(self) -> list[Playlist]:
         return await self._req("GET", "/playlists")
@@ -199,7 +199,7 @@ class PiMatrixClient:
         return await self._req("PUT", f"/playlists/{p['id']}", json_body=p)
 
     async def delete_playlist(self, id: str) -> None:
-        await self._req("DELETE", f"/playlists/{id}")
+        await self._req("DELETE", f"/playlists/{id}", allow=(404,))
 
     async def upload_media(self, data: bytes, name: str, temporary: bool) -> MediaInfo:
         return await self._req(

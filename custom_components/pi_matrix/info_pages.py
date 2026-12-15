@@ -16,7 +16,7 @@ from homeassistant.core import (
 )
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
-from .api import Conflict, PiMatrixError, QuotaFull
+from .api import Conflict, InvalidField, PiMatrixError, QuotaFull
 from .api_models import Page
 from .coordinator import PiMatrixCoordinator
 
@@ -25,10 +25,14 @@ _LOGGER = logging.getLogger(__name__)
 PLAYLIST_ID = "ha"
 PLAYLIST_NAME = "Home Assistant"
 PREFIX = "ha_"
-MAX_ENTITIES = 64
 RATE_S = 1.0
 VALUE_LEN = 16
 _BAD = re.compile(r"[^a-z0-9_-]")
+_CTRL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _clean(text: str) -> str:
+    return _CTRL.sub(" ", text)
 
 
 def page_id(entity_id: str) -> str:
@@ -44,6 +48,7 @@ def format_value(state: str) -> str:
     """Fit a state into the 16-char value field."""
     if state in ("unavailable", "unknown"):
         return "--"
+    state = _clean(state)
     if len(state) <= VALUE_LEN:
         return state
     try:
@@ -54,18 +59,18 @@ def format_value(state: str) -> str:
         out = f"{num:.{decimals}f}"
         if len(out) <= VALUE_LEN:
             return out
-    return state[:VALUE_LEN]
+    return f"{num:.8g}"
 
 
 def page_for(state: State) -> Page:
-    name = state.attributes.get("friendly_name") or state.entity_id
+    name = _clean(str(state.attributes.get("friendly_name") or state.entity_id))
     return {
         "id": page_id(state.entity_id),
-        "name": str(name)[:32],
+        "name": name[:32],
         "type": "value",
-        "label": str(name)[:32],
+        "label": name[:32],
         "value": format_value(state.state),
-        "unit": str(state.attributes.get("unit_of_measurement") or "")[:8],
+        "unit": _clean(str(state.attributes.get("unit_of_measurement") or ""))[:8],
         "color": {"r": 255, "g": 255, "b": 255},
         "duration_s": 10,
     }  # type: ignore[return-value]
@@ -90,6 +95,7 @@ class InfoPages:
         self._pending: dict[str, str] = {}
         self._pages: dict[str, Page] = {}  # entity_id -> last sent page
         self._warned_full = False
+        self._patch_locks: dict[str, asyncio.Lock] = {}
 
     @property
     def _client(self):
@@ -139,31 +145,47 @@ class InfoPages:
         return self.hass.states.get(entity_id) or State(entity_id, "unavailable")
 
     async def _put_page(self, entity_id: str) -> bool:
-        """PUT one page; False when the Pi is out of storage."""
-        page = page_for(self._state(entity_id))
-        try:
-            await self._client.put_page(page)
-        except QuotaFull:
-            if not self._warned_full:
-                self._warned_full = True
-                _LOGGER.warning("pi-matrix storage is full; info pages not added")
-            return False
-        except PiMatrixError as err:
-            _LOGGER.warning("Could not write info page %s: %s", page["id"], err)
-            self._pages.pop(entity_id, None)
-            return True
-        self._pages[entity_id] = page
+        """PUT one page. False when skipped (storage full or rejected)."""
+        for _ in range(2):
+            page = page_for(self._state(entity_id))
+            try:
+                await self._client.put_page(page)
+            except QuotaFull:
+                if not self._warned_full:
+                    self._warned_full = True
+                    _LOGGER.warning("pi-matrix storage is full; info pages not added")
+                return False
+            except InvalidField as err:
+                _LOGGER.warning("Info page %s rejected: %s", page["id"], err)
+                self._pages.pop(entity_id, None)
+                return False
+            self._pages[entity_id] = page
+            # A state change during the PUT was ignored; catch up.
+            cur = page_for(self._state(entity_id))
+            if (cur["label"], cur["unit"]) != (page["label"], page["unit"]):
+                continue
+            if cur["value"] != page["value"]:
+                self._push_value(entity_id, page["id"], cur["value"])
+            break
         return True
 
     async def _reconcile(self) -> None:
+        playlists = await self._client.playlists()
+        prev = next((p for p in playlists if p.get("id") == PLAYLIST_ID), None)
+        owned = {i["page"] for i in (prev or {}).get("items", [])}
+        owned |= {p["id"] for p in self._pages.values()}
+        existing = {p.get("id") for p in await self._client.pages()}
         self._pages = {}
         ids: list[str] = []
         for eid in self._ids:
-            if not await self._put_page(eid):
-                break
-            if eid in self._pages:
-                ids.append(self._pages[eid]["id"])
-        if ids:
+            pid = page_id(eid)
+            if pid not in existing and self._warned_full:
+                continue  # storage full: only update pages already there
+            if await self._put_page(eid) and eid in self._pages:
+                ids.append(pid)
+        if not self._ids:
+            await self._delete_playlist()
+        elif ids:
             await self._client.put_playlist(
                 {
                     "id": PLAYLIST_ID,
@@ -172,14 +194,12 @@ class InfoPages:
                 }
             )
         else:
-            await self._delete_playlist()
-        for page in await self._client.pages():
-            pid = page.get("id", "")
-            if pid.startswith(PREFIX) and pid not in ids:
-                try:
-                    await self._client.delete_page(pid)
-                except PiMatrixError as err:
-                    _LOGGER.warning("Could not remove info page %s: %s", pid, err)
+            return
+        for pid in owned - set(ids):
+            try:
+                await self._client.delete_page(pid)
+            except PiMatrixError as err:
+                _LOGGER.warning("Could not remove info page %s: %s", pid, err)
 
     async def _delete_playlist(self) -> None:
         try:
@@ -217,8 +237,7 @@ class InfoPages:
         self._send(eid, pid, value)
 
     def _send(self, eid: str, pid: str, value: str) -> None:
-        self._pages[eid]["value"] = value
-        self._spawn(self._patch(pid, value))
+        self._spawn(self._patch(eid, pid, value))
 
         async def _cooldown(_: Any) -> None:
             self._timers.pop(pid, None)
@@ -228,8 +247,13 @@ class InfoPages:
 
         self._timers[pid] = async_call_later(self.hass, RATE_S, _cooldown)
 
-    async def _patch(self, pid: str, value: str) -> None:
-        try:
-            await self._client.patch_page_data(pid, {"value": value})
-        except PiMatrixError as err:
-            _LOGGER.debug("Could not update info page %s: %s", pid, err)
+    async def _patch(self, eid: str, pid: str, value: str) -> None:
+        lock = self._patch_locks.setdefault(pid, asyncio.Lock())
+        async with lock:
+            try:
+                await self._client.patch_page_data(pid, {"value": value})
+            except PiMatrixError as err:
+                _LOGGER.debug("Could not update info page %s: %s", pid, err)
+                return
+            if eid in self._pages:
+                self._pages[eid]["value"] = value

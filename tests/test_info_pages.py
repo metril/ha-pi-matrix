@@ -174,3 +174,66 @@ async def test_options_flow(hass, fake_pi):
     assert entry.options == {"info_entities": ["sensor.a"]}
     await hass.async_block_till_done()
     await until(hass, lambda: "ha" in fake_pi.playlists)
+
+
+async def test_no_entities_no_warning(hass, fake_pi, caplog):
+    await start(hass, fake_pi, [])
+    await until(hass, lambda: ("GET", "/pages", None) in fake_pi.calls)
+    await hass.async_block_till_done()
+    assert "Could not" not in caplog.text
+
+
+async def test_quota_new_page_keeps_existing(hass, fake_pi):
+    for e in ("a", "b", "c"):
+        hass.states.async_set(f"sensor.{e}", "1")
+    entry = await start(hass, fake_pi, ["sensor.a", "sensor.c"])
+    await until(hass, lambda: "ha" in fake_pi.playlists)
+    fake_pi.fail_next("/pages/ha_sensor_b", 507)
+    hass.config_entries.async_update_entry(
+        entry, options={"info_entities": ["sensor.b", "sensor.a", "sensor.c"]}
+    )
+    await hass.config_entries.async_reload(entry.entry_id)
+    await until(
+        hass,
+        lambda: (
+            [i["page"] for i in fake_pi.playlists["ha"]["items"]]
+            == ["ha_sensor_a", "ha_sensor_c"]
+        ),
+    )
+    assert {"ha_sensor_a", "ha_sensor_c"} <= set(fake_pi.pages)
+    assert not [c for c in fake_pi.calls if c[0] == "DELETE"]
+
+
+async def test_transient_error_deletes_nothing(hass, fake_pi):
+    hass.states.async_set("sensor.a", "1")
+    entry = await start(hass, fake_pi, ["sensor.a"])
+    await until(hass, lambda: "ha" in fake_pi.playlists)
+    fake_pi.fail_next("/pages/ha_sensor_a", 503)
+    await fake_pi.drop_ws()
+    await until(hass, lambda: fake_pi.ws_attempts >= 2)
+    await hass.async_block_till_done()
+    assert "ha_sensor_a" in fake_pi.pages and "ha" in fake_pi.playlists
+    assert not [c for c in fake_pi.calls if c[0] == "DELETE"]
+    assert entry.runtime_data.info_pages is not None
+
+
+async def test_user_ha_page_kept(hass, fake_pi):
+    fake_pi.pages["ha_mine"] = {"id": "ha_mine"}
+    await start(hass, fake_pi, [])
+    await until(hass, lambda: ("GET", "/pages", None) in fake_pi.calls)
+    assert "ha_mine" in fake_pi.pages
+
+
+async def test_sanitising():
+    from homeassistant.core import State
+
+    from custom_components.pi_matrix.info_pages import page_for
+
+    assert format_value("a\nb\x00c") == "a b c"
+    assert len(format_value("1" * 30)) <= 16
+    p = page_for(
+        State(
+            "sensor.a", "1", {"friendly_name": "x\ty", "unit_of_measurement": "\x07C"}
+        )
+    )
+    assert p["label"] == "x y" and p["unit"] == " C"

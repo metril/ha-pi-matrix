@@ -75,7 +75,7 @@ async def _fetch_image(hass: HomeAssistant, url: str) -> bytes:
                         url = urljoin(url, loc)
                         continue
                     if resp.status != 200:
-                        raise ServiceValidationError(
+                        raise HomeAssistantError(
                             f"image download failed: HTTP {resp.status}"
                         )
                     if (resp.content_length or 0) > MAX_IMAGE:
