@@ -67,6 +67,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Already 8 event sockets open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -86,7 +96,7 @@
           {
             "name": "n",
             "in": "path",
-            "description": "Fan number, 1 or 2",
+            "description": "Fan number, 1 or 2; checked before the body",
             "required": true,
             "schema": {
               "type": "integer",
@@ -125,7 +135,7 @@
             }
           },
           "404": {
-            "description": "n is not 1 or 2",
+            "description": "n is not 1 or 2 (also when non-numeric)",
             "content": {
               "application/json": {
                 "schema": {
@@ -228,6 +238,16 @@
               }
             }
           },
+          "429": {
+            "description": "20 wrong codes in the last hour; the current code is cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "500": {
             "content": {
               "application/json": {
@@ -245,11 +265,21 @@
         "tags": [
           "pairing"
         ],
-        "summary": "Show a 6-digit pairing code on the panels for 120 s. Replaces any earlier code.",
+        "summary": "Show a 6-digit pairing code on the panels for 120 s. A live code is never replaced:\na new one is possible only after it expired, was used or was cancelled.",
         "operationId": "pair_start",
         "responses": {
           "204": {
             "description": "Code is shown on the panels"
+          },
+          "409": {
+            "description": "A code is already live",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "429": {
             "description": "More than 5 starts in a minute",
