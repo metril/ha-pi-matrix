@@ -1,9 +1,12 @@
 """Playlist selector."""
 
+from datetime import datetime
+
 from homeassistant.components.select import SelectEntity
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 
 from .api import PiMatrixError
 from .api_models import Playlist
@@ -11,6 +14,7 @@ from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
 from .entity import PiMatrixEntity
 
 PARALLEL_UPDATES = 1
+DEBOUNCE_S = 2.0
 
 
 async def async_setup_entry(
@@ -27,10 +31,29 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
         self._labels: dict[str, str] = {}  # playlist id -> option label
         self._revision: int | None = None
         self._loading = False
+        self._timer: CALLBACK_TYPE | None = None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         await self._refresh()
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._timer:
+            self._timer()
+            self._timer = None
+
+    @callback
+    def _schedule(self) -> None:
+        """Coalesce a burst of library events into one refresh."""
+        if self._timer is None:
+            self._timer = async_call_later(self.hass, DEBOUNCE_S, self._fire)
+
+    @callback
+    def _fire(self, _now: datetime) -> None:
+        self._timer = None
+        self.coordinator.config_entry.async_create_background_task(
+            self.hass, self._refresh(), "pi_matrix playlists"
+        )
 
     async def _refresh(self) -> None:
         if self._loading:
@@ -49,13 +72,13 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
         self._revision = revision
         self._labels = _labels(playlists)
         self.async_write_ha_state()
+        if self.coordinator.data["library_revision"] != revision:
+            self._schedule()  # changed while loading
 
     @callback
     def _handle_coordinator_update(self) -> None:
         if self.coordinator.data["library_revision"] != self._revision:
-            self.coordinator.config_entry.async_create_background_task(
-                self.hass, self._refresh(), "pi_matrix playlists"
-            )
+            self._schedule()
         super()._handle_coordinator_update()
 
     @property

@@ -95,6 +95,7 @@ class InfoPages:
         self._pending: dict[str, str] = {}
         self._pages: dict[str, Page] = {}  # entity_id -> last sent page
         self._warned_full = False
+        self._existing: set[str] = set()
         self._patch_locks: dict[str, asyncio.Lock] = {}
 
     @property
@@ -154,6 +155,10 @@ class InfoPages:
                 if not self._warned_full:
                     self._warned_full = True
                     _LOGGER.warning("pi-matrix storage is full; info pages not added")
+                if page["id"] in self._existing:
+                    # Already on the Pi: keep it (stale), only new pages are skipped.
+                    self._pages.setdefault(entity_id, page)
+                    return True
                 return False
             except InvalidField as err:
                 _LOGGER.warning("Info page %s rejected: %s", page["id"], err)
@@ -172,9 +177,14 @@ class InfoPages:
     async def _reconcile(self) -> None:
         playlists = await self._client.playlists()
         prev = next((p for p in playlists if p.get("id") == PLAYLIST_ID), None)
-        owned = {i["page"] for i in (prev or {}).get("items", [])}
+        owned = {
+            i["page"]
+            for i in (prev or {}).get("items", [])
+            if i["page"].startswith(PREFIX)
+        }
         owned |= {p["id"] for p in self._pages.values()}
         existing = {p.get("id") for p in await self._client.pages()}
+        self._existing = existing
         self._pages = {}
         ids: list[str] = []
         for eid in self._ids:
@@ -257,3 +267,30 @@ class InfoPages:
                 return
             if eid in self._pages:
                 self._pages[eid]["value"] = value
+
+
+async def async_cleanup(client: Any) -> None:
+    """Best-effort removal of the `ha` playlist and its ha_ pages from the Pi."""
+    try:
+        playlists = await client.playlists()
+        prev = next((p for p in playlists if p.get("id") == PLAYLIST_ID), None)
+        owned = [
+            i["page"]
+            for i in (prev or {}).get("items", [])
+            if i["page"].startswith(PREFIX)
+        ]
+        if prev is not None:
+            try:
+                await client.delete_playlist(PLAYLIST_ID)
+            except Conflict:
+                panel = dict((await client.state()).get("panel") or {})
+                panel["content"] = {"type": "blank"}
+                await client.put_panel(panel)
+                await client.delete_playlist(PLAYLIST_ID)
+        for pid in owned:
+            try:
+                await client.delete_page(pid)
+            except PiMatrixError:
+                pass
+    except (PiMatrixError, TimeoutError, OSError) as err:
+        _LOGGER.debug("Could not clean up info pages: %s", err)

@@ -11,7 +11,7 @@ from homeassistant.helpers.typing import ConfigType
 from .api import AuthError, CannotConnect, PiMatrixClient, PiMatrixError
 from .const import CONF_INFO_ENTITIES, DEFAULT_PORT, SETUP_TIMEOUT
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator, PiMatrixRuntime
-from .info_pages import InfoPages
+from .info_pages import InfoPages, async_cleanup
 from .services import async_setup_services
 
 PLATFORMS: list[Platform] = [
@@ -65,6 +65,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
     entry.async_on_unload(info_pages.async_stop)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> None:
+    client = PiMatrixClient(
+        async_get_clientsession(hass),
+        entry.data[CONF_HOST],
+        entry.data.get(CONF_PORT, DEFAULT_PORT),
+        entry.data[CONF_TOKEN],
+    )
+    await async_cleanup(client)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> bool:

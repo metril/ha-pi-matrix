@@ -204,6 +204,41 @@ async def test_quota_new_page_keeps_existing(hass, fake_pi):
     assert not [c for c in fake_pi.calls if c[0] == "DELETE"]
 
 
+async def test_507_on_existing_page_keeps_it(hass, fake_pi):
+    hass.states.async_set("sensor.a", "1")
+    entry = await start(hass, fake_pi, ["sensor.a"])
+    await until(hass, lambda: "ha" in fake_pi.playlists)
+    fake_pi.fail_next("/pages/ha_sensor_a", 507)
+    await fake_pi.drop_ws()
+    await until(hass, lambda: fake_pi.ws_attempts >= 2)
+    await hass.async_block_till_done()
+    assert "ha_sensor_a" in fake_pi.pages
+    assert [i["page"] for i in fake_pi.playlists["ha"]["items"]] == ["ha_sensor_a"]
+    assert not [c for c in fake_pi.calls if c[0] == "DELETE"]
+    assert entry.runtime_data.info_pages is not None
+
+
+async def test_foreign_items_in_ha_playlist_kept(hass, fake_pi):
+    fake_pi.pages["mine"] = {"id": "mine"}
+    fake_pi.playlists["ha"] = {"id": "ha", "name": "x", "items": [{"page": "mine"}]}
+    hass.states.async_set("sensor.a", "1")
+    await start(hass, fake_pi, ["sensor.a"])
+    await until(hass, lambda: "ha_sensor_a" in fake_pi.pages)
+    await hass.async_block_till_done()
+    assert "mine" in fake_pi.pages
+
+
+async def test_remove_entry_cleans_up(hass, fake_pi):
+    fake_pi.pages["mine"] = {"id": "mine"}
+    hass.states.async_set("sensor.a", "1")
+    entry = await start(hass, fake_pi, ["sensor.a"])
+    await until(hass, lambda: "ha" in fake_pi.playlists)
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert "ha" not in fake_pi.playlists
+    assert set(fake_pi.pages) == {"mine"}
+
+
 async def test_transient_error_deletes_nothing(hass, fake_pi):
     hass.states.async_set("sensor.a", "1")
     entry = await start(hass, fake_pi, ["sensor.a"])

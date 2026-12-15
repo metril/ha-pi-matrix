@@ -8,7 +8,15 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .api import Conflict, InvalidField, PiMatrixError, QuotaFull, RateLimited, TooLarge
+from .api import (
+    AuthError,
+    Conflict,
+    InvalidField,
+    PiMatrixError,
+    QuotaFull,
+    RateLimited,
+    TooLarge,
+)
 from .const import DEFAULT_PORT, DOMAIN
 from .coordinator import PiMatrixCoordinator
 
@@ -60,6 +68,9 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
         """Await a client call, mapping client errors to HA errors."""
         try:
             return await coro
+        except AuthError as err:
+            self.coordinator.request_reauth()
+            raise HomeAssistantError("pi-matrix rejected the token") from err
         except PiMatrixError as err:
             raise to_ha_error(err) from err
 
