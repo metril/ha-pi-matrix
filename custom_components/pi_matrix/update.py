@@ -8,7 +8,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .api import Conflict, PiMatrixError
+from .api import AuthError, Conflict, PiMatrixError
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
 from .entity import PiMatrixEntity
 
@@ -46,7 +46,10 @@ class FirmwareUpdate(PiMatrixEntity, UpdateEntity):
 
     @property
     def latest_version(self) -> str | None:
-        return self._upd.get("latest") or self.installed_version
+        latest = self._upd.get("latest")
+        if not latest or latest == self._upd.get("failed"):
+            return self.installed_version  # a rolled-back version is not offered
+        return latest
 
     @property
     def in_progress(self) -> bool:
@@ -54,7 +57,7 @@ class FirmwareUpdate(PiMatrixEntity, UpdateEntity):
 
     @property
     def release_url(self) -> str | None:
-        latest = self._upd.get("latest")
+        latest = self.latest_version
         return RELEASE_URL.format(latest) if latest else None
 
     @property
@@ -82,6 +85,9 @@ class FirmwareUpdate(PiMatrixEntity, UpdateEntity):
     ) -> None:
         try:
             await self.coordinator.client.install_update()
+        except AuthError as err:
+            self.coordinator.request_reauth()
+            raise HomeAssistantError("pi-matrix rejected the token") from err
         except Conflict as err:
             body = err.body if isinstance(err.body, dict) else {}
             msg = body.get("error") or "update refused"

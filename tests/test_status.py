@@ -1,9 +1,13 @@
 """Status entity tests against the fake Pi."""
 
+from datetime import timedelta
+
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from .test_controls import calls, svc
 from .test_coordinator import fast_backoff, setup, until  # noqa: F401
@@ -136,6 +140,7 @@ async def test_update_failed_and_unsupported(hass: HomeAssistant, fake_pi):
     st = s(hass, "update.matrix_firmware")
     assert st.state == "off"
     assert st.attributes["release_summary"] == "v0.3.0 rolled back"
+    assert st.attributes["latest_version"] == "0.2.0"
     await fake_pi.push(
         {"type": "update", "data": {"auto": False, "state": "unsupported"}}
     )
@@ -180,4 +185,10 @@ async def test_preview_refreshes_on_library_change(hass: HomeAssistant, fake_pi)
     await setup(hass, fake_pi)
     first = s(hass, "image.matrix_preview").state
     await fake_pi.push({"type": "library", "data": {"revision": 2}})
-    await until(hass, lambda: s(hass, "image.matrix_preview").state != first)
+    await until(
+        hass,
+        lambda: (
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=20))
+            or s(hass, "image.matrix_preview").state != first
+        ),
+    )

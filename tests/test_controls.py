@@ -1,8 +1,12 @@
 """Control entity tests against the fake Pi."""
 
+from datetime import timedelta
+
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from .test_coordinator import fast_backoff, setup, until  # noqa: F401
 
@@ -115,7 +119,14 @@ async def test_playlist_select(hass: HomeAssistant, fake_pi):
     assert st.state == "Night"
     fake_pi.playlists["d"] = {"id": "d", "name": "New", "items": []}
     await fake_pi.push({"type": "library", "data": {"revision": 2}})
-    await until(hass, lambda: "New" in hass.states.get(ent).attributes["options"])
+    await until(
+        hass,
+        lambda: (
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+            or "New" in hass.states.get(ent).attributes["options"]
+        ),
+    )
+    assert "New" in hass.states.get(ent).attributes["options"]
     await svc(hass, "select", "select_option", ent, option="Day (b)")
     assert calls(fake_pi, "PUT", "/panel")[-1]["content"] == {
         "type": "playlist",
@@ -191,3 +202,40 @@ async def test_back_to_back_calls_both_stick(hass: HomeAssistant, fake_pi):
     assert last["content"] == {"type": "playlist", "id": "a"}
     assert last["brightness"] == 100
     await until(hass, lambda: not fake_pi._tasks)
+
+
+async def test_library_burst_coalesced(hass: HomeAssistant, fake_pi):
+    fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    writes = []
+    hass.bus.async_listen(
+        "state_changed",
+        lambda e: (
+            writes.append(e) if e.data["entity_id"] == "image.matrix_preview" else None
+        ),
+    )
+    n = len(calls(fake_pi, "GET", "/playlists"))
+    for rev in range(2, 12):
+        await fake_pi.push({"type": "library", "data": {"revision": rev}})
+    await until(hass, lambda: c.data["library_revision"] == 11)
+    assert len(calls(fake_pi, "GET", "/playlists")) == n  # debounced
+    assert not writes
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+    await until(hass, lambda: len(calls(fake_pi, "GET", "/playlists")) == n + 1)
+    assert not writes  # image throttled to 15 s
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=20))
+    await until(hass, lambda: len(writes) == 1)
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_entity_action_401_starts_reauth_once(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    fake_pi.revoked = True  # REST 401 only; the socket stays open
+    for _ in range(2):
+        with pytest.raises(HomeAssistantError):
+            await svc(hass, "light", "turn_off", "light.matrix_panel")
+    await hass.async_block_till_done()
+    flows = hass.config_entries.flow.async_progress()
+    assert len([f for f in flows if f["context"]["source"] == "reauth"]) == 1

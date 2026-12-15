@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .api import AuthError, PiMatrixClient, PiMatrixError
@@ -62,6 +62,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
         self.got_first_full = asyncio.Event()
         self.auth_failed = False
         self.setup_done = False
+        self._reauth_started = False
         self._task: asyncio.Task | None = None
         self._full_listeners: list[Callable[[], None]] = []
 
@@ -90,6 +91,13 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
             for cb in list(self._full_listeners):
                 cb()
 
+    @callback
+    def request_reauth(self) -> None:
+        """Start reauth once per setup."""
+        if not self._reauth_started:
+            self._reauth_started = True
+            self.config_entry.async_start_reauth(self.hass)
+
     def async_start(self) -> None:
         self._task = self.config_entry.async_create_background_task(
             self.hass, self._listen(), f"{DOMAIN} events"
@@ -117,7 +125,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
                 self.got_first_full.set()
                 self.async_set_update_error(exc)
                 if self.setup_done:
-                    self.config_entry.async_start_reauth(self.hass)
+                    self.request_reauth()
                 return
             except PiMatrixError as exc:
                 err = exc
