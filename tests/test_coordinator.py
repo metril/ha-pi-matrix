@@ -84,14 +84,16 @@ async def test_unavailable_while_down(hass: HomeAssistant, fake_pi):
 
 async def test_revoke_starts_reauth_once_and_stops(hass: HomeAssistant, fake_pi):
     entry = await setup(hass, fake_pi)
-    with patch("homeassistant.config_entries.ConfigEntry.async_start_reauth") as reauth:
-        fake_pi.revoke()
-        await until(hass, lambda: reauth.call_count == 1)
-        seen = fake_pi.ws_attempts
-        await asyncio.sleep(0.1)
-        await hass.async_block_till_done()
+    fake_pi.revoke()
+    await until(hass, lambda: len(hass.config_entries.flow.async_progress()) == 1)
+    seen = fake_pi.ws_attempts
+    await asyncio.sleep(0.1)
+    await hass.async_block_till_done()
     assert not entry.runtime_data.coordinator.last_update_success
-    assert reauth.call_count == 1
+    flows = hass.config_entries.flow.async_progress()
+    assert len(flows) == 1
+    assert flows[0]["context"]["source"] == "reauth"
+    assert flows[0]["context"]["entry_id"] == entry.entry_id
     assert fake_pi.ws_attempts == seen
     assert await hass.config_entries.async_unload(entry.entry_id)
 
@@ -103,9 +105,10 @@ async def test_pi_down_setup_retry(hass: HomeAssistant):
 
 
 async def test_bad_token_setup_auth_failed(hass: HomeAssistant, fake_pi):
-    with patch("homeassistant.config_entries.ConfigEntry.async_start_reauth"):
-        entry = await setup(hass, fake_pi, token="bad")
+    entry = await setup(hass, fake_pi, token="bad")
     assert entry.state is ConfigEntryState.SETUP_ERROR
+    flows = hass.config_entries.flow.async_progress()
+    assert [f["context"]["source"] for f in flows] == ["reauth"]
 
 
 async def test_unload_cancels_listener(hass: HomeAssistant, fake_pi):
