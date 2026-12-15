@@ -1,0 +1,1261 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "pi-matrix",
+    "description": "Control API for the pi-matrix LED case. Malformed or invalid request bodies are answered with 422 and a FieldError.",
+    "license": {
+      "name": "GPL-2.0-only",
+      "identifier": "GPL-2.0-only"
+    },
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "paths": {
+    "/capabilities": {
+      "get": {
+        "tags": [
+          "state"
+        ],
+        "operationId": "capabilities",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "WebSocket stream of state changes. Each text frame is one `Event`\n(see the `Event` schema); the first is always `full`. Authenticate with the\nbearer header or, for browsers, a `token` query parameter.",
+        "operationId": "events",
+        "responses": {
+          "101": {
+            "description": "Switching protocols; text frames carry the Event schema (#/components/schemas/Event)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/fans/{n}": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "put_fan",
+        "parameters": [
+          {
+            "name": "n",
+            "in": "path",
+            "description": "Fan number, 1 or 2",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FanSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FanSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "n is not 1 or 2",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/pair": {
+      "post": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Exchange the code on the panel for a bearer token. The code is single use;\n5 wrong attempts cancel it.",
+        "operationId": "pair",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong, expired or cancelled code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pair/start": {
+      "post": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Show a 6-digit pairing code on the panels for 120 s. Replaces any earlier code.",
+        "operationId": "pair_start",
+        "responses": {
+          "204": {
+            "description": "Code is shown on the panels"
+          },
+          "429": {
+            "description": "More than 5 starts in a minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "put_panel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/power": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "put_power",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PowerSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PowerSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/state": {
+      "get": {
+        "tags": [
+          "state"
+        ],
+        "operationId": "state",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullState"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/strip": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "put_strip",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StripSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StripSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/system/reboot": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "reboot",
+        "responses": {
+          "202": {
+            "description": "Rebooting in about 1 s"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Capabilities": {
+        "type": "object",
+        "required": [
+          "content_types",
+          "strip_effects",
+          "panel",
+          "strip_leds",
+          "fans",
+          "api_version",
+          "unit_id"
+        ],
+        "properties": {
+          "api_version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "content_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fans": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "panel": {
+            "$ref": "#/components/schemas/PanelSize"
+          },
+          "strip_effects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "strip_leds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unit_id": {
+            "type": "string"
+          }
+        }
+      },
+      "Content": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "blank"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "color",
+              "type"
+            ],
+            "properties": {
+              "color": {
+                "$ref": "#/components/schemas/Rgb"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "solid"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "color",
+              "type"
+            ],
+            "properties": {
+              "color": {
+                "$ref": "#/components/schemas/Rgb"
+              },
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "test_pattern"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "CurvePoint": {
+        "type": "object",
+        "required": [
+          "temp_c",
+          "percent"
+        ],
+        "properties": {
+          "percent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "temp_c": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
+      "ErrorBody": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "Event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/FullState"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "full"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/PanelSettings"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "panel"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/StripSettings"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "strip"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FanStatus"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "fans"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/Stats"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "stats"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/PowerStatus"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "power"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/PowerSettings"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "power_settings"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Adjacently tagged (`{\"type\": ..., \"data\": ...}`) because `Fans` carries an Option."
+      },
+      "FanMode": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "auto"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "`percent` is 0-100; the store rounds it to the nearest 10.",
+            "required": [
+              "percent",
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "manual"
+                ]
+              },
+              "percent": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      },
+      "FanReading": {
+        "type": "object",
+        "required": [
+          "mode",
+          "percent",
+          "rpm",
+          "fault"
+        ],
+        "properties": {
+          "fault": {
+            "type": "boolean",
+            "description": "RPM zero for the fault window while the commanded percent is above zero."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/FanMode"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rpm": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "FanSettings": {
+        "type": "object",
+        "properties": {
+          "curve": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurvePoint"
+            },
+            "description": "2-8 points, temperatures strictly increasing.",
+            "default": [
+              {
+                "percent": 30,
+                "temp_c": 40.0
+              },
+              {
+                "percent": 50,
+                "temp_c": 55.0
+              },
+              {
+                "percent": 100,
+                "temp_c": 70.0
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/FanMode",
+            "default": {
+              "mode": "auto"
+            }
+          }
+        }
+      },
+      "FanStatus": {
+        "type": "object",
+        "required": [
+          "fans"
+        ],
+        "properties": {
+          "fans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FanReading"
+            }
+          }
+        }
+      },
+      "FieldError": {
+        "type": "object",
+        "description": "A validation failure naming the offending field.",
+        "required": [
+          "field",
+          "message"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "FullState": {
+        "type": "object",
+        "required": [
+          "panel",
+          "strip",
+          "stats",
+          "power",
+          "power_settings"
+        ],
+        "properties": {
+          "fans": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FanStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "panel": {
+            "$ref": "#/components/schemas/PanelSettings"
+          },
+          "power": {
+            "$ref": "#/components/schemas/PowerStatus"
+          },
+          "power_settings": {
+            "$ref": "#/components/schemas/PowerSettings"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "strip": {
+            "$ref": "#/components/schemas/StripSettings"
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "ok",
+          "version"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "PairRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Label for the client, 1-64 characters"
+          }
+        }
+      },
+      "PairResponse": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "64 hex characters; send as `Authorization: Bearer <token>`"
+          }
+        }
+      },
+      "PanelSettings": {
+        "type": "object",
+        "properties": {
+          "brightness": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-100",
+            "default": 100,
+            "minimum": 0
+          },
+          "content": {
+            "$ref": "#/components/schemas/Content",
+            "default": {
+              "type": "blank"
+            }
+          },
+          "on": {
+            "type": "boolean",
+            "default": true
+          },
+          "white_balance": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "Per-channel gain, 0.0-1.0",
+            "default": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "PanelSize": {
+        "type": "object",
+        "required": [
+          "width",
+          "height"
+        ],
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "PowerEstimate": {
+        "type": "object",
+        "required": [
+          "panel_a",
+          "strip_a"
+        ],
+        "properties": {
+          "panel_a": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            }
+          },
+          "strip_a": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
+      "PowerSettings": {
+        "type": "object",
+        "properties": {
+          "full_white_a_per_panel": {
+            "type": "number",
+            "format": "float",
+            "default": 4.0
+          },
+          "j1_budget_a": {
+            "type": "number",
+            "format": "float",
+            "default": 7.0
+          },
+          "lead_budget_a": {
+            "type": "number",
+            "format": "float",
+            "default": 3.799999952316284
+          },
+          "pi_reserve_a": {
+            "type": "number",
+            "format": "float",
+            "default": 1.5
+          },
+          "strip_ma_per_led": {
+            "type": "number",
+            "format": "float",
+            "default": 60.0
+          }
+        }
+      },
+      "PowerStatus": {
+        "type": "object",
+        "required": [
+          "estimate",
+          "scale"
+        ],
+        "properties": {
+          "estimate": {
+            "$ref": "#/components/schemas/PowerEstimate"
+          },
+          "scale": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
+      "Rgb": {
+        "type": "object",
+        "required": [
+          "r",
+          "g",
+          "b"
+        ],
+        "properties": {
+          "b": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "g": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "r": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Stats": {
+        "type": "object",
+        "description": "Snapshot of Pi health figures.",
+        "required": [
+          "temp_c",
+          "clock_mhz",
+          "load_1m",
+          "mem_used_pct",
+          "disk_used_pct",
+          "under_voltage_now",
+          "throttled_now",
+          "uptime_s"
+        ],
+        "properties": {
+          "clock_mhz": {
+            "type": "number",
+            "format": "float"
+          },
+          "core_volts": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Firmware-set core voltage, not a measurement."
+          },
+          "disk_used_pct": {
+            "type": "number",
+            "format": "float"
+          },
+          "load_1m": {
+            "type": "number",
+            "format": "float"
+          },
+          "mem_used_pct": {
+            "type": "number",
+            "format": "float"
+          },
+          "temp_c": {
+            "type": "number",
+            "format": "float"
+          },
+          "throttled": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Raw get_throttled bits.",
+            "minimum": 0
+          },
+          "throttled_now": {
+            "type": "boolean"
+          },
+          "under_voltage_now": {
+            "type": "boolean"
+          },
+          "uptime_s": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "StripEffect": {
+        "type": "string",
+        "enum": [
+          "solid",
+          "rainbow",
+          "breathe"
+        ]
+      },
+      "StripSettings": {
+        "type": "object",
+        "properties": {
+          "brightness": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-255",
+            "default": 128,
+            "minimum": 0
+          },
+          "color": {
+            "$ref": "#/components/schemas/Rgb",
+            "default": {
+              "b": 255,
+              "g": 255,
+              "r": 255
+            }
+          },
+          "effect": {
+            "$ref": "#/components/schemas/StripEffect",
+            "default": "solid"
+          },
+          "on": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
