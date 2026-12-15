@@ -199,7 +199,14 @@ async def test_reauth_different_unit(hass: HomeAssistant, fake_pi):
     entry = reauth_entry(hass, fake_pi, unit="unit-0002")
     r = await entry.start_reauth_flow(hass)
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
-    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": CODE})
     assert r["type"] is FlowResultType.ABORT
     assert r["reason"] == "unique_id_mismatch"
+    assert not [c for c in fake_pi.calls if c[1].startswith("/pair")]
     assert entry.data["token"] == "old"
+
+
+async def test_malformed_code_not_sent(hass: HomeAssistant, fake_pi):
+    r = await start_user(hass, fake_pi)
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": "12ab"})
+    assert r["errors"] == {"base": "invalid_code"}
+    assert ("POST", "/pair") not in [(c[0], c[1]) for c in fake_pi.calls]

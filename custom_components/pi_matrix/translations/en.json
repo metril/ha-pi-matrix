@@ -8,6 +8,10 @@
         "data": {
           "host": "Host",
           "port": "Port"
+        },
+        "data_description": {
+          "host": "Hostname or IPv4 address of the pi-matrix.",
+          "port": "HTTP port of the pi-matrix API (default 8080)."
         }
       },
       "zeroconf_confirm": {
@@ -19,6 +23,9 @@
         "description": "Enter the 6-digit code shown on the panels.",
         "data": {
           "code": "Pairing code"
+        },
+        "data_description": {
+          "code": "The 6 digits currently shown on the panels."
         }
       },
       "reauth_confirm": {
@@ -28,7 +35,7 @@
     },
     "error": {
       "cannot_connect": "Cannot reach the pi-matrix.",
-      "invalid_code": "Wrong or expired code. Check the panels, or reopen this step for a new code.",
+      "invalid_code": "Wrong, malformed or expired code. Enter the 6 digits shown on the panels.",
       "too_many_attempts": "Too many attempts. Wait a while and try again."
     },
     "abort": {
@@ -36,7 +43,8 @@
       "cannot_connect": "Cannot reach the pi-matrix.",
       "not_ipv4_address": "Only IPv4 addresses are supported.",
       "reauth_successful": "Re-authentication was successful.",
-      "unique_id_mismatch": "This is a different pi-matrix than the one being re-authenticated."
+      "unique_id_mismatch": "This is a different pi-matrix than the one being re-authenticated.",
+      "already_in_progress": "Setup is already in progress for this pi-matrix."
     }
   }
 }
