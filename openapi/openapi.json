@@ -87,6 +87,60 @@
       }
     },
     "/fans/{n}": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "get_fan",
+        "parameters": [
+          {
+            "name": "n",
+            "in": "path",
+            "description": "Fan number, 1 or 2",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FanSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "n is not 1 or 2",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
       "put": {
         "tags": [
           "settings"
@@ -1275,14 +1329,11 @@
         "parameters": [
           {
             "name": "scale",
-            "in": "path",
+            "in": "query",
             "description": "Integer 1-8, default 4.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32",
               "minimum": 0
             }
@@ -1337,14 +1388,11 @@
         "parameters": [
           {
             "name": "scale",
-            "in": "path",
+            "in": "query",
             "description": "Integer 1-8, default 4.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32",
               "minimum": 0
             }
