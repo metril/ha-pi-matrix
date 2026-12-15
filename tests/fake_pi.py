@@ -35,6 +35,7 @@ class FakePi:
         self.code = CODE
         self.unit_id = "unit-0001"
         self.revoked = False
+        self.ws_attempts = 0
         self._fail: dict[str, list[tuple[int, Any]]] = {}
         self._ws: list[web.WebSocketResponse] = []
         self._tasks: set[asyncio.Task] = set()
@@ -95,6 +96,8 @@ class FakePi:
         elif request.can_read_body:
             body = await request.read()
         self.calls.append((method, path, body))
+        if path == "/events":
+            self.ws_attempts += 1
 
         if queue := self._fail.get(path):
             status, fbody = queue.pop(0)
@@ -119,7 +122,9 @@ class FakePi:
         if path == "/events":
             return await self._events(request)
         if path == "/capabilities":
-            return web.json_response({"panel": {"width": 64, "height": 64}})
+            return web.json_response(
+                {"panel": {"width": 64, "height": 64}, "unit_id": self.unit_id}
+            )
         if path == "/state":
             return web.json_response(self.state)
         if path in ("/panel", "/strip"):

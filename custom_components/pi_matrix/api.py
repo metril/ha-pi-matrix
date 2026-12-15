@@ -22,7 +22,7 @@ from .api_models import (
     StripSettings,
     UpdateStatus,
 )
-from .const import API_BASE, DEFAULT_PORT, REQUEST_TIMEOUT, WS_HEARTBEAT
+from .const import API_BASE, DEFAULT_PORT, REQUEST_TIMEOUT, WS_IDLE_TIMEOUT
 
 AUTH_CLOSE = {1008, 4401}
 
@@ -225,7 +225,7 @@ class PiMatrixClient:
                 ws = await self._session.ws_connect(
                     self._base + "/events",
                     headers=self._headers,
-                    heartbeat=WS_HEARTBEAT,
+                    heartbeat=None,
                     timeout=aiohttp.ClientWSTimeout(ws_close=REQUEST_TIMEOUT),
                 )
         except aiohttp.WSServerHandshakeError as err:
@@ -235,7 +235,10 @@ class PiMatrixClient:
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CannotConnect(str(err)) from err
         try:
-            async for msg in ws:
+            while True:
+                # The Pi pings every 30 s; aiohttp pongs and the read timeout
+                # (reset by each ping) detects a dead link without a timer.
+                msg = await ws.receive(timeout=WS_IDLE_TIMEOUT)
                 if msg.type is aiohttp.WSMsgType.TEXT:
                     try:
                         event = json.loads(msg.data)
