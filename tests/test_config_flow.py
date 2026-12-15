@@ -1,0 +1,212 @@
+"""Config flow tests."""
+
+from ipaddress import ip_address
+
+import pytest
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.pi_matrix.const import DOMAIN
+
+from .fake_pi import CODE, TOKEN, FakePi
+
+
+@pytest.fixture(autouse=True)
+def no_setup(monkeypatch):
+    """Keep entry setup out of the flow tests."""
+
+    async def ok(hass, entry):
+        return True
+
+    monkeypatch.setattr("custom_components.pi_matrix.async_setup_entry", ok)
+
+
+def zc(host="127.0.0.1", port=8080, name="pi-matrix"):
+    return ZeroconfServiceInfo(
+        ip_address=ip_address(host),
+        ip_addresses=[ip_address(host)],
+        port=port,
+        hostname=f"{name}.local.",
+        type="_pi-matrix._tcp.local.",
+        name=f"{name}._pi-matrix._tcp.local.",
+        properties={"api": "1"},
+    )
+
+
+async def start_user(hass, pi):
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert r["step_id"] == "user"
+    return await hass.config_entries.flow.async_configure(
+        r["flow_id"], {"host": pi.host, "port": pi.port}
+    )
+
+
+async def test_user_pair_creates_entry(hass: HomeAssistant, fake_pi):
+    r = await start_user(hass, fake_pi)
+    assert r["step_id"] == "pair"
+    assert ("POST", "/pair/start", None) in fake_pi.calls
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": CODE})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    assert r["data"] == {"host": "127.0.0.1", "port": fake_pi.port, "token": TOKEN}
+    assert r["result"].unique_id == "unit-0001"
+
+
+async def test_wrong_code_shows_form_again(hass: HomeAssistant, fake_pi):
+    r = await start_user(hass, fake_pi)
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": "000000"})
+    assert r["type"] is FlowResultType.FORM
+    assert r["step_id"] == "pair"
+    assert r["errors"] == {"base": "invalid_code"}
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": CODE})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_rate_limited_pair(hass: HomeAssistant, fake_pi):
+    r = await start_user(hass, fake_pi)
+    fake_pi.fail_next("/pair", 429)
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": CODE})
+    assert r["errors"] == {"base": "too_many_attempts"}
+
+
+async def test_rate_limited_start(hass: HomeAssistant, fake_pi):
+    fake_pi.fail_next("/pair/start", 429)
+    r = await start_user(hass, fake_pi)
+    assert r["step_id"] == "pair"
+    assert r["errors"] == {"base": "too_many_attempts"}
+
+
+async def test_code_already_live_is_fine(hass: HomeAssistant, fake_pi):
+    fake_pi.fail_next("/pair/start", 409)
+    r = await start_user(hass, fake_pi)
+    assert r["step_id"] == "pair"
+    assert not r.get("errors")
+
+
+async def test_unreachable_host(hass: HomeAssistant):
+    pi = FakePi()
+    pi.port = 1
+    r = await start_user(hass, pi)
+    assert r["step_id"] == "user"
+    assert r["errors"] == {"base": "cannot_connect"}
+
+
+async def test_pair_connection_lost(hass: HomeAssistant, fake_pi):
+    r = await start_user(hass, fake_pi)
+    await fake_pi.stop()
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": CODE})
+    assert r["errors"] == {"base": "cannot_connect"}
+
+
+async def test_user_configured_unit_aborts(hass: HomeAssistant, fake_pi):
+    MockConfigEntry(domain=DOMAIN, unique_id="unit-0001", data={}).add_to_hass(hass)
+    r = await start_user(hass, fake_pi)
+    assert r["type"] is FlowResultType.ABORT
+    assert r["reason"] == "already_configured"
+
+
+async def test_zeroconf_new_unit(hass: HomeAssistant, fake_pi):
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_ZEROCONF},
+        data=zc(port=fake_pi.port),
+    )
+    assert r["step_id"] == "zeroconf_confirm"
+    assert r["description_placeholders"]["name"] == "pi-matrix"
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
+    assert r["step_id"] == "pair"
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": CODE})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    assert r["title"] == "pi-matrix"
+    assert r["data"]["host"] == "127.0.0.1"
+
+
+async def test_zeroconf_ip_change_updates_host(hass: HomeAssistant, fake_pi):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="unit-0001",
+        data={"host": "192.0.2.9", "port": 8080, "token": TOKEN},
+    )
+    entry.add_to_hass(hass)
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_ZEROCONF},
+        data=zc(port=fake_pi.port),
+    )
+    assert r["type"] is FlowResultType.ABORT
+    assert r["reason"] == "already_configured"
+    assert entry.data["host"] == "127.0.0.1"
+    assert entry.data["port"] == fake_pi.port
+    assert entry.data["token"] == TOKEN
+
+
+async def test_zeroconf_ipv6_aborts(hass: HomeAssistant):
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_ZEROCONF},
+        data=zc(host="2001:db8::1"),
+    )
+    assert r["type"] is FlowResultType.ABORT
+    assert r["reason"] == "not_ipv4_address"
+
+
+async def test_zeroconf_unreachable(hass: HomeAssistant):
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_ZEROCONF},
+        data=zc(port=1),
+    )
+    assert r["type"] is FlowResultType.ABORT
+    assert r["reason"] == "cannot_connect"
+
+
+async def test_second_unit_gets_own_entry(hass: HomeAssistant, fake_pi):
+    MockConfigEntry(domain=DOMAIN, unique_id="unit-0002", data={}).add_to_hass(hass)
+    r = await start_user(hass, fake_pi)
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": CODE})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 2
+
+
+def reauth_entry(hass, pi, unit="unit-0001"):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=unit,
+        data={"host": pi.host, "port": pi.port, "token": "old"},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def test_reauth_replaces_token(hass: HomeAssistant, fake_pi):
+    entry = reauth_entry(hass, fake_pi)
+    r = await entry.start_reauth_flow(hass)
+    assert r["step_id"] == "reauth_confirm"
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
+    assert r["step_id"] == "pair"
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": CODE})
+    assert r["type"] is FlowResultType.ABORT
+    assert r["reason"] == "reauth_successful"
+    assert entry.data["token"] == TOKEN
+    assert entry.data["host"] == "127.0.0.1"
+
+
+async def test_reauth_different_unit(hass: HomeAssistant, fake_pi):
+    entry = reauth_entry(hass, fake_pi, unit="unit-0002")
+    r = await entry.start_reauth_flow(hass)
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
+    assert r["type"] is FlowResultType.ABORT
+    assert r["reason"] == "unique_id_mismatch"
+    assert not [c for c in fake_pi.calls if c[1].startswith("/pair")]
+    assert entry.data["token"] == "old"
+
+
+async def test_malformed_code_not_sent(hass: HomeAssistant, fake_pi):
+    r = await start_user(hass, fake_pi)
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": "12ab"})
+    assert r["errors"] == {"base": "invalid_code"}
+    assert ("POST", "/pair") not in [(c[0], c[1]) for c in fake_pi.calls]

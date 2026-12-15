@@ -1,0 +1,236 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Connect to pi-matrix",
+        "description": "Enter the address of your pi-matrix.",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Hostname or IPv4 address of the pi-matrix.",
+          "port": "HTTP port of the pi-matrix API (default 8080)."
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "Set up {name}?",
+        "description": "Found pi-matrix {name} at {host}. A pairing code will be shown on its panels in the next step."
+      },
+      "pair": {
+        "title": "Pair with {name}",
+        "description": "Enter the 6-digit code shown on the panels.",
+        "data": {
+          "code": "Pairing code"
+        },
+        "data_description": {
+          "code": "The 6 digits currently shown on the panels."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Pair again with {name}",
+        "description": "The access token for {name} is no longer valid. A new pairing code will be shown on the panels in the next step."
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the pi-matrix.",
+      "invalid_code": "Wrong, malformed or expired code. Enter the 6 digits shown on the panels.",
+      "too_many_attempts": "Too many attempts. Wait a while and try again."
+    },
+    "abort": {
+      "already_configured": "This pi-matrix is already configured.",
+      "cannot_connect": "Cannot reach the pi-matrix.",
+      "not_ipv4_address": "Only IPv4 addresses are supported.",
+      "reauth_successful": "Re-authentication was successful.",
+      "unique_id_mismatch": "This is a different pi-matrix than the one being re-authenticated.",
+      "already_in_progress": "Setup is already in progress for this pi-matrix."
+    }
+  },
+  "entity": {
+    "light": {
+      "panel": {
+        "name": "Panel"
+      },
+      "strip": {
+        "name": "Strip"
+      }
+    },
+    "fan": {
+      "fan_1": {
+        "name": "Fan 1",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "Auto"
+            }
+          }
+        }
+      },
+      "fan_2": {
+        "name": "Fan 2",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "Auto"
+            }
+          }
+        }
+      }
+    },
+    "select": {
+      "playlist": {
+        "name": "Playlist"
+      }
+    },
+    "switch": {
+      "auto_update": {
+        "name": "Auto update"
+      }
+    },
+    "button": {
+      "reboot": {
+        "name": "Reboot"
+      }
+    },
+    "sensor": {
+      "fan_1_rpm": {
+        "name": "Fan 1 speed"
+      },
+      "fan_2_rpm": {
+        "name": "Fan 2 speed"
+      },
+      "temperature": {
+        "name": "Temperature"
+      },
+      "clock": {
+        "name": "CPU clock"
+      },
+      "core_voltage": {
+        "name": "Core voltage"
+      },
+      "load": {
+        "name": "Load"
+      },
+      "memory": {
+        "name": "Memory used"
+      },
+      "disk": {
+        "name": "Disk used"
+      }
+    },
+    "binary_sensor": {
+      "under_voltage": {
+        "name": "Under-voltage"
+      },
+      "throttled": {
+        "name": "Throttled"
+      },
+      "fan_1_problem": {
+        "name": "Fan 1 problem"
+      },
+      "fan_2_problem": {
+        "name": "Fan 2 problem"
+      }
+    },
+    "image": {
+      "preview": {
+        "name": "Preview"
+      }
+    },
+    "update": {
+      "firmware": {
+        "name": "Firmware"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Info pages",
+        "description": "Entities whose values are shown on the panel as pages in the Home Assistant playlist.",
+        "data": {
+          "info_entities": "Entities"
+        },
+        "data_description": {
+          "info_entities": "Up to 64 entities, shown in the order selected."
+        }
+      }
+    },
+    "error": {
+      "too_many_entities": "Select at most 64 entities."
+    }
+  },
+  "services": {
+    "send_notification": {
+      "name": "Send notification",
+      "description": "Show a notification on the panel.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Pi-matrix",
+          "description": "The pi-matrix to use."
+        },
+        "text": {
+          "name": "Text",
+          "description": "Message, up to 200 characters."
+        },
+        "color": {
+          "name": "Color",
+          "description": "Text color."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "Media id of an icon."
+        },
+        "image_url": {
+          "name": "Image URL",
+          "description": "http or https image, up to 4 MiB."
+        },
+        "duration_s": {
+          "name": "Duration",
+          "description": "Seconds to show it (1-3600)."
+        },
+        "urgent": {
+          "name": "Urgent",
+          "description": "Show before queued notifications."
+        }
+      }
+    },
+    "show_image": {
+      "name": "Show image",
+      "description": "Show an image from a URL as a notification.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Pi-matrix",
+          "description": "The pi-matrix to use."
+        },
+        "url": {
+          "name": "URL",
+          "description": "http or https image, up to 4 MiB."
+        },
+        "duration_s": {
+          "name": "Duration",
+          "description": "Seconds to show it (1-3600)."
+        },
+        "urgent": {
+          "name": "Urgent",
+          "description": "Show before queued notifications."
+        }
+      }
+    },
+    "show_page": {
+      "name": "Show page",
+      "description": "Show a page on the panel.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Pi-matrix",
+          "description": "The pi-matrix to use."
+        },
+        "page": {
+          "name": "Page",
+          "description": "Page id."
+        }
+      }
+    }
+  }
+}

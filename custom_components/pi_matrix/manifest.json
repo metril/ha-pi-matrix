@@ -1,0 +1,14 @@
+{
+  "domain": "pi_matrix",
+  "name": "pi-matrix",
+  "codeowners": ["@metril"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/metril/pi-matrix",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/metril/pi-matrix/issues",
+  "requirements": [],
+  "version": "0.1.0",
+  "zeroconf": ["_pi-matrix._tcp.local."]
+}

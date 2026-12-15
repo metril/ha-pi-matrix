@@ -1,0 +1,163 @@
+"""Coordinator and entry setup tests."""
+
+import asyncio
+from unittest.mock import patch
+
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.pi_matrix import coordinator as coord_mod
+from custom_components.pi_matrix.const import DOMAIN
+
+from .fake_pi import TOKEN
+
+
+@pytest.fixture(autouse=True)
+def fast_backoff():
+    with patch.object(coord_mod, "BACKOFF", (0,)):
+        yield
+
+
+def make_entry(hass, host="127.0.0.1", port=1, token=TOKEN):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Matrix",
+        unique_id="unit-0001",
+        data={"host": host, "port": port, "token": token},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def setup(hass, fake_pi, **kw):
+    entry = make_entry(hass, port=fake_pi.port, **kw)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def until(hass, cond, tries=200):
+    for _ in range(tries):
+        await hass.async_block_till_done()
+        if cond():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("condition not met")
+
+
+async def test_setup_loads_and_pushes(hass: HomeAssistant, fake_pi):
+    entry = await setup(hass, fake_pi)
+    assert entry.state is ConfigEntryState.LOADED
+    c = entry.runtime_data.coordinator
+    assert c.data == fake_pi.state
+    assert c.unit_id == "unit-0001"
+    await fake_pi.push({"type": "stats", "data": {"cpu": 1}})
+    await until(hass, lambda: c.data["stats"] == {"cpu": 1})
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_reconnect_after_drop(hass: HomeAssistant, fake_pi):
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    await fake_pi.drop_ws()
+    await until(hass, lambda: fake_pi.ws_attempts >= 2)
+    await until(hass, lambda: c.last_update_success)
+    assert c.data == fake_pi.state
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_unavailable_while_down(hass: HomeAssistant, fake_pi):
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    seen = []
+    c.async_add_listener(lambda: seen.append(c.last_update_success))
+    fake_pi.fail_next("/events", 503)
+    await fake_pi.drop_ws()
+    await until(hass, lambda: fake_pi.ws_attempts >= 3)
+    await until(hass, lambda: c.last_update_success)
+    assert False in seen
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_revoke_starts_reauth_once_and_stops(hass: HomeAssistant, fake_pi):
+    entry = await setup(hass, fake_pi)
+    fake_pi.revoke()
+    await until(hass, lambda: len(hass.config_entries.flow.async_progress()) == 1)
+    seen = fake_pi.ws_attempts
+    await asyncio.sleep(0.1)
+    await hass.async_block_till_done()
+    assert not entry.runtime_data.coordinator.last_update_success
+    flows = hass.config_entries.flow.async_progress()
+    assert len(flows) == 1
+    assert flows[0]["context"]["source"] == "reauth"
+    assert flows[0]["context"]["entry_id"] == entry.entry_id
+    assert fake_pi.ws_attempts == seen
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_pi_down_setup_retry(hass: HomeAssistant):
+    entry = make_entry(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_bad_token_setup_auth_failed(hass: HomeAssistant, fake_pi):
+    entry = await setup(hass, fake_pi, token="bad")
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    flows = hass.config_entries.flow.async_progress()
+    assert [f["context"]["source"] for f in flows] == ["reauth"]
+
+
+async def test_unload_cancels_listener(hass: HomeAssistant, fake_pi):
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    task = c._task
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert task.done()
+
+
+async def test_malformed_event_reconnects(hass: HomeAssistant, fake_pi, caplog):
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    await fake_pi.push({"type": "library", "data": {}})
+    await until(hass, lambda: fake_pi.ws_attempts >= 2 and c.last_update_success)
+    assert "Bad event" in caplog.text
+    assert not c._task.done()
+    await fake_pi.push({"type": "stats", "data": {"cpu": 2}})
+    await until(hass, lambda: c.data["stats"] == {"cpu": 2})
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+FULL = {"panel": {"on": True}, "stats": {}, "library_revision": 1}
+
+
+@pytest.fixture
+def bare(hass):
+    entry = make_entry(hass)
+    return coord_mod.PiMatrixCoordinator(hass, entry, None, {"unit_id": "u"})
+
+
+async def test_apply(bare):
+    bare.apply({"type": "stats", "data": {"x": 1}})  # no state yet: ignored
+    assert bare.data is None
+    bare.apply({"type": "full", "data": dict(FULL)})
+    assert bare.data == FULL
+    for kind in (
+        "panel",
+        "strip",
+        "fans",
+        "stats",
+        "power",
+        "power_settings",
+        "display",
+        "update",
+    ):
+        bare.apply({"type": kind, "data": {"k": kind}})
+        assert bare.data[kind] == {"k": kind}
+    bare.apply({"type": "library", "data": {"revision": 7}})
+    assert bare.data["library_revision"] == 7
+    bare.apply({"type": "full", "data": {"panel": {}}})
+    assert bare.data == {"panel": {}}
