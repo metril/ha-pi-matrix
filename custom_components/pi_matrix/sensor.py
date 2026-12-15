@@ -42,9 +42,13 @@ def _fan_rpm(index: int) -> Callable[[Any], StateType]:
     return fn
 
 
-def _stat(key: str, ndigits: int | None = None) -> Callable[[Any], StateType]:
+def _stat(
+    key: str, ndigits: int | None = None, zero_unknown: bool = False
+) -> Callable[[Any], StateType]:
     def fn(data: Any) -> StateType:
         value = (data.get("stats") or {}).get(key)
+        if zero_unknown and not value:
+            return None
         if value is not None and ndigits is not None:
             return round(value, ndigits)
         return value
@@ -87,7 +91,7 @@ SENSORS: tuple[PiMatrixSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfFrequency.MEGAHERTZ,
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=_stat("clock_mhz"),
+        value_fn=_stat("clock_mhz", zero_unknown=True),
     ),
     PiMatrixSensorDescription(
         key="core_voltage",

@@ -4,9 +4,11 @@ from typing import Any
 
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .api import Conflict, PiMatrixError
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
 from .entity import PiMatrixEntity
 
@@ -57,8 +59,12 @@ class FirmwareUpdate(PiMatrixEntity, UpdateEntity):
 
     @property
     def release_summary(self) -> str | None:
-        failed = self._upd.get("failed")
-        return f"v{failed} rolled back" if failed else None
+        parts = []
+        if failed := self._upd.get("failed"):
+            parts.append(f"v{failed} rolled back")
+        if error := self._upd.get("error"):
+            parts.append(f"Last install failed: {error}")
+        return "; ".join(parts) or None
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -74,4 +80,11 @@ class FirmwareUpdate(PiMatrixEntity, UpdateEntity):
     async def async_install(
         self, version: str | None, backup: bool, **kwargs: Any
     ) -> None:
-        await self._send(self.coordinator.client.install_update())
+        try:
+            await self.coordinator.client.install_update()
+        except Conflict as err:
+            body = err.body if isinstance(err.body, dict) else {}
+            msg = body.get("error") or "update refused"
+            raise HomeAssistantError(f"pi-matrix: {msg}") from err
+        except PiMatrixError as err:
+            raise HomeAssistantError(f"pi-matrix request failed: {err}") from err
