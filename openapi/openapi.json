@@ -1834,6 +1834,143 @@
           }
         ]
       }
+    },
+    "/system/update": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "get_update",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "put_update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "post_update",
+        "responses": {
+          "202": {
+            "description": "Installing; the Pi reboots when done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already installing or nothing newer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not a real OS image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2304,6 +2441,24 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/UpdateStatus"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "update"
+                ]
+              }
+            }
           }
         ],
         "description": "Adjacently tagged (`{\"type\": ..., \"data\": ...}`) because `Fans` carries an Option."
@@ -2446,7 +2601,8 @@
           "power",
           "power_settings",
           "display",
-          "library_revision"
+          "library_revision",
+          "update"
         ],
         "properties": {
           "display": {
@@ -2481,6 +2637,9 @@
           },
           "strip": {
             "$ref": "#/components/schemas/StripSettings"
+          },
+          "update": {
+            "$ref": "#/components/schemas/UpdateStatus"
           }
         }
       },
@@ -3306,6 +3465,12 @@
               "effect": "solid",
               "on": false
             }
+          },
+          "update": {
+            "$ref": "#/components/schemas/UpdateSettings",
+            "default": {
+              "auto": true
+            }
           }
         }
       },
@@ -3471,6 +3636,69 @@
           "on": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "UpdateSettings": {
+        "type": "object",
+        "description": "Nightly (03:xx) automatic OS update.",
+        "required": [
+          "auto"
+        ],
+        "properties": {
+          "auto": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UpdateState": {
+        "type": "string",
+        "enum": [
+          "idle",
+          "installing",
+          "unsupported"
+        ]
+      },
+      "UpdateStatus": {
+        "type": "object",
+        "required": [
+          "state",
+          "auto"
+        ],
+        "properties": {
+          "auto": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last install failed."
+          },
+          "failed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Version that was installed but rolled back; not retried automatically."
+          },
+          "installed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Running OS version (no leading `v`)."
+          },
+          "latest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Newest release found, if the last check worked."
+          },
+          "state": {
+            "$ref": "#/components/schemas/UpdateState"
           }
         }
       },
