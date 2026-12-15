@@ -846,6 +846,43 @@
           }
         }
       },
+      "DisplayStatus": {
+        "type": "object",
+        "required": [
+          "source",
+          "queued"
+        ],
+        "properties": {
+          "notification": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "playlist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          }
+        }
+      },
       "ErrorBody": {
         "type": "object",
         "required": [
@@ -991,6 +1028,52 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/DisplayStatus"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "display"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "type": "object",
+                "required": [
+                  "revision"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  }
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "library"
+                ]
+              }
+            }
           }
         ],
         "description": "Adjacently tagged (`{\"type\": ..., \"data\": ...}`) because `Fans` carries an Option."
@@ -1131,9 +1214,14 @@
           "strip",
           "stats",
           "power",
-          "power_settings"
+          "power_settings",
+          "display",
+          "library_revision"
         ],
         "properties": {
+          "display": {
+            "$ref": "#/components/schemas/DisplayStatus"
+          },
           "fans": {
             "oneOf": [
               {
@@ -1143,6 +1231,11 @@
                 "type": "null"
               }
             ]
+          },
+          "library_revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           },
           "panel": {
             "$ref": "#/components/schemas/PanelSettings"
@@ -1387,6 +1480,16 @@
             ]
           }
         }
+      },
+      "Source": {
+        "type": "string",
+        "enum": [
+          "override",
+          "notification",
+          "page",
+          "playlist",
+          "content"
+        ]
       },
       "SshKeys": {
         "type": "object",
