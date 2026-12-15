@@ -1945,7 +1945,7 @@
             }
           },
           "409": {
-            "description": "Already installing or nothing newer",
+            "description": "Already installing, previous update not yet confirmed, or nothing newer",
             "content": {
               "application/json": {
                 "schema": {

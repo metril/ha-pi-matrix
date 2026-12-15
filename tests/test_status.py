@@ -1,6 +1,8 @@
 """Status entity tests against the fake Pi."""
 
+import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 
 from .test_controls import calls, svc
@@ -138,3 +140,44 @@ async def test_update_failed_and_unsupported(hass: HomeAssistant, fake_pi):
         {"type": "update", "data": {"auto": False, "state": "unsupported"}}
     )
     await until(hass, lambda: s(hass, "update.matrix_firmware").state == "unavailable")
+
+
+async def test_install_conflict_message(hass: HomeAssistant, fake_pi):
+    fake_pi.state["update"] = {
+        "auto": False,
+        "state": "idle",
+        "installed": "0.2.0",
+        "latest": "0.3.0",
+    }
+    await setup(hass, fake_pi)
+    fake_pi.fail_next(
+        "/system/update", 409, {"error": "previous update not yet confirmed"}
+    )
+    with pytest.raises(HomeAssistantError, match="not yet confirmed"):
+        await svc(hass, "update", "install", "update.matrix_firmware")
+
+
+async def test_update_error_in_summary(hass: HomeAssistant, fake_pi):
+    fake_pi.state["update"] = {
+        "auto": False,
+        "state": "idle",
+        "installed": "0.2.0",
+        "latest": "0.3.0",
+        "error": "timed out",
+    }
+    await setup(hass, fake_pi)
+    summary = s(hass, "update.matrix_firmware").attributes["release_summary"]
+    assert "timed out" in summary
+
+
+async def test_clock_zero_is_unknown(hass: HomeAssistant, fake_pi):
+    fake_pi.state["stats"] = {**STATS, "clock_mhz": 0.0}
+    await setup(hass, fake_pi)
+    assert s(hass, "sensor.matrix_cpu_clock").state == "unknown"
+
+
+async def test_preview_refreshes_on_library_change(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    first = s(hass, "image.matrix_preview").state
+    await fake_pi.push({"type": "library", "data": {"revision": 2}})
+    await until(hass, lambda: s(hass, "image.matrix_preview").state != first)

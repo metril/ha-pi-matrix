@@ -35,7 +35,11 @@ class PreviewImage(PiMatrixEntity, ImageEntity):
 
     def _signature(self) -> tuple:
         data = self.coordinator.data or {}
-        return (repr(data.get("display")), repr(data.get("panel")))
+        return (
+            repr(data.get("display")),
+            repr(data.get("panel")),
+            data.get("library_revision"),
+        )
 
     @callback
     def _handle_coordinator_update(self) -> None:
