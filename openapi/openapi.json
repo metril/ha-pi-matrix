@@ -442,6 +442,173 @@
         ]
       }
     },
+    "/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "Showing one first, then queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationInfo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Notification"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queued"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid, or `icon`/`image` is unknown media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Queue full (16)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "clear",
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/notifications/{id}": {
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "dismiss",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/pages": {
       "get": {
         "tags": [
@@ -1099,6 +1266,143 @@
         ]
       }
     },
+    "/preview": {
+      "get": {
+        "tags": [
+          "preview"
+        ],
+        "operationId": "get_preview",
+        "parameters": [
+          {
+            "name": "scale",
+            "in": "path",
+            "description": "Integer 1-8, default 4.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Last frame, after white balance, before the power limit",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "preview"
+        ],
+        "operationId": "post_preview",
+        "parameters": [
+          {
+            "name": "scale",
+            "in": "path",
+            "description": "Integer 1-8, default 4.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Page"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The page at t=0, white balanced; not shown on the panel",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid page, or unknown `media`/`icon`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/setup": {
       "post": {
         "tags": [
@@ -1259,6 +1563,40 @@
         ]
       }
     },
+    "/system/backup": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "get_backup",
+        "responses": {
+          "200": {
+            "description": "Settings, library and persistent media. Never tokens, Wi-Fi or SSH keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/system/reboot": {
       "post": {
         "tags": [
@@ -1270,6 +1608,82 @@
             "description": "Rebooting in about 1 s"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/system/restore": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Replaced settings, library and media"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over 96 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing was changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Does not fit the quotas",
             "content": {
               "application/json": {
                 "schema": {
@@ -1356,6 +1770,56 @@
   },
   "components": {
     "schemas": {
+      "Backup": {
+        "type": "object",
+        "required": [
+          "format",
+          "app_version",
+          "settings",
+          "library",
+          "media"
+        ],
+        "properties": {
+          "app_version": {
+            "type": "string"
+          },
+          "format": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Always 1.",
+            "minimum": 0
+          },
+          "library": {
+            "$ref": "#/components/schemas/Library"
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupMedia"
+            },
+            "description": "Persistent media only."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Settings"
+          }
+        }
+      },
+      "BackupMedia": {
+        "type": "object",
+        "required": [
+          "info",
+          "data_b64"
+        ],
+        "properties": {
+          "data_b64": {
+            "type": "string",
+            "description": "The stored file (PNG or GIF), base64."
+          },
+          "info": {
+            "$ref": "#/components/schemas/MediaInfo"
+          }
+        }
+      },
       "Capabilities": {
         "type": "object",
         "required": [
@@ -1982,6 +2446,25 @@
           }
         }
       },
+      "Library": {
+        "type": "object",
+        "properties": {
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Page"
+            },
+            "default": []
+          },
+          "playlists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Playlist"
+            },
+            "default": []
+          }
+        }
+      },
       "Limits": {
         "type": "object",
         "required": [
@@ -2093,6 +2576,66 @@
           "items": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/Rgb"
+          },
+          "duration_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "urgent": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NotificationInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "notification"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "notification": {
+            "$ref": "#/components/schemas/Notification"
+          },
+          "shown_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Milliseconds since the controller started; `None` while still queued.",
             "minimum": 0
           }
         }
@@ -2567,6 +3110,19 @@
           }
         }
       },
+      "Queued": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "Rgb": {
         "type": "object",
         "required": [
@@ -2589,6 +3145,95 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "fans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FanSettings"
+            },
+            "default": [
+              {
+                "curve": [
+                  {
+                    "percent": 30,
+                    "temp_c": 40.0
+                  },
+                  {
+                    "percent": 50,
+                    "temp_c": 55.0
+                  },
+                  {
+                    "percent": 100,
+                    "temp_c": 70.0
+                  }
+                ],
+                "mode": {
+                  "mode": "auto"
+                }
+              },
+              {
+                "curve": [
+                  {
+                    "percent": 30,
+                    "temp_c": 40.0
+                  },
+                  {
+                    "percent": 50,
+                    "temp_c": 55.0
+                  },
+                  {
+                    "percent": 100,
+                    "temp_c": 70.0
+                  }
+                ],
+                "mode": {
+                  "mode": "auto"
+                }
+              }
+            ]
+          },
+          "panel": {
+            "$ref": "#/components/schemas/PanelSettings",
+            "default": {
+              "brightness": 100,
+              "content": {
+                "type": "blank"
+              },
+              "on": true,
+              "white_balance": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          },
+          "power": {
+            "$ref": "#/components/schemas/PowerSettings",
+            "default": {
+              "full_white_a_per_panel": 4.0,
+              "j1_budget_a": 7.0,
+              "lead_budget_a": 3.799999952316284,
+              "pi_reserve_a": 1.5,
+              "strip_ma_per_led": 60.0
+            }
+          },
+          "strip": {
+            "$ref": "#/components/schemas/StripSettings",
+            "default": {
+              "brightness": 128,
+              "color": {
+                "b": 255,
+                "g": 255,
+                "r": 255
+              },
+              "effect": "solid",
+              "on": false
+            }
           }
         }
       },
