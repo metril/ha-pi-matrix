@@ -2488,11 +2488,15 @@
         "type": "object",
         "required": [
           "ok",
-          "version"
+          "version",
+          "unit_id"
         ],
         "properties": {
           "ok": {
             "type": "boolean"
+          },
+          "unit_id": {
+            "type": "string"
           },
           "version": {
             "type": "string"
@@ -3370,7 +3374,6 @@
         "type": "object",
         "description": "Snapshot of Pi health figures.",
         "required": [
-          "temp_c",
           "clock_mhz",
           "load_1m",
           "mem_used_pct",
@@ -3405,8 +3408,12 @@
             "format": "float"
           },
           "temp_c": {
-            "type": "number",
-            "format": "float"
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "None when the thermal zone is unreadable."
           },
           "throttled": {
             "type": [
