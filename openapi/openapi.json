@@ -1588,6 +1588,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Another backup or restore is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1669,6 +1679,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Another backup or restore is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
