@@ -1,0 +1,241 @@
+"""Control entity tests against the fake Pi."""
+
+from datetime import timedelta
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+from .test_coordinator import fast_backoff, setup, until  # noqa: F401
+
+
+def calls(fake_pi, method, path):
+    return [b for m, p, b in fake_pi.calls if (m, p) == (method, path)]
+
+
+async def svc(hass, domain, service, entity_id, **data):
+    await hass.services.async_call(
+        domain, service, {"entity_id": entity_id, **data}, blocking=True
+    )
+
+
+async def test_panel_light(hass: HomeAssistant, fake_pi):
+    content = {"type": "page", "id": "clock"}
+    fake_pi.state["panel"] = {"on": True, "brightness": 50, "content": content}
+    await setup(hass, fake_pi)
+    st = hass.states.get("light.matrix_panel")
+    assert st.state == "on" and st.attributes["brightness"] == 128
+    await svc(hass, "light", "turn_on", "light.matrix_panel", brightness=255)
+    body = calls(fake_pi, "PUT", "/panel")[-1]
+    assert body["brightness"] == 100 and body["content"] == content
+    await until(
+        hass,
+        lambda: hass.states.get("light.matrix_panel").attributes["brightness"] == 255,
+    )
+    await svc(hass, "light", "turn_off", "light.matrix_panel")
+    assert calls(fake_pi, "PUT", "/panel")[-1]["on"] is False
+    await until(hass, lambda: hass.states.get("light.matrix_panel").state == "off")
+
+
+async def test_strip_light(hass: HomeAssistant, fake_pi):
+    fake_pi.state["strip"] = {
+        "on": True,
+        "brightness": 128,
+        "color": {"r": 1, "g": 2, "b": 3},
+    }
+    await setup(hass, fake_pi)
+    st = hass.states.get("light.matrix_strip")
+    assert st.attributes["effect_list"] == ["solid", "rainbow", "breathe"]
+    assert st.attributes["rgb_color"] == (1, 2, 3)
+    await svc(
+        hass,
+        "light",
+        "turn_on",
+        "light.matrix_strip",
+        effect="rainbow",
+        rgb_color=[9, 8, 7],
+    )
+    body = calls(fake_pi, "PUT", "/strip")[-1]
+    assert body["effect"] == "rainbow" and body["color"] == {"r": 9, "g": 8, "b": 7}
+    assert body["brightness"] == 128
+    await until(
+        hass,
+        lambda: hass.states.get("light.matrix_strip").attributes["effect"] == "rainbow",
+    )
+
+
+async def test_fans(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    st = hass.states.get("fan.matrix_fan_1")
+    assert st.attributes["percentage"] == 30 and st.attributes["preset_mode"] == "auto"
+    await svc(hass, "fan", "set_percentage", "fan.matrix_fan_1", percentage=33)
+    assert calls(fake_pi, "GET", "/fans/1")
+    assert calls(fake_pi, "PUT", "/fans/1")[-1] == {
+        "mode": {"mode": "manual", "percent": 40},
+        "curve": fake_pi.curve,
+    }
+    await svc(hass, "fan", "set_preset_mode", "fan.matrix_fan_2", preset_mode="auto")
+    assert calls(fake_pi, "PUT", "/fans/2")[-1] == {
+        "mode": {"mode": "auto"},
+        "curve": fake_pi.curve,
+    }
+    await svc(hass, "fan", "turn_off", "fan.matrix_fan_2")
+    assert calls(fake_pi, "PUT", "/fans/2")[-1]["mode"] == {
+        "mode": "manual",
+        "percent": 0,
+    }
+    await svc(hass, "fan", "turn_on", "fan.matrix_fan_2")
+    assert calls(fake_pi, "PUT", "/fans/2")[-1] == {
+        "mode": {"mode": "auto"},
+        "curve": fake_pi.curve,
+    }
+
+
+async def test_fans_null_unavailable(hass: HomeAssistant, fake_pi):
+    fake_pi.state["fans"] = None
+    await setup(hass, fake_pi)
+    for e in ("fan.matrix_fan_1", "fan.matrix_fan_2"):
+        assert hass.states.get(e).state == "unavailable"
+    assert hass.states.get("light.matrix_panel").state != "unavailable"
+
+
+async def test_playlist_select(hass: HomeAssistant, fake_pi):
+    fake_pi.playlists = {
+        "a": {"id": "a", "name": "Day", "items": []},
+        "b": {"id": "b", "name": "Day", "items": []},
+        "c": {"id": "c", "name": "Night", "items": []},
+    }
+    fake_pi.state["panel"] = {
+        "on": True,
+        "brightness": 50,
+        "content": {"type": "playlist", "id": "c"},
+    }
+    await setup(hass, fake_pi)
+    ent = "select.matrix_playlist"
+    st = hass.states.get(ent)
+    assert st.attributes["options"] == ["Day (a)", "Day (b)", "Night"]
+    assert st.state == "Night"
+    fake_pi.playlists["d"] = {"id": "d", "name": "New", "items": []}
+    await fake_pi.push({"type": "library", "data": {"revision": 2}})
+    await until(
+        hass,
+        lambda: (
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+            or "New" in hass.states.get(ent).attributes["options"]
+        ),
+    )
+    assert "New" in hass.states.get(ent).attributes["options"]
+    await svc(hass, "select", "select_option", ent, option="Day (b)")
+    assert calls(fake_pi, "PUT", "/panel")[-1]["content"] == {
+        "type": "playlist",
+        "id": "b",
+    }
+    await until(hass, lambda: hass.states.get(ent).state == "Day (b)")
+
+
+async def test_playlist_none_when_not_playlist(hass: HomeAssistant, fake_pi):
+    fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
+    await setup(hass, fake_pi)
+    assert hass.states.get("select.matrix_playlist").state == "unknown"
+
+
+async def test_switch_and_button(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    await svc(hass, "switch", "turn_on", "switch.matrix_auto_update")
+    assert calls(fake_pi, "PUT", "/system/update")[-1] == {"auto": True}
+    await until(
+        hass, lambda: hass.states.get("switch.matrix_auto_update").state == "on"
+    )
+    await svc(hass, "button", "press", "button.matrix_reboot")
+    assert calls(fake_pi, "POST", "/system/reboot")
+
+
+async def test_errors_mapped(hass: HomeAssistant, fake_pi):
+    fake_pi.state["panel"] = {
+        "on": True,
+        "brightness": 50,
+        "content": {"type": "blank"},
+    }
+    await setup(hass, fake_pi)
+    fake_pi.fail_next("/panel", 422, {"field": "brightness", "message": "too high"})
+    with pytest.raises(ServiceValidationError, match="brightness: too high"):
+        await svc(hass, "light", "turn_on", "light.matrix_panel")
+    fake_pi.fail_next("/system/reboot", 500)
+    with pytest.raises(HomeAssistantError):
+        await svc(hass, "button", "press", "button.matrix_reboot")
+
+
+async def test_all_unavailable_on_ws_drop(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    ents = [
+        "light.matrix_panel",
+        "light.matrix_strip",
+        "fan.matrix_fan_1",
+        "select.matrix_playlist",
+        "switch.matrix_auto_update",
+        "button.matrix_reboot",
+    ]
+    fake_pi.fail_next("/events", 500)
+    await fake_pi.drop_ws()
+    await until(
+        hass, lambda: all(hass.states.get(e).state == "unavailable" for e in ents)
+    )
+    await until(
+        hass, lambda: all(hass.states.get(e).state != "unavailable" for e in ents)
+    )
+
+
+async def test_back_to_back_calls_both_stick(hass: HomeAssistant, fake_pi):
+    fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
+    fake_pi.state["panel"] = {
+        "on": True,
+        "brightness": 50,
+        "content": {"type": "blank"},
+    }
+    await setup(hass, fake_pi)
+    fake_pi.push_delay = 0.1
+    await svc(hass, "select", "select_option", "select.matrix_playlist", option="Day")
+    await svc(hass, "light", "turn_on", "light.matrix_panel", brightness=255)
+    last = calls(fake_pi, "PUT", "/panel")[-1]
+    assert last["content"] == {"type": "playlist", "id": "a"}
+    assert last["brightness"] == 100
+    await until(hass, lambda: not fake_pi._tasks)
+
+
+async def test_library_burst_coalesced(hass: HomeAssistant, fake_pi):
+    fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    writes = []
+    hass.bus.async_listen(
+        "state_changed",
+        lambda e: (
+            writes.append(e) if e.data["entity_id"] == "image.matrix_preview" else None
+        ),
+    )
+    n = len(calls(fake_pi, "GET", "/playlists"))
+    for rev in range(2, 12):
+        await fake_pi.push({"type": "library", "data": {"revision": rev}})
+    await until(hass, lambda: c.data["library_revision"] == 11)
+    assert len(calls(fake_pi, "GET", "/playlists")) == n  # debounced
+    assert not writes
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+    await until(hass, lambda: len(calls(fake_pi, "GET", "/playlists")) == n + 1)
+    assert not writes  # image throttled to 15 s
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=20))
+    await until(hass, lambda: len(writes) == 1)
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_entity_action_401_starts_reauth_once(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    fake_pi.revoked = True  # REST 401 only; the socket stays open
+    for _ in range(2):
+        with pytest.raises(HomeAssistantError):
+            await svc(hass, "light", "turn_off", "light.matrix_panel")
+    await hass.async_block_till_done()
+    flows = hass.config_entries.flow.async_progress()
+    assert len([f for f in flows if f["context"]["source"] == "reauth"]) == 1

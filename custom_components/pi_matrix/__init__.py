@@ -1,0 +1,81 @@
+"""The pi-matrix integration."""
+
+import asyncio
+
+from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN, Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
+
+from .api import AuthError, CannotConnect, PiMatrixClient, PiMatrixError
+from .const import CONF_INFO_ENTITIES, DEFAULT_PORT, SETUP_TIMEOUT
+from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator, PiMatrixRuntime
+from .info_pages import InfoPages, async_cleanup
+from .services import async_setup_services
+
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.FAN,
+    Platform.IMAGE,
+    Platform.LIGHT,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+    Platform.UPDATE,
+]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    async_setup_services(hass)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> bool:
+    client = PiMatrixClient(
+        async_get_clientsession(hass),
+        entry.data[CONF_HOST],
+        entry.data.get(CONF_PORT, DEFAULT_PORT),
+        entry.data[CONF_TOKEN],
+    )
+    try:
+        caps = await client.capabilities()
+    except AuthError as err:
+        raise ConfigEntryAuthFailed from err
+    except (CannotConnect, PiMatrixError) as err:
+        raise ConfigEntryNotReady(str(err)) from err
+
+    coordinator = PiMatrixCoordinator(hass, entry, client, caps)
+    coordinator.async_start()
+    try:
+        async with asyncio.timeout(SETUP_TIMEOUT):
+            await coordinator.got_first_full.wait()
+    except TimeoutError as err:
+        await coordinator.async_stop()
+        raise ConfigEntryNotReady("no state from the Pi") from err
+    if coordinator.auth_failed:
+        raise ConfigEntryAuthFailed
+    coordinator.setup_done = True
+    entry.runtime_data = PiMatrixRuntime(coordinator, client)
+    entry.async_on_unload(coordinator.async_stop)
+    info_pages = InfoPages(hass, coordinator, entry.options.get(CONF_INFO_ENTITIES, []))
+    entry.runtime_data.info_pages = info_pages
+    info_pages.async_start()
+    entry.async_on_unload(info_pages.async_stop)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> None:
+    client = PiMatrixClient(
+        async_get_clientsession(hass),
+        entry.data[CONF_HOST],
+        entry.data.get(CONF_PORT, DEFAULT_PORT),
+        entry.data[CONF_TOKEN],
+    )
+    await async_cleanup(client)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

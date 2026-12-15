@@ -1,0 +1,149 @@
+"""Pi stats and fan sensors."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import (
+    PERCENTAGE,
+    REVOLUTIONS_PER_MINUTE,
+    EntityCategory,
+    UnitOfElectricPotential,
+    UnitOfFrequency,
+    UnitOfTemperature,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.typing import StateType
+
+from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
+from .entity import PiMatrixEntity
+
+PARALLEL_UPDATES = 0
+
+
+def fan_reading(data: Any, index: int) -> dict[str, Any] | None:
+    """Return fan `index` reading, or None when fans are unreported."""
+    fans = (data.get("fans") or {}).get("fans") or []
+    return fans[index] if index < len(fans) else None
+
+
+def _fan_rpm(index: int) -> Callable[[Any], StateType]:
+    def fn(data: Any) -> StateType:
+        reading = fan_reading(data, index)
+        return reading.get("rpm") if reading else None
+
+    return fn
+
+
+def _stat(
+    key: str, ndigits: int | None = None, zero_unknown: bool = False
+) -> Callable[[Any], StateType]:
+    def fn(data: Any) -> StateType:
+        value = (data.get("stats") or {}).get(key)
+        if zero_unknown and not value:
+            return None
+        if value is not None and ndigits is not None:
+            return round(value, ndigits)
+        return value
+
+    return fn
+
+
+@dataclass(frozen=True, kw_only=True)
+class PiMatrixSensorDescription(SensorEntityDescription):
+    value_fn: Callable[[Any], StateType]
+
+
+SENSORS: tuple[PiMatrixSensorDescription, ...] = (
+    PiMatrixSensorDescription(
+        key="fan_1_rpm",
+        translation_key="fan_1_rpm",
+        native_unit_of_measurement=REVOLUTIONS_PER_MINUTE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_fan_rpm(0),
+    ),
+    PiMatrixSensorDescription(
+        key="fan_2_rpm",
+        translation_key="fan_2_rpm",
+        native_unit_of_measurement=REVOLUTIONS_PER_MINUTE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_fan_rpm(1),
+    ),
+    PiMatrixSensorDescription(
+        key="temperature",
+        translation_key="temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_stat("temp_c"),
+    ),
+    PiMatrixSensorDescription(
+        key="clock",
+        translation_key="clock",
+        device_class=SensorDeviceClass.FREQUENCY,
+        native_unit_of_measurement=UnitOfFrequency.MEGAHERTZ,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_stat("clock_mhz", zero_unknown=True),
+    ),
+    PiMatrixSensorDescription(
+        key="core_voltage",
+        translation_key="core_voltage",
+        device_class=SensorDeviceClass.VOLTAGE,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_stat("core_volts"),
+    ),
+    PiMatrixSensorDescription(
+        key="load",
+        translation_key="load",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=_stat("load_1m", 2),
+    ),
+    PiMatrixSensorDescription(
+        key="memory",
+        translation_key="memory",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_stat("mem_used_pct"),
+    ),
+    PiMatrixSensorDescription(
+        key="disk",
+        translation_key="disk",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_stat("disk_used_pct"),
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: PiMatrixConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    c = entry.runtime_data.coordinator
+    async_add_entities(PiMatrixSensor(c, d) for d in SENSORS)
+
+
+class PiMatrixSensor(PiMatrixEntity, SensorEntity):
+    entity_description: PiMatrixSensorDescription
+
+    def __init__(
+        self, coordinator: PiMatrixCoordinator, description: PiMatrixSensorDescription
+    ) -> None:
+        super().__init__(coordinator, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> StateType:
+        return self.entity_description.value_fn(self.coordinator.data)
