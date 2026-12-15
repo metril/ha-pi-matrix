@@ -416,6 +416,72 @@
         ]
       }
     },
+    "/setup": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Apply Wi-Fi, country, hostname and time zone. Allowed with a bearer token, or with the\ncode shown on the panels while the setup hotspot is up. The change runs after the reply.",
+        "operationId": "post_setup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted; applied in about half a second"
+          },
+          "401": {
+            "description": "Not in setup mode and no valid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong code; 5 wrong codes make a new one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "20 wrong codes in the last hour",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/state": {
       "get": {
         "tags": [
@@ -521,6 +587,73 @@
             "description": "Rebooting in about 1 s"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/system/ssh-key": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "put_ssh_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SshKeys"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "delete_ssh_key",
+        "responses": {
+          "204": {},
+          "500": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1180,6 +1313,57 @@
           }
         }
       },
+      "SetupRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hostname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wifi": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WifiCreds"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SshKeys": {
+        "type": "object",
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "string",
+            "description": "authorized_keys text, one key per line (at most 10)"
+          }
+        }
+      },
       "Stats": {
         "type": "object",
         "description": "Snapshot of Pi health figures.",
@@ -1277,6 +1461,22 @@
           "on": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "WifiCreds": {
+        "type": "object",
+        "description": "Not `Serialize`: the psk must never be echoed back.",
+        "required": [
+          "ssid",
+          "psk"
+        ],
+        "properties": {
+          "psk": {
+            "type": "string"
+          },
+          "ssid": {
+            "type": "string"
           }
         }
       }
