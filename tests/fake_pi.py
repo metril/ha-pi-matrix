@@ -176,7 +176,8 @@ class FakePi:
         if path.startswith("/playlists/"):
             pid = path.rsplit("/", 1)[1]
             if method == "DELETE":
-                self.playlists.pop(pid, None)
+                if self.playlists.pop(pid, None) is None:
+                    return web.json_response({"error": "not found"}, status=404)
                 return web.Response(status=204)
             self.playlists[pid] = body
             return web.json_response(body)
@@ -209,7 +210,8 @@ class FakePi:
             page.update({k: v for k, v in body.items() if v is not None})
             return web.json_response(page)
         if method == "DELETE":
-            self.pages.pop(pid, None)
+            if self.pages.pop(pid, None) is None:
+                return web.json_response({"error": "not found"}, status=404)
             return web.Response(status=204)
         self.pages[pid] = body
         return web.json_response(body)

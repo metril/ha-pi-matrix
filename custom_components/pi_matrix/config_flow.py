@@ -18,16 +18,13 @@ from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .api import CodeError, PiMatrixClient, PiMatrixError, RateLimited
-from .const import CONF_INFO_ENTITIES, DEFAULT_PORT, DOMAIN
+from .const import CONF_INFO_ENTITIES, DEFAULT_PORT, DOMAIN, MAX_INFO_ENTITIES
 
 CONF_TOKEN = "token"
 CONF_CODE = "code"
 CLIENT_NAME = "Home Assistant"
 CODE_RE = re.compile(r"\d{6}")
 CODE_SCHEMA = vol.Schema({vol.Required(CONF_CODE): str})
-
-
-MAX_INFO_ENTITIES = 64
 
 
 class PiMatrixOptionsFlow(OptionsFlowWithReload):
