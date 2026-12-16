@@ -1,4 +1,4 @@
-"""Reboot button."""
+"""Reboot and shut down buttons."""
 
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.core import HomeAssistant
@@ -15,7 +15,12 @@ async def async_setup_entry(
     entry: PiMatrixConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([RebootButton(entry.runtime_data.coordinator)])
+    async_add_entities(
+        [
+            RebootButton(entry.runtime_data.coordinator),
+            ShutdownButton(entry.runtime_data.coordinator),
+        ]
+    )
 
 
 class RebootButton(PiMatrixEntity, ButtonEntity):
@@ -26,3 +31,11 @@ class RebootButton(PiMatrixEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self._send(self.coordinator.client.reboot())
+
+
+class ShutdownButton(PiMatrixEntity, ButtonEntity):
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "shutdown")
+
+    async def async_press(self) -> None:
+        await self._send(self.coordinator.client.shutdown())

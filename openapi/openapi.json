@@ -1801,6 +1801,33 @@
         ]
       }
     },
+    "/system/shutdown": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "shutdown",
+        "responses": {
+          "202": {
+            "description": "Powering off in about 1 s"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/system/ssh-key": {
       "get": {
         "tags": [
