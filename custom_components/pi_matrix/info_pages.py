@@ -15,6 +15,7 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.storage import Store
 
 from .api import Conflict, InvalidField, PiMatrixError, QuotaFull
 from .api_models import Page
@@ -29,6 +30,19 @@ RATE_S = 1.0
 VALUE_LEN = 16
 _BAD = re.compile(r"[^a-z0-9_-]")
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, list[str]]]:
+    return Store(hass, 1, f"pi_matrix.info_pages.{entry_id}")
+
+
+async def async_load_created(hass: HomeAssistant, entry_id: str) -> set[str]:
+    data = await _store(hass, entry_id).async_load()
+    return set((data or {}).get("pages", []))
+
+
+async def async_remove_store(hass: HomeAssistant, entry_id: str) -> None:
+    await _store(hass, entry_id).async_remove()
 
 
 def _clean(text: str) -> str:
@@ -97,6 +111,8 @@ class InfoPages:
         self._warned_full = False
         self._existing: set[str] = set()
         self._patch_locks: dict[str, asyncio.Lock] = {}
+        self._store = _store(hass, coordinator.config_entry.entry_id)
+        self._created: set[str] | None = None  # page ids this integration made
 
     @property
     def _client(self):
@@ -142,6 +158,20 @@ class InfoPages:
             except PiMatrixError as err:
                 _LOGGER.warning("Could not sync info pages: %s", err)
 
+    async def _track_load(self) -> None:
+        if self._created is None:
+            self._created = await async_load_created(
+                self.hass, self._c.config_entry.entry_id
+            )
+
+    async def _track(self, pid: str, add: bool) -> None:
+        await self._track_load()
+        assert self._created is not None
+        if (pid in self._created) == add:
+            return
+        self._created.add(pid) if add else self._created.discard(pid)
+        await self._store.async_save({"pages": sorted(self._created)})
+
     def _state(self, entity_id: str) -> State:
         return self.hass.states.get(entity_id) or State(entity_id, "unavailable")
 
@@ -149,6 +179,7 @@ class InfoPages:
         """PUT one page. False when skipped (storage full or rejected)."""
         for _ in range(2):
             page = page_for(self._state(entity_id))
+            await self._track(page["id"], True)
             try:
                 await self._client.put_page(page)
             except QuotaFull:
@@ -182,7 +213,8 @@ class InfoPages:
             for i in (prev or {}).get("items", [])
             if i["page"].startswith(PREFIX)
         }
-        owned |= {p["id"] for p in self._pages.values()}
+        await self._track_load()
+        owned |= self._created or set()
         existing = {p.get("id") for p in await self._client.pages()}
         self._existing = existing
         self._pages = {}
@@ -203,15 +235,14 @@ class InfoPages:
                     "items": [{"page": pid} for pid in ids],
                 }
             )
-        await self._sweep(owned | existing, {page_id(e) for e in self._ids})
+        await self._sweep(owned, {page_id(e) for e in self._ids})
 
-    async def _sweep(self, known: set[str | None], keep: set[str]) -> None:
-        """Best-effort delete of stale ha_ pages; failures retry next sync."""
-        for pid in sorted(p for p in known if p and p.startswith(PREFIX)):
-            if pid in keep:
-                continue
+    async def _sweep(self, known: set[str], keep: set[str]) -> None:
+        """Best-effort delete of pages we made; failures stay stored for retry."""
+        for pid in sorted(known - keep):
             try:
-                await self._client.delete_page(pid)
+                await self._client.delete_page(pid)  # 404 counts as deleted
+                await self._track(pid, False)
             except Conflict:
                 _LOGGER.debug("Info page %s still in use; will retry", pid)
             except PiMatrixError as err:
@@ -275,7 +306,7 @@ class InfoPages:
                 self._pages[eid]["value"] = value
 
 
-async def async_cleanup(client: Any) -> None:
+async def async_cleanup(client: Any, created: set[str] | None = None) -> None:
     """Best-effort removal of the `ha` playlist and its ha_ pages from the Pi."""
     try:
         playlists = await client.playlists()
@@ -285,6 +316,7 @@ async def async_cleanup(client: Any) -> None:
             for i in (prev or {}).get("items", [])
             if i["page"].startswith(PREFIX)
         ]
+        owned += sorted(created - set(owned)) if created else []
         if prev is not None:
             try:
                 await client.delete_playlist(PLAYLIST_ID)
