@@ -7,7 +7,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.pi_matrix.info_pages import format_value, page_id
+from custom_components.pi_matrix.info_pages import (
+    async_load_created,
+    format_value,
+    page_id,
+)
 
 from .test_controls import calls
 from .test_coordinator import fast_backoff, make_entry, until  # noqa: F401
@@ -254,9 +258,40 @@ async def test_transient_error_deletes_nothing(hass, fake_pi):
 
 async def test_user_ha_page_kept(hass, fake_pi):
     fake_pi.pages["ha_mine"] = {"id": "ha_mine"}
-    await start(hass, fake_pi, [])
-    await until(hass, lambda: ("GET", "/pages", None) in fake_pi.calls)
+    hass.states.async_set("sensor.a", "1")
+    await start(hass, fake_pi, ["sensor.a"])
+    await until(hass, lambda: "ha_sensor_a" in fake_pi.pages)
+    await hass.async_block_till_done()
     assert "ha_mine" in fake_pi.pages
+
+
+async def test_orphan_409_retried_after_leaving_playlist(hass, fake_pi):
+    hass.states.async_set("sensor.a", "1")
+    hass.states.async_set("sensor.b", "1")
+    entry = await start(hass, fake_pi, ["sensor.a", "sensor.b"])
+    await until(hass, lambda: len(fake_pi.pages) == 2)
+    fake_pi.fail_next("/pages/ha_sensor_b", 409, {"referrers": ["pl"]})
+    hass.config_entries.async_update_entry(
+        entry, options={"info_entities": ["sensor.a"]}
+    )
+    await hass.config_entries.async_reload(entry.entry_id)
+    await until(hass, lambda: calls(fake_pi, "DELETE", "/pages/ha_sensor_b"))
+    await hass.async_block_till_done()
+    assert "ha_sensor_b" in fake_pi.pages  # skipped, not raised
+    assert "ha_sensor_b" not in [i["page"] for i in fake_pi.playlists["ha"]["items"]]
+    await entry.runtime_data.info_pages.async_reconcile()
+    assert "ha_sensor_b" not in fake_pi.pages
+
+
+async def test_created_store_survives_reload(hass, fake_pi):
+    hass.states.async_set("sensor.a", "1")
+    entry = await start(hass, fake_pi, ["sensor.a"])
+    await until(hass, lambda: "ha_sensor_a" in fake_pi.pages)
+    await hass.async_block_till_done()
+    assert await async_load_created(hass, entry.entry_id) == {"ha_sensor_a"}
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await async_load_created(hass, entry.entry_id) == {"ha_sensor_a"}
 
 
 async def test_sanitising():

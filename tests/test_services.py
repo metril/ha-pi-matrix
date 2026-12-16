@@ -1,6 +1,7 @@
 """Action tests."""
 
 import pytest
+import voluptuous as vol
 from aiohttp import web
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -124,3 +125,47 @@ async def test_show_page(hass, fake_pi):
     fake_pi.fail_next("/panel", 422, {"field": "content.id", "message": "unknown"})
     with pytest.raises(ServiceValidationError):
         await call(hass, "show_page", entry, page="bad")
+
+
+async def test_set_page_data(hass, fake_pi):
+    entry = await setup(hass, fake_pi)
+    fake_pi.pages["clock"] = {"id": "clock"}
+    await call(hass, "set_page_data", entry, page="clock", text="hi", percent=5)
+    assert calls(fake_pi, "PATCH", "/pages/clock/data")[-1] == {
+        "text": "hi",
+        "percent": 5.0,
+    }
+
+
+async def test_set_page_data_points_coerced(hass, fake_pi):
+    entry = await setup(hass, fake_pi)
+    fake_pi.pages["clock"] = {"id": "clock"}
+    await call(hass, "set_page_data", entry, page="clock", points=["1", 2, "3.5"])
+    assert calls(fake_pi, "PATCH", "/pages/clock/data")[-1] == {
+        "points": [1.0, 2.0, 3.5]
+    }
+    with pytest.raises(vol.Invalid):
+        await call(hass, "set_page_data", entry, page="clock", points=["x"])
+
+
+async def test_set_page_data_validation(hass, fake_pi):
+    entry = await setup(hass, fake_pi)
+    with pytest.raises(vol.Invalid):
+        await call(hass, "set_page_data", entry, page="clock")
+    with pytest.raises(vol.Invalid):
+        await call(hass, "set_page_data", entry, page="clock", points=[1] * 129)
+
+
+async def test_set_page_data_unknown_page(hass, fake_pi):
+    entry = await setup(hass, fake_pi)
+    with pytest.raises(HomeAssistantError, match="request failed"):
+        await call(hass, "set_page_data", entry, page="nope", text="x")
+
+
+@pytest.mark.parametrize(
+    "extra", [{"percent": float("nan")}, {"points": [1, float("inf")]}]
+)
+async def test_set_page_data_rejects_non_finite(hass, fake_pi, extra):
+    entry = await setup(hass, fake_pi)
+    with pytest.raises(vol.Invalid):
+        await call(hass, "set_page_data", entry, page="clock", **extra)
