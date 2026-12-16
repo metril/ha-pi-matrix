@@ -454,6 +454,15 @@ type PageKind = (
 
 class PanelSettings(TypedDict):
     brightness: NotRequired[int]
+    brightness_cap: NotRequired[int]
+    content: NotRequired[Content]
+    on: NotRequired[bool]
+    white_balance: NotRequired[list[float]]
+
+
+class PanelUpdate(TypedDict):
+    brightness: NotRequired[int]
+    brightness_cap: NotRequired[int | None]
     content: NotRequired[Content]
     on: NotRequired[bool]
     white_balance: NotRequired[list[float]]

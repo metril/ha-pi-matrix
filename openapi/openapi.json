@@ -1027,7 +1027,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PanelSettings"
+                "$ref": "#/components/schemas/PanelUpdate"
               }
             }
           },
@@ -3186,8 +3186,15 @@
           "brightness": {
             "type": "integer",
             "format": "int32",
-            "description": "1-100",
+            "description": "1-100, relative to brightness_cap",
             "default": 100,
+            "minimum": 0
+          },
+          "brightness_cap": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-100 % of hardware maximum; above 50 exceeds the J1 rating of the case build",
+            "default": 50,
             "minimum": 0
           },
           "content": {
@@ -3231,6 +3238,52 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "PanelUpdate": {
+        "type": "object",
+        "description": "`PUT /panel` body: like `PanelSettings`, but an absent `brightness_cap` keeps the current one.",
+        "properties": {
+          "brightness": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-100, relative to brightness_cap",
+            "default": 100,
+            "minimum": 0
+          },
+          "brightness_cap": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Absent keeps the current cap. 1-100 % of hardware maximum.",
+            "default": null,
+            "minimum": 0
+          },
+          "content": {
+            "$ref": "#/components/schemas/Content",
+            "default": {
+              "type": "blank"
+            }
+          },
+          "on": {
+            "type": "boolean",
+            "default": true
+          },
+          "white_balance": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "Per-channel gain, 0.0-1.0",
+            "default": [
+              1.0,
+              1.0,
+              1.0
+            ]
           }
         }
       },
@@ -3432,6 +3485,7 @@
             "$ref": "#/components/schemas/PanelSettings",
             "default": {
               "brightness": 100,
+              "brightness_cap": 50,
               "content": {
                 "type": "blank"
               },
