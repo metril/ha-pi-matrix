@@ -1655,6 +1655,39 @@
         ]
       }
     },
+    "/system/network": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "get_network",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkStatus"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/system/reboot": {
       "post": {
         "tags": [
@@ -1769,6 +1802,37 @@
       }
     },
     "/system/ssh-key": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "get_ssh_key",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SshStatus"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
       "put": {
         "tags": [
           "system"
@@ -2819,6 +2883,57 @@
           }
         }
       },
+      "NetInterface": {
+        "type": "string",
+        "enum": [
+          "ethernet",
+          "wifi",
+          "none"
+        ]
+      },
+      "NetworkStatus": {
+        "type": "object",
+        "required": [
+          "interface"
+        ],
+        "properties": {
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "interface": {
+            "$ref": "#/components/schemas/NetInterface"
+          },
+          "ipv4": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signal_pct": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "ssid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Notification": {
         "type": "object",
         "properties": {
@@ -3585,6 +3700,26 @@
           "content"
         ]
       },
+      "SshKeyInfo": {
+        "type": "object",
+        "required": [
+          "type",
+          "comment",
+          "fingerprint"
+        ],
+        "properties": {
+          "comment": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "`SHA256:...`, as printed by `ssh-keygen -l`"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
       "SshKeys": {
         "type": "object",
         "required": [
@@ -3594,6 +3729,24 @@
           "keys": {
             "type": "string",
             "description": "authorized_keys text, one key per line (at most 10)"
+          }
+        }
+      },
+      "SshStatus": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "keys"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SshKeyInfo"
+            }
           }
         }
       },
