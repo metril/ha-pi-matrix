@@ -159,6 +159,11 @@ class PairResponse(TypedDict):
     token: str
 
 
+class PanelCurvePoint(TypedDict):
+    amps: float
+    brightness_pct: float
+
+
 class PanelSize(TypedDict):
     height: int
     width: int
@@ -175,9 +180,10 @@ class PowerEstimate(TypedDict):
 
 
 class PowerSettings(TypedDict):
-    full_white_a_per_panel: NotRequired[float]
     j1_budget_a: NotRequired[float]
     lead_budget_a: NotRequired[float]
+    limiter_enabled: NotRequired[bool]
+    panel_curve: NotRequired[list[PanelCurvePoint]]
     pi_reserve_a: NotRequired[float]
     strip_ma_per_led: NotRequired[float]
 

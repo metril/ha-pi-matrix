@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.7"
+    "version": "0.1.8"
   },
   "servers": [
     {
@@ -3398,6 +3398,26 @@
           }
         }
       },
+      "PanelCurvePoint": {
+        "type": "object",
+        "description": "One calibration point: per-panel current at full white for a brightness.",
+        "required": [
+          "brightness_pct",
+          "amps"
+        ],
+        "properties": {
+          "amps": {
+            "type": "number",
+            "format": "float",
+            "description": "Current of one panel showing full white at that brightness (A)."
+          },
+          "brightness_pct": {
+            "type": "number",
+            "format": "float",
+            "description": "Panel brightness, 0..=100."
+          }
+        }
+      },
       "PanelSettings": {
         "type": "object",
         "properties": {
@@ -3569,11 +3589,6 @@
       "PowerSettings": {
         "type": "object",
         "properties": {
-          "full_white_a_per_panel": {
-            "type": "number",
-            "format": "float",
-            "default": 4.0
-          },
           "j1_budget_a": {
             "type": "number",
             "format": "float",
@@ -3583,6 +3598,44 @@
             "type": "number",
             "format": "float",
             "default": 3.799999952316284
+          },
+          "limiter_enabled": {
+            "type": "boolean",
+            "description": "When false the engine does not dim to stay within the budgets.",
+            "default": true
+          },
+          "panel_curve": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PanelCurvePoint"
+            },
+            "description": "Per-panel full-white current by brightness; 2-16 points, brightness and amps rising.",
+            "default": [
+              {
+                "amps": 0.75,
+                "brightness_pct": 0.0
+              },
+              {
+                "amps": 1.5,
+                "brightness_pct": 25.0
+              },
+              {
+                "amps": 2.299999952316284,
+                "brightness_pct": 50.0
+              },
+              {
+                "amps": 2.799999952316284,
+                "brightness_pct": 68.0
+              },
+              {
+                "amps": 3.299999952316284,
+                "brightness_pct": 85.0
+              },
+              {
+                "amps": 3.75,
+                "brightness_pct": 100.0
+              }
+            ]
           },
           "pi_reserve_a": {
             "type": "number",
@@ -3718,9 +3771,35 @@
           "power": {
             "$ref": "#/components/schemas/PowerSettings",
             "default": {
-              "full_white_a_per_panel": 4.0,
               "j1_budget_a": 7.0,
               "lead_budget_a": 3.799999952316284,
+              "limiter_enabled": true,
+              "panel_curve": [
+                {
+                  "amps": 0.75,
+                  "brightness_pct": 0.0
+                },
+                {
+                  "amps": 1.5,
+                  "brightness_pct": 25.0
+                },
+                {
+                  "amps": 2.299999952316284,
+                  "brightness_pct": 50.0
+                },
+                {
+                  "amps": 2.799999952316284,
+                  "brightness_pct": 68.0
+                },
+                {
+                  "amps": 3.299999952316284,
+                  "brightness_pct": 85.0
+                },
+                {
+                  "amps": 3.75,
+                  "brightness_pct": 100.0
+                }
+              ],
               "pi_reserve_a": 1.5,
               "strip_ma_per_led": 60.0
             }
