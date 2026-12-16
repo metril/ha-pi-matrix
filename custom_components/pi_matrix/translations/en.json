@@ -283,5 +283,13 @@
         }
       }
     }
+  },
+  "exceptions": {
+    "unknown_entry": {
+      "message": "Unknown pi-matrix config entry."
+    },
+    "not_loaded": {
+      "message": "{title} is not loaded; check that the pi-matrix is reachable."
+    }
   }
 }

@@ -8,7 +8,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import AuthError, PiMatrixClient, PiMatrixError
 from .api_models import Capabilities, Event, FullState
@@ -36,6 +36,11 @@ class PiMatrixRuntime:
     coordinator: PiMatrixCoordinator
     client: PiMatrixClient
     info_pages: Any = None
+
+
+def _failed(err: Exception) -> UpdateFailed:
+    """Wrap an error so the coordinator log line is never blank."""
+    return UpdateFailed(f"{type(err).__name__}: {err}".rstrip(": "))
 
 
 type PiMatrixConfigEntry = ConfigEntry[PiMatrixRuntime]
@@ -123,7 +128,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
             except AuthError as exc:
                 self.auth_failed = True
                 self.got_first_full.set()
-                self.async_set_update_error(exc)
+                self.async_set_update_error(_failed(exc))
                 if self.setup_done:
                     self.request_reauth()
                 return
@@ -132,6 +137,8 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
             except Exception as exc:
                 _LOGGER.exception("Bad event from the Pi, reconnecting")
                 err = exc
-            self.async_set_update_error(err or PiMatrixError("event stream closed"))
+            self.async_set_update_error(
+                _failed(err or PiMatrixError("event stream closed"))
+            )
             await asyncio.sleep(BACKOFF[min(step, len(BACKOFF) - 1)])
             step += 1
