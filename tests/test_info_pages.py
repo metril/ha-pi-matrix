@@ -252,11 +252,26 @@ async def test_transient_error_deletes_nothing(hass, fake_pi):
     assert entry.runtime_data.info_pages is not None
 
 
-async def test_user_ha_page_kept(hass, fake_pi):
-    fake_pi.pages["ha_mine"] = {"id": "ha_mine"}
-    await start(hass, fake_pi, [])
-    await until(hass, lambda: ("GET", "/pages", None) in fake_pi.calls)
-    assert "ha_mine" in fake_pi.pages
+async def test_orphan_ha_page_swept(hass, fake_pi):
+    fake_pi.pages["ha_old"] = {"id": "ha_old"}
+    fake_pi.pages["mine"] = {"id": "mine"}
+    hass.states.async_set("sensor.a", "1")
+    await start(hass, fake_pi, ["sensor.a"])
+    await until(hass, lambda: "ha_old" not in fake_pi.pages)
+    assert set(fake_pi.pages) == {"ha_sensor_a", "mine"}
+
+
+async def test_orphan_in_use_skipped_then_retried(hass, fake_pi, caplog):
+    fake_pi.pages["ha_old"] = {"id": "ha_old"}
+    fake_pi.fail_next("/pages/ha_old", 409, {"referrers": ["pl"]})
+    hass.states.async_set("sensor.a", "1")
+    entry = await start(hass, fake_pi, ["sensor.a"])
+    await until(hass, lambda: "ha_sensor_a" in fake_pi.pages)
+    await hass.async_block_till_done()
+    assert "ha_old" in fake_pi.pages
+    assert "Could not sync" not in caplog.text
+    await entry.runtime_data.info_pages.async_reconcile()
+    assert "ha_old" not in fake_pi.pages
 
 
 async def test_sanitising():
