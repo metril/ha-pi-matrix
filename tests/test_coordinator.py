@@ -161,3 +161,9 @@ async def test_apply(bare):
     assert bare.data["library_revision"] == 7
     bare.apply({"type": "full", "data": {"panel": {}}})
     assert bare.data == {"panel": {}}
+
+
+async def test_update_error_message_never_blank(bare):
+    bare.async_set_update_error(coord_mod._failed(coord_mod.PiMatrixError()))
+    assert str(bare.last_exception) == "PiMatrixError"
+    assert str(coord_mod._failed(ValueError("boom"))) == "ValueError: boom"
