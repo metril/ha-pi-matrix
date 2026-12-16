@@ -99,6 +99,9 @@
     "switch": {
       "auto_update": {
         "name": "Auto update"
+      },
+      "power_limiter": {
+        "name": "Power limiter"
       }
     },
     "button": {
