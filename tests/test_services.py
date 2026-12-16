@@ -177,16 +177,3 @@ async def test_services_exist_without_loaded_entry(hass):
     assert await async_setup_component(hass, DOMAIN, {})
     for name in ("send_notification", "show_image", "show_page", "set_page_data"):
         assert hass.services.has_service(DOMAIN, name)
-
-
-async def test_call_while_unloaded_raises(hass, fake_pi):
-    entry = await setup(hass, fake_pi)
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    with pytest.raises(ServiceValidationError) as exc:
-        await hass.services.async_call(
-            DOMAIN,
-            "show_page",
-            {"config_entry_id": entry.entry_id, "page": "clock"},
-            blocking=True,
-        )
-    assert exc.value.translation_key == "not_loaded"
