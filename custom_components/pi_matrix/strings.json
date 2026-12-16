@@ -142,6 +142,9 @@
       "under_voltage": {
         "name": "Under-voltage"
       },
+      "supply_dip": {
+        "name": "Supply dip"
+      },
       "throttled": {
         "name": "Throttled"
       },

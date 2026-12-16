@@ -3856,7 +3856,8 @@
           "disk_used_pct",
           "under_voltage_now",
           "throttled_now",
-          "uptime_s"
+          "uptime_s",
+          "undervoltage"
         ],
         "properties": {
           "clock_mhz": {
@@ -3906,6 +3907,17 @@
           "under_voltage_now": {
             "type": "boolean"
           },
+          "undervoltage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnderVoltage",
+                "description": "None when the `rpi_volt` hwmon is absent."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "uptime_s": {
             "type": "integer",
             "format": "int64",
@@ -3946,6 +3958,25 @@
           "on": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "UnderVoltage": {
+        "type": "object",
+        "description": "Firmware under-voltage alarm from the `rpi_volt` hwmon.",
+        "required": [
+          "active",
+          "count"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rising edges seen since the app started.",
+            "minimum": 0
           }
         }
       },

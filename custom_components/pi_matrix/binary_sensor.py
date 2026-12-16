@@ -42,12 +42,29 @@ def _fans_present(data: Any) -> bool:
     return data.get("fans") is not None
 
 
+def _uv_active(data: Any) -> bool | None:
+    uv = (data.get("stats") or {}).get("undervoltage")
+    return uv.get("active") if uv else None
+
+
+def _uv_present(data: Any) -> bool:
+    return bool((data.get("stats") or {}).get("undervoltage"))
+
+
 BINARY_SENSORS: tuple[PiMatrixBinaryDescription, ...] = (
     PiMatrixBinaryDescription(
         key="under_voltage",
         translation_key="under_voltage",
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=_stat("under_voltage_now"),
+    ),
+    PiMatrixBinaryDescription(
+        key="supply_dip",
+        translation_key="supply_dip",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_uv_active,
+        available_fn=_uv_present,
     ),
     PiMatrixBinaryDescription(
         key="throttled",

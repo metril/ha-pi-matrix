@@ -215,19 +215,6 @@ class SshStatus(TypedDict):
     keys: list[SshKeyInfo]
 
 
-class Stats(TypedDict):
-    clock_mhz: float
-    core_volts: NotRequired[float | None]
-    disk_used_pct: float
-    load_1m: float
-    mem_used_pct: float
-    temp_c: float | None
-    throttled: NotRequired[int | None]
-    throttled_now: bool
-    under_voltage_now: bool
-    uptime_s: int
-
-
 type StripEffect = Literal["solid", "rainbow", "breathe"]
 
 
@@ -236,6 +223,11 @@ class StripSettings(TypedDict):
     color: NotRequired[Rgb]
     effect: NotRequired[StripEffect]
     on: NotRequired[bool]
+
+
+class UnderVoltage(TypedDict):
+    active: bool
+    count: int
 
 
 class UpdateSettings(TypedDict):
@@ -309,11 +301,6 @@ class Event3(TypedDict):
 class Event4(TypedDict):
     data: FanStatus | None
     type: Literal["fans"]
-
-
-class Event5(TypedDict):
-    data: Stats
-    type: Literal["stats"]
 
 
 class Event6(TypedDict):
@@ -516,6 +503,20 @@ class SetupRequest(TypedDict):
     wifi: NotRequired[WifiCreds | None]
 
 
+class Stats(TypedDict):
+    clock_mhz: float
+    core_volts: NotRequired[float | None]
+    disk_used_pct: float
+    load_1m: float
+    mem_used_pct: float
+    temp_c: float | None
+    throttled: NotRequired[int | None]
+    throttled_now: bool
+    under_voltage_now: bool
+    undervoltage: UnderVoltage | None
+    uptime_s: int
+
+
 class UpdateStatus(TypedDict):
     app: ChannelStatus
     auto: bool
@@ -525,6 +526,11 @@ class UpdateStatus(TypedDict):
 class Event2(TypedDict):
     data: PanelSettings
     type: Literal["panel"]
+
+
+class Event5(TypedDict):
+    data: Stats
+    type: Literal["stats"]
 
 
 class Event10(TypedDict):
