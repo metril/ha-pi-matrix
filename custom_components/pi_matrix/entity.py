@@ -40,6 +40,23 @@ def to_ha_error(err: PiMatrixError) -> HomeAssistantError:
     return HomeAssistantError(f"pi-matrix request failed: {err}")
 
 
+def update_channel(data: dict[str, Any] | None, target: str) -> dict[str, Any] | None:
+    """The `app` or `os` part of the update status.
+
+    Units from before the app channel report one flat status, which is the OS.
+    """
+    upd = (data or {}).get("update") or {}
+    if "app" in upd or "os" in upd:
+        return upd.get(target) or {}
+    return upd if target == "os" else None
+
+
+def sw_version(data: dict[str, Any] | None) -> str | None:
+    """Version shown on the device: the app's, or the OS's on a unit without app updates."""
+    chan = update_channel(data, "app") or update_channel(data, "os") or {}
+    return chan.get("installed")
+
+
 class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
     """Entity bound to the coordinator; unavailable while the socket is down."""
 
@@ -60,7 +77,7 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
             name=c.config_entry.title,
             manufacturer="pi-matrix",
             model="HUB75 controller",
-            sw_version=((c.data or {}).get("update") or {}).get("installed"),
+            sw_version=sw_version(c.data),
             configuration_url=f"http://{host}:{port}/",
         )
 
