@@ -91,6 +91,9 @@
     "button": {
       "reboot": {
         "name": "Reboot"
+      },
+      "shutdown": {
+        "name": "Shut down"
       }
     },
     "sensor": {
