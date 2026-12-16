@@ -31,6 +31,18 @@
       "reauth_confirm": {
         "title": "Pair again with {name}",
         "description": "The access token for {name} is no longer valid. A new pairing code will be shown on the panels in the next step."
+      },
+      "reconfigure": {
+        "title": "Change pi-matrix address",
+        "description": "Enter the new address of this pi-matrix. The pairing is kept.",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Hostname or IPv4 address of the pi-matrix.",
+          "port": "HTTP port of the pi-matrix API (default 8080)."
+        }
       }
     },
     "error": {
@@ -43,8 +55,9 @@
       "cannot_connect": "Cannot reach the pi-matrix.",
       "not_ipv4_address": "Only IPv4 addresses are supported.",
       "reauth_successful": "Re-authentication was successful.",
-      "unique_id_mismatch": "This is a different pi-matrix than the one being re-authenticated.",
-      "already_in_progress": "Setup is already in progress for this pi-matrix."
+      "unique_id_mismatch": "This is a different pi-matrix than the one being re-authenticated or reconfigured.",
+      "already_in_progress": "Setup is already in progress for this pi-matrix.",
+      "reconfigure_successful": "Address updated"
     }
   },
   "entity": {
@@ -146,7 +159,10 @@
     },
     "update": {
       "firmware": {
-        "name": "Firmware"
+        "name": "OS"
+      },
+      "app": {
+        "name": "App"
       }
     },
     "number": {
