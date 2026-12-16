@@ -206,6 +206,45 @@ async def test_reauth_different_unit(hass: HomeAssistant, fake_pi):
     assert entry.data["token"] == "old"
 
 
+async def test_reconfigure_updates_address(hass: HomeAssistant, fake_pi):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="unit-0001",
+        data={"host": "192.0.2.9", "port": 8080, "token": TOKEN},
+    )
+    entry.add_to_hass(hass)
+    r = await entry.start_reconfigure_flow(hass)
+    assert r["step_id"] == "reconfigure"
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {"host": fake_pi.host, "port": fake_pi.port}
+    )
+    assert r["type"] is FlowResultType.ABORT
+    assert r["reason"] == "reconfigure_successful"
+    assert entry.data == {"host": fake_pi.host, "port": fake_pi.port, "token": TOKEN}
+
+
+async def test_reconfigure_different_unit(hass: HomeAssistant, fake_pi):
+    entry = reauth_entry(hass, fake_pi, unit="unit-0002")
+    r = await entry.start_reconfigure_flow(hass)
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {"host": fake_pi.host, "port": fake_pi.port}
+    )
+    assert r["type"] is FlowResultType.ABORT
+    assert r["reason"] == "unique_id_mismatch"
+    assert entry.data["token"] == "old"
+
+
+async def test_reconfigure_unreachable(hass: HomeAssistant, fake_pi):
+    entry = reauth_entry(hass, fake_pi)
+    r = await entry.start_reconfigure_flow(hass)
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {"host": "127.0.0.1", "port": 1}
+    )
+    assert r["type"] is FlowResultType.FORM
+    assert r["errors"] == {"base": "cannot_connect"}
+    assert entry.data["port"] == fake_pi.port
+
+
 async def test_malformed_code_not_sent(hass: HomeAssistant, fake_pi):
     r = await start_user(hass, fake_pi)
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": "12ab"})
