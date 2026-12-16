@@ -3856,7 +3856,8 @@
           "disk_used_pct",
           "under_voltage_now",
           "throttled_now",
-          "uptime_s"
+          "uptime_s",
+          "undervoltage"
         ],
         "properties": {
           "clock_mhz": {
@@ -3897,7 +3898,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Raw get_throttled bits.",
+            "description": "Raw get_throttled bits. With the rpi_volt hwmon driver the sticky bits 16-19 only cover the last few seconds; the app uses bits 0 and 2.",
             "minimum": 0
           },
           "throttled_now": {
@@ -3905,6 +3906,17 @@
           },
           "under_voltage_now": {
             "type": "boolean"
+          },
+          "undervoltage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnderVoltage",
+                "description": "None when the `rpi_volt` hwmon is absent."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "uptime_s": {
             "type": "integer",
@@ -3946,6 +3958,25 @@
           "on": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "UnderVoltage": {
+        "type": "object",
+        "description": "Firmware under-voltage alarm from the `rpi_volt` hwmon.",
+        "required": [
+          "active",
+          "count"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rising edges seen since the app started.",
+            "minimum": 0
           }
         }
       },

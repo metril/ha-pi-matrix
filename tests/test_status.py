@@ -32,8 +32,10 @@ def s(hass, eid):
 
 async def test_sensors(hass: HomeAssistant, fake_pi):
     fake_pi.state["stats"] = dict(STATS)
+    fake_pi.state["power"] = {"scale": 0.625}
     await setup(hass, fake_pi)
     expect = {
+        "brightness_limit": "62.5",
         "fan_1_speed": "900",
         "fan_2_speed": "900",
         "temperature": "51.2",
@@ -47,6 +49,14 @@ async def test_sensors(hass: HomeAssistant, fake_pi):
         assert s(hass, f"sensor.matrix_{name}").state == val, name
     assert s(hass, "binary_sensor.matrix_under_voltage").state == "on"
     assert s(hass, "binary_sensor.matrix_throttled").state == "off"
+    assert s(hass, "binary_sensor.matrix_supply_dip").state == "unavailable"
+
+
+async def test_supply_dip(hass: HomeAssistant, fake_pi):
+    uv = {"active": True, "count": 2}
+    fake_pi.state["stats"] = {**STATS, "undervoltage": uv}
+    await setup(hass, fake_pi)
+    assert s(hass, "binary_sensor.matrix_supply_dip").state == "on"
 
 
 async def test_null_temp_and_stats_event(hass: HomeAssistant, fake_pi):
