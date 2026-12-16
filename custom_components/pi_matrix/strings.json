@@ -156,7 +156,10 @@
     },
     "update": {
       "firmware": {
-        "name": "Firmware"
+        "name": "OS"
+      },
+      "app": {
+        "name": "App"
       }
     },
     "number": {

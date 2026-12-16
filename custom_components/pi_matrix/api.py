@@ -221,8 +221,8 @@ class PiMatrixClient:
     async def shutdown(self) -> None:
         await self._req("POST", "/system/shutdown")
 
-    async def install_update(self) -> None:
-        await self._req("POST", "/system/update")
+    async def install_update(self, target: str = "os") -> None:
+        await self._req("POST", "/system/update", json_body={"target": target})
 
     async def put_update(self, auto: bool) -> UpdateStatus:
         return await self._req("PUT", "/system/update", json_body={"auto": auto})
