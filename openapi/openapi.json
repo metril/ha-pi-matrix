@@ -2648,10 +2648,18 @@
         "required": [
           "ok",
           "version",
-          "unit_id"
+          "unit_id",
+          "hostname",
+          "setup_mode"
         ],
         "properties": {
+          "hostname": {
+            "type": "string"
+          },
           "ok": {
+            "type": "boolean"
+          },
+          "setup_mode": {
             "type": "boolean"
           },
           "unit_id": {
