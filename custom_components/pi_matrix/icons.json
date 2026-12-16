@@ -30,6 +30,11 @@
       "preview": {
         "default": "mdi:television-guide"
       }
+    },
+    "number": {
+      "brightness_cap": {
+        "default": "mdi:brightness-percent"
+      }
     }
   }
 }

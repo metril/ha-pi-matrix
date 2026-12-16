@@ -74,7 +74,9 @@ class FieldError(TypedDict):
 
 
 class Health(TypedDict):
+    hostname: str
     ok: bool
+    setup_mode: bool
     unit_id: str
     version: str
 
@@ -107,6 +109,18 @@ class MediaInfo(TypedDict):
 class MediaUsage(TypedDict):
     bytes: int
     items: int
+
+
+type NetInterface = Literal["ethernet", "wifi", "none"]
+
+
+class NetworkStatus(TypedDict):
+    country: NotRequired[str | None]
+    interface: NetInterface
+    ipv4: NotRequired[str | None]
+    signal_pct: NotRequired[int | None]
+    ssid: NotRequired[str | None]
+    timezone: NotRequired[str | None]
 
 
 class Page4(TypedDict):
@@ -186,8 +200,19 @@ class Rgb(TypedDict):
 type Source = Literal["override", "notification", "page", "playlist", "content"]
 
 
+class SshKeyInfo(TypedDict):
+    comment: str
+    fingerprint: str
+    type: str
+
+
 class SshKeys(TypedDict):
     keys: str
+
+
+class SshStatus(TypedDict):
+    enabled: bool
+    keys: list[SshKeyInfo]
 
 
 class Stats(TypedDict):
@@ -454,6 +479,15 @@ type PageKind = (
 
 class PanelSettings(TypedDict):
     brightness: NotRequired[int]
+    brightness_cap: NotRequired[int]
+    content: NotRequired[Content]
+    on: NotRequired[bool]
+    white_balance: NotRequired[list[float]]
+
+
+class PanelUpdate(TypedDict):
+    brightness: NotRequired[int]
+    brightness_cap: NotRequired[int | None]
     content: NotRequired[Content]
     on: NotRequired[bool]
     white_balance: NotRequired[list[float]]
