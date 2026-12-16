@@ -159,6 +159,7 @@ class FakePi:
                 return web.json_response(
                     {"field": "content.id", "message": "unknown page"}, status=422
                 )
+            body = {**self.state.get(key, {}), **(body or {})}
             self.state[key] = body
             if self.push_delay:
                 task = asyncio.get_running_loop().create_task(self._late(key, body))
