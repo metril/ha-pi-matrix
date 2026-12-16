@@ -158,6 +158,8 @@ async def test_switch_and_button(hass: HomeAssistant, fake_pi):
     )
     await svc(hass, "button", "press", "button.matrix_reboot")
     assert calls(fake_pi, "POST", "/system/reboot")
+    await svc(hass, "button", "press", "button.matrix_shut_down")
+    assert calls(fake_pi, "POST", "/system/shutdown")
 
 
 async def test_errors_mapped(hass: HomeAssistant, fake_pi):
@@ -184,6 +186,7 @@ async def test_all_unavailable_on_ws_drop(hass: HomeAssistant, fake_pi):
         "select.matrix_playlist",
         "switch.matrix_auto_update",
         "button.matrix_reboot",
+        "button.matrix_shut_down",
     ]
     fake_pi.fail_next("/events", 500)
     await fake_pi.drop_ws()
