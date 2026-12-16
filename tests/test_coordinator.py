@@ -74,11 +74,26 @@ async def test_unavailable_while_down(hass: HomeAssistant, fake_pi):
     c = entry.runtime_data.coordinator
     seen = []
     c.async_add_listener(lambda: seen.append(c.last_update_success))
+    with patch.object(coord_mod, "OUTAGE_GRACE", 0):
+        fake_pi.fail_next("/events", 503)
+        await fake_pi.drop_ws()
+        await until(hass, lambda: fake_pi.ws_attempts >= 3)
+        await until(hass, lambda: c.last_update_success)
+    assert seen.count(False) == 1
+    assert c.last_update_success
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_short_outage_is_quiet(hass: HomeAssistant, fake_pi):
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    seen = []
+    c.async_add_listener(lambda: seen.append(c.last_update_success))
     fake_pi.fail_next("/events", 503)
     await fake_pi.drop_ws()
     await until(hass, lambda: fake_pi.ws_attempts >= 3)
     await until(hass, lambda: c.last_update_success)
-    assert False in seen
+    assert False not in seen
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
