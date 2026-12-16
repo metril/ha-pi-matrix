@@ -133,11 +133,17 @@
       },
       "disk": {
         "name": "Disk used"
+      },
+      "power_limit": {
+        "name": "Brightness limit"
       }
     },
     "binary_sensor": {
       "under_voltage": {
         "name": "Under-voltage"
+      },
+      "supply_dip": {
+        "name": "Supply dip"
       },
       "throttled": {
         "name": "Throttled"

@@ -56,6 +56,11 @@ def _stat(
     return fn
 
 
+def _power_limit(data: Any) -> StateType:
+    scale = (data.get("power") or {}).get("scale")
+    return None if scale is None else round(scale * 100, 1)
+
+
 @dataclass(frozen=True, kw_only=True)
 class PiMatrixSensorDescription(SensorEntityDescription):
     value_fn: Callable[[Any], StateType]
@@ -122,6 +127,14 @@ SENSORS: tuple[PiMatrixSensorDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=_stat("disk_used_pct"),
+    ),
+    PiMatrixSensorDescription(
+        key="power_limit",
+        translation_key="power_limit",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_power_limit,
     ),
 )
 
