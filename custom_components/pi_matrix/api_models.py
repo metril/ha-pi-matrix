@@ -74,7 +74,9 @@ class FieldError(TypedDict):
 
 
 class Health(TypedDict):
+    hostname: str
     ok: bool
+    setup_mode: bool
     unit_id: str
     version: str
 
