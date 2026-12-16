@@ -67,8 +67,6 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
                 return  # retried on the next coordinator update
         finally:
             self._loading = False
-        if self._revision is not None and revision < self._revision:
-            return  # stale result
         self._revision = revision
         self._labels = _labels(playlists)
         self.async_write_ha_state()
