@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
@@ -23,19 +24,26 @@ async def svc(hass, domain, service, entity_id, **data):
 
 async def test_panel_light(hass: HomeAssistant, fake_pi):
     content = {"type": "page", "id": "clock"}
-    fake_pi.state["panel"] = {"on": True, "brightness": 50, "content": content}
+    fake_pi.state["panel"] = {
+        "on": True,
+        "brightness": 50,
+        "brightness_cap": 60,
+        "content": content,
+    }
     await setup(hass, fake_pi)
     st = hass.states.get("light.matrix_panel")
     assert st.state == "on" and st.attributes["brightness"] == 128
     await svc(hass, "light", "turn_on", "light.matrix_panel", brightness=255)
     body = calls(fake_pi, "PUT", "/panel")[-1]
     assert body["brightness"] == 100 and body["content"] == content
+    assert "brightness_cap" not in body
     await until(
         hass,
         lambda: hass.states.get("light.matrix_panel").attributes["brightness"] == 255,
     )
     await svc(hass, "light", "turn_off", "light.matrix_panel")
-    assert calls(fake_pi, "PUT", "/panel")[-1]["on"] is False
+    off = calls(fake_pi, "PUT", "/panel")[-1]
+    assert off["on"] is False and "brightness_cap" not in off
     await until(hass, lambda: hass.states.get("light.matrix_panel").state == "off")
 
 
@@ -239,3 +247,14 @@ async def test_entity_action_401_starts_reauth_once(hass: HomeAssistant, fake_pi
     await hass.async_block_till_done()
     flows = hass.config_entries.flow.async_progress()
     assert len([f for f in flows if f["context"]["source"] == "reauth"]) == 1
+
+
+async def test_brightness_cap_number(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    entity_id = "number.matrix_panel_brightness_cap"
+    assert hass.states.get(entity_id).state == "50"
+    assert er.async_get(hass).async_get(entity_id).entity_category == "config"
+    await svc(hass, "number", "set_value", entity_id, value=70)
+    body = calls(fake_pi, "PUT", "/panel")[-1]
+    assert body["brightness_cap"] == 70 and body["brightness"] == 50
+    await until(hass, lambda: hass.states.get(entity_id).state == "70")
