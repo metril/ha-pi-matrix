@@ -245,13 +245,7 @@ class UpdateSettings(TypedDict):
 type UpdateState = Literal["idle", "installing", "unsupported"]
 
 
-class UpdateStatus(TypedDict):
-    auto: bool
-    error: NotRequired[str | None]
-    failed: NotRequired[str | None]
-    installed: NotRequired[str | None]
-    latest: NotRequired[str | None]
-    state: UpdateState
+type UpdateTarget = Literal["app", "os"]
 
 
 class WifiCreds(TypedDict):
@@ -275,6 +269,14 @@ class Capabilities(TypedDict):
     strip_effects: list[str]
     strip_leds: int
     unit_id: str
+
+
+class ChannelStatus(TypedDict):
+    error: NotRequired[str | None]
+    failed: NotRequired[str | None]
+    installed: NotRequired[str | None]
+    latest: NotRequired[str | None]
+    state: UpdateState
 
 
 class Content2(TypedDict):
@@ -329,9 +331,8 @@ class Event8(TypedDict):
     type: Literal["display"]
 
 
-class Event10(TypedDict):
-    data: UpdateStatus
-    type: Literal["update"]
+class InstallRequest(TypedDict):
+    target: UpdateTarget
 
 
 class Notification(TypedDict):
@@ -515,9 +516,20 @@ class SetupRequest(TypedDict):
     wifi: NotRequired[WifiCreds | None]
 
 
+class UpdateStatus(TypedDict):
+    app: ChannelStatus
+    auto: bool
+    os: ChannelStatus
+
+
 class Event2(TypedDict):
     data: PanelSettings
     type: Literal["panel"]
+
+
+class Event10(TypedDict):
+    data: UpdateStatus
+    type: Literal["update"]
 
 
 class FullState(TypedDict):

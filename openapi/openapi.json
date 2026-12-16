@@ -2022,9 +2022,26 @@
           "system"
         ],
         "operationId": "post_update",
+        "requestBody": {
+          "description": "Which channel to install; defaults to the OS",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/InstallRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
-            "description": "Installing; the Pi reboots when done"
+            "description": "Installing; the app restarts or the Pi reboots when done"
           },
           "401": {
             "content": {
@@ -2175,6 +2192,46 @@
           },
           "unit_id": {
             "type": "string"
+          }
+        }
+      },
+      "ChannelStatus": {
+        "type": "object",
+        "description": "One update channel.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last install failed."
+          },
+          "failed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Version that was installed but rolled back; not retried automatically."
+          },
+          "installed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Running version (no leading `v`)."
+          },
+          "latest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Newest release found, if the last check worked."
+          },
+          "state": {
+            "$ref": "#/components/schemas/UpdateState"
           }
         }
       },
@@ -2773,6 +2830,17 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "InstallRequest": {
+        "type": "object",
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/UpdateTarget"
           }
         }
       },
@@ -3904,45 +3972,30 @@
       "UpdateStatus": {
         "type": "object",
         "required": [
-          "state",
-          "auto"
+          "auto",
+          "app",
+          "os"
         ],
         "properties": {
+          "app": {
+            "$ref": "#/components/schemas/ChannelStatus"
+          },
           "auto": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Install updates nightly (app first, then OS)."
           },
-          "error": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why the last install failed."
-          },
-          "failed": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Version that was installed but rolled back; not retried automatically."
-          },
-          "installed": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Running OS version (no leading `v`)."
-          },
-          "latest": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Newest release found, if the last check worked."
-          },
-          "state": {
-            "$ref": "#/components/schemas/UpdateState"
+          "os": {
+            "$ref": "#/components/schemas/ChannelStatus"
           }
         }
+      },
+      "UpdateTarget": {
+        "type": "string",
+        "description": "Which part of the unit to update.",
+        "enum": [
+          "app",
+          "os"
+        ]
       },
       "WifiCreds": {
         "type": "object",
