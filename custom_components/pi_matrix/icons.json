@@ -24,6 +24,9 @@
     "switch": {
       "auto_update": {
         "default": "mdi:update"
+      },
+      "power_limiter": {
+        "default": "mdi:flash-alert"
       }
     },
     "image": {

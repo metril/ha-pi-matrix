@@ -162,6 +162,23 @@ async def test_switch_and_button(hass: HomeAssistant, fake_pi):
     assert calls(fake_pi, "POST", "/system/shutdown")
 
 
+async def test_power_limiter_switch(hass: HomeAssistant, fake_pi):
+    fake_pi.state["power_settings"] = {"j1_budget_a": 7.0}
+    await setup(hass, fake_pi)
+    ent = "switch.matrix_power_limiter"
+    assert hass.states.get(ent).state == "on"
+    await svc(hass, "switch", "turn_off", ent)
+    assert calls(fake_pi, "PUT", "/power")[-1] == {
+        "j1_budget_a": 7.0,
+        "limiter_enabled": False,
+    }
+    await until(hass, lambda: hass.states.get(ent).state == "off")
+    await svc(hass, "switch", "turn_on", ent)
+    assert calls(fake_pi, "PUT", "/power")[-1]["limiter_enabled"] is True
+    await until(hass, lambda: hass.states.get(ent).state == "on")
+    assert er.async_get(hass).async_get(ent).entity_category == "config"
+
+
 async def test_errors_mapped(hass: HomeAssistant, fake_pi):
     fake_pi.state["panel"] = {
         "on": True,
@@ -185,6 +202,7 @@ async def test_all_unavailable_on_ws_drop(hass: HomeAssistant, fake_pi):
         "fan.matrix_fan_1",
         "select.matrix_playlist",
         "switch.matrix_auto_update",
+        "switch.matrix_power_limiter",
         "button.matrix_reboot",
         "button.matrix_shut_down",
     ]

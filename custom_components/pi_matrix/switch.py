@@ -1,4 +1,4 @@
-"""Auto-update switch."""
+"""Config switches."""
 
 from typing import Any
 
@@ -18,7 +18,8 @@ async def async_setup_entry(
     entry: PiMatrixConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([AutoUpdateSwitch(entry.runtime_data.coordinator)])
+    coordinator = entry.runtime_data.coordinator
+    async_add_entities([AutoUpdateSwitch(coordinator), PowerLimiterSwitch(coordinator)])
 
 
 class AutoUpdateSwitch(PiMatrixEntity, SwitchEntity):
@@ -36,3 +37,30 @@ class AutoUpdateSwitch(PiMatrixEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._send(self.coordinator.client.put_update(False))
+
+
+class PowerLimiterSwitch(PiMatrixEntity, SwitchEntity):
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "power_limiter")
+
+    @property
+    def is_on(self) -> bool | None:
+        return (self.coordinator.data.get("power_settings") or {}).get(
+            "limiter_enabled", True
+        )
+
+    async def _set(self, on: bool) -> None:
+        settings = dict(self.coordinator.data.get("power_settings") or {})
+        settings["limiter_enabled"] = on
+        await self._put_settings(
+            "power_settings",
+            self.coordinator.client.put_power(settings),  # type: ignore[arg-type]
+        )
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._set(False)
