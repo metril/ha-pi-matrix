@@ -61,3 +61,30 @@ show_page:
       required: true
       selector:
         text:
+set_page_data:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: pi_matrix
+    page:
+      required: true
+      selector:
+        text:
+    text:
+      selector:
+        text:
+    value:
+      selector:
+        text:
+    percent:
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: any
+          unit_of_measurement: "%"
+    points:
+      selector:
+        object:
