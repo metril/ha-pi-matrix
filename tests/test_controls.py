@@ -24,19 +24,26 @@ async def svc(hass, domain, service, entity_id, **data):
 
 async def test_panel_light(hass: HomeAssistant, fake_pi):
     content = {"type": "page", "id": "clock"}
-    fake_pi.state["panel"] = {"on": True, "brightness": 50, "content": content}
+    fake_pi.state["panel"] = {
+        "on": True,
+        "brightness": 50,
+        "brightness_cap": 60,
+        "content": content,
+    }
     await setup(hass, fake_pi)
     st = hass.states.get("light.matrix_panel")
     assert st.state == "on" and st.attributes["brightness"] == 128
     await svc(hass, "light", "turn_on", "light.matrix_panel", brightness=255)
     body = calls(fake_pi, "PUT", "/panel")[-1]
     assert body["brightness"] == 100 and body["content"] == content
+    assert "brightness_cap" not in body
     await until(
         hass,
         lambda: hass.states.get("light.matrix_panel").attributes["brightness"] == 255,
     )
     await svc(hass, "light", "turn_off", "light.matrix_panel")
-    assert calls(fake_pi, "PUT", "/panel")[-1]["on"] is False
+    off = calls(fake_pi, "PUT", "/panel")[-1]
+    assert off["on"] is False and "brightness_cap" not in off
     await until(hass, lambda: hass.states.get("light.matrix_panel").state == "off")
 
 
