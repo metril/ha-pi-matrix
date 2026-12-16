@@ -31,6 +31,11 @@
         "default": "mdi:television-guide"
       }
     },
+    "button": {
+      "shutdown": {
+        "default": "mdi:power"
+      }
+    },
     "number": {
       "brightness_cap": {
         "default": "mdi:brightness-percent"

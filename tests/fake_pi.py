@@ -197,7 +197,7 @@ class FakePi:
             return web.json_response({"id": 1}, status=202)
         if path == "/preview":
             return web.Response(body=b"\x89PNG", content_type="image/png")
-        if path == "/system/reboot":
+        if path in ("/system/reboot", "/system/shutdown"):
             return web.Response(status=202)
         if path == "/system/update":
             if method == "POST":

@@ -218,6 +218,9 @@ class PiMatrixClient:
     async def reboot(self) -> None:
         await self._req("POST", "/system/reboot")
 
+    async def shutdown(self) -> None:
+        await self._req("POST", "/system/shutdown")
+
     async def install_update(self) -> None:
         await self._req("POST", "/system/update")
 
