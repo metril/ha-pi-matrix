@@ -6,6 +6,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
@@ -95,12 +96,12 @@ async def test_update_available_and_install(hass: HomeAssistant, fake_pi):
         "latest": "0.3.0",
     }
     entry = await setup(hass, fake_pi)
-    st = s(hass, "update.matrix_firmware")
+    st = s(hass, "update.matrix_os")
     assert st.state == "on"
     assert st.attributes["installed_version"] == "0.2.0"
     assert st.attributes["latest_version"] == "0.3.0"
-    assert st.attributes["release_url"].endswith("/releases/tag/v0.3.0")
-    await svc(hass, "update", "install", "update.matrix_firmware")
+    assert st.attributes["release_url"].endswith("/releases/tag/os-v0.3.0")
+    await svc(hass, "update", "install", "update.matrix_os")
     assert len(calls(fake_pi, "POST", "/system/update")) == 1
     await fake_pi.push(
         {
@@ -108,9 +109,7 @@ async def test_update_available_and_install(hass: HomeAssistant, fake_pi):
             "data": {**fake_pi.state["update"], "state": "installing"},
         }
     )
-    await until(
-        hass, lambda: s(hass, "update.matrix_firmware").attributes["in_progress"]
-    )
+    await until(hass, lambda: s(hass, "update.matrix_os").attributes["in_progress"])
     # installed version change refreshes the device sw_version
     await fake_pi.push(
         {
@@ -123,7 +122,7 @@ async def test_update_available_and_install(hass: HomeAssistant, fake_pi):
             },
         }
     )
-    await until(hass, lambda: s(hass, "update.matrix_firmware").state == "off")
+    await until(hass, lambda: s(hass, "update.matrix_os").state == "off")
     dev = dr.async_get(hass).async_get_device_by_identifier(
         ("pi_matrix", "unit-0001"), entry.entry_id
     )
@@ -139,14 +138,14 @@ async def test_update_failed_and_unsupported(hass: HomeAssistant, fake_pi):
         "failed": "0.3.0",
     }
     await setup(hass, fake_pi)
-    st = s(hass, "update.matrix_firmware")
+    st = s(hass, "update.matrix_os")
     assert st.state == "off"
     assert st.attributes["release_summary"] == "v0.3.0 rolled back"
     assert st.attributes["latest_version"] == "0.2.0"
     await fake_pi.push(
         {"type": "update", "data": {"auto": False, "state": "unsupported"}}
     )
-    await until(hass, lambda: s(hass, "update.matrix_firmware").state == "unavailable")
+    await until(hass, lambda: s(hass, "update.matrix_os").state == "unavailable")
 
 
 async def test_install_conflict_message(hass: HomeAssistant, fake_pi):
@@ -161,7 +160,7 @@ async def test_install_conflict_message(hass: HomeAssistant, fake_pi):
         "/system/update", 409, {"error": "previous update not yet confirmed"}
     )
     with pytest.raises(HomeAssistantError, match="not yet confirmed"):
-        await svc(hass, "update", "install", "update.matrix_firmware")
+        await svc(hass, "update", "install", "update.matrix_os")
 
 
 async def test_update_error_in_summary(hass: HomeAssistant, fake_pi):
@@ -173,8 +172,71 @@ async def test_update_error_in_summary(hass: HomeAssistant, fake_pi):
         "error": "timed out",
     }
     await setup(hass, fake_pi)
-    summary = s(hass, "update.matrix_firmware").attributes["release_summary"]
+    summary = s(hass, "update.matrix_os").attributes["release_summary"]
     assert "timed out" in summary
+
+
+NESTED = {
+    "auto": False,
+    "app": {"state": "idle", "installed": "0.2.0", "latest": "0.2.1"},
+    "os": {"state": "idle", "installed": "0.2.0", "latest": "0.3.0"},
+}
+
+
+async def test_app_and_os_entities(hass: HomeAssistant, fake_pi):
+    fake_pi.state["update"] = NESTED
+    entry = await setup(hass, fake_pi)
+    app, os_ = s(hass, "update.matrix_app"), s(hass, "update.matrix_os")
+    assert app.state == os_.state == "on"
+    assert app.attributes["latest_version"] == "0.2.1"
+    assert app.attributes["release_url"].endswith("/releases/tag/v0.2.1")
+    assert os_.attributes["latest_version"] == "0.3.0"
+    assert os_.attributes["release_url"].endswith("/releases/tag/os-v0.3.0")
+    # the OS entity keeps the id the old "firmware" entity had
+    reg = er.async_get(hass)
+    assert reg.async_get("update.matrix_os").unique_id.endswith("_firmware")
+    assert reg.async_get("update.matrix_app").unique_id.endswith("_app")
+    await svc(hass, "update", "install", "update.matrix_app")
+    await svc(hass, "update", "install", "update.matrix_os")
+    assert calls(fake_pi, "POST", "/system/update") == [
+        {"target": "app"},
+        {"target": "os"},
+    ]
+    await fake_pi.push(
+        {
+            "type": "update",
+            "data": {**NESTED, "app": {**NESTED["app"], "state": "installing"}},
+        }
+    )
+    await until(hass, lambda: s(hass, "update.matrix_app").attributes["in_progress"])
+    assert not s(hass, "update.matrix_os").attributes["in_progress"]
+    dev = dr.async_get(hass).async_get_device_by_identifier(
+        ("pi_matrix", "unit-0001"), entry.entry_id
+    )
+    assert dev.sw_version == "0.2.0"
+
+
+async def test_app_unsupported_does_not_hide_os(hass: HomeAssistant, fake_pi):
+    fake_pi.state["update"] = {
+        **NESTED,
+        "app": {"state": "unsupported", "installed": "0.2.0"},
+    }
+    await setup(hass, fake_pi)
+    assert s(hass, "update.matrix_app").state == "unavailable"
+    assert s(hass, "update.matrix_os").state == "on"
+
+
+async def test_flat_status_from_older_unit_is_the_os(hass: HomeAssistant, fake_pi):
+    fake_pi.state["update"] = {
+        "auto": False,
+        "state": "idle",
+        "installed": "0.1.6",
+        "latest": "0.2.0",
+    }
+    await setup(hass, fake_pi)
+    assert s(hass, "update.matrix_os").state == "on"
+    assert s(hass, "update.matrix_os").attributes["installed_version"] == "0.1.6"
+    assert s(hass, "update.matrix_app").state == "unavailable"
 
 
 async def test_clock_zero_is_unknown(hass: HomeAssistant, fake_pi):

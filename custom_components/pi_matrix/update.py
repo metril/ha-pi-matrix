@@ -1,4 +1,4 @@
-"""Firmware update entity."""
+"""Update entities: the app and the OS."""
 
 from typing import Any
 
@@ -10,10 +10,10 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import AuthError, Conflict, PiMatrixError
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
-from .entity import PiMatrixEntity
+from .entity import PiMatrixEntity, sw_version, update_channel
 
 PARALLEL_UPDATES = 1
-RELEASE_URL = "https://github.com/metril/pi-matrix/releases/tag/v{}"
+RELEASE_URL = "https://github.com/metril/pi-matrix/releases/tag/{}{}"
 
 
 async def async_setup_entry(
@@ -21,24 +21,44 @@ async def async_setup_entry(
     entry: PiMatrixConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([FirmwareUpdate(entry.runtime_data.coordinator)])
+    coordinator = entry.runtime_data.coordinator
+    async_add_entities(
+        [
+            # "firmware" is the OS entity's original key; it keeps its unique id.
+            ChannelUpdate(coordinator, "firmware", "os", "os-v"),
+            ChannelUpdate(coordinator, "app", "app", "v"),
+        ]
+    )
 
 
-class FirmwareUpdate(PiMatrixEntity, UpdateEntity):
+class ChannelUpdate(PiMatrixEntity, UpdateEntity):
     _attr_supported_features = (
         UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
     )
 
-    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
-        super().__init__(coordinator, "firmware")
+    def __init__(
+        self, coordinator: PiMatrixCoordinator, key: str, target: str, tag_prefix: str
+    ) -> None:
+        super().__init__(coordinator, key)
+        self._target = target
+        self._tag_prefix = tag_prefix
+
+    @property
+    def _chan(self) -> dict[str, Any] | None:
+        return update_channel(self.coordinator.data, self._target)
 
     @property
     def _upd(self) -> dict[str, Any]:
-        return self.coordinator.data.get("update") or {}
+        return self._chan or {}
 
     @property
     def available(self) -> bool:
-        return super().available and self._upd.get("state") != "unsupported"
+        # A unit that predates app updates has no app channel.
+        return (
+            super().available
+            and self._chan is not None
+            and self._upd.get("state") != "unsupported"
+        )
 
     @property
     def installed_version(self) -> str | None:
@@ -58,7 +78,7 @@ class FirmwareUpdate(PiMatrixEntity, UpdateEntity):
     @property
     def release_url(self) -> str | None:
         latest = self.latest_version
-        return RELEASE_URL.format(latest) if latest else None
+        return RELEASE_URL.format(self._tag_prefix, latest) if latest else None
 
     @property
     def release_summary(self) -> str | None:
@@ -72,7 +92,7 @@ class FirmwareUpdate(PiMatrixEntity, UpdateEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         # The device's sw_version is only set at registration; keep it current.
-        version = self.installed_version
+        version = sw_version(self.coordinator.data)
         if version and self.registry_entry and self.registry_entry.device_id:
             registry = dr.async_get(self.hass)
             device = registry.async_get(self.registry_entry.device_id)
@@ -84,7 +104,7 @@ class FirmwareUpdate(PiMatrixEntity, UpdateEntity):
         self, version: str | None, backup: bool, **kwargs: Any
     ) -> None:
         try:
-            await self.coordinator.client.install_update()
+            await self.coordinator.client.install_update(self._target)
         except AuthError as err:
             self.coordinator.request_reauth()
             raise HomeAssistantError("pi-matrix rejected the token") from err

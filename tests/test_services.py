@@ -169,3 +169,11 @@ async def test_set_page_data_rejects_non_finite(hass, fake_pi, extra):
     entry = await setup(hass, fake_pi)
     with pytest.raises(vol.Invalid):
         await call(hass, "set_page_data", entry, page="clock", **extra)
+
+
+async def test_services_exist_without_loaded_entry(hass):
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, DOMAIN, {})
+    for name in ("send_notification", "show_image", "show_page", "set_page_data"):
+        assert hass.services.has_service(DOMAIN, name)
