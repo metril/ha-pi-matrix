@@ -19,6 +19,7 @@ from .api_models import (
     PageData,
     PanelSettings,
     Playlist,
+    PowerSettings,
     StripSettings,
     UpdateStatus,
 )
@@ -173,6 +174,9 @@ class PiMatrixClient:
 
     async def put_strip(self, s: StripSettings) -> StripSettings:
         return await self._req("PUT", "/strip", json_body=s)
+
+    async def put_power(self, p: PowerSettings) -> PowerSettings:
+        return await self._req("PUT", "/power", json_body=p)
 
     async def get_fan(self, n: int) -> FanSettings:
         return await self._req("GET", f"/fans/{n}")

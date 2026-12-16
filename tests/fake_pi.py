@@ -199,6 +199,10 @@ class FakePi:
             return web.Response(body=b"\x89PNG", content_type="image/png")
         if path in ("/system/reboot", "/system/shutdown"):
             return web.Response(status=202)
+        if path == "/power" and method == "PUT":
+            self.state["power_settings"] = body
+            await self.push({"type": "power_settings", "data": body})
+            return web.json_response(body)
         if path == "/system/update":
             if method == "POST":
                 return web.Response(status=202)
