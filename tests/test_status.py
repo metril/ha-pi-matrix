@@ -31,8 +31,10 @@ def s(hass, eid):
 
 async def test_sensors(hass: HomeAssistant, fake_pi):
     fake_pi.state["stats"] = dict(STATS)
+    fake_pi.state["power"] = {"scale": 0.625}
     await setup(hass, fake_pi)
     expect = {
+        "brightness_limit": "62.5",
         "fan_1_speed": "900",
         "fan_2_speed": "900",
         "temperature": "51.2",

@@ -120,6 +120,9 @@
       },
       "disk": {
         "name": "Disk used"
+      },
+      "power_limit": {
+        "name": "Brightness limit"
       }
     },
     "binary_sensor": {
