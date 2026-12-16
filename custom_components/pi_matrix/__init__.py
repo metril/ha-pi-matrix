@@ -5,11 +5,12 @@ import asyncio
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .api import AuthError, CannotConnect, PiMatrixClient, PiMatrixError
-from .const import CONF_INFO_ENTITIES, DEFAULT_PORT, SETUP_TIMEOUT
+from .const import CONF_INFO_ENTITIES, DEFAULT_PORT, DOMAIN, SETUP_TIMEOUT
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator, PiMatrixRuntime
 from .info_pages import (
     InfoPages,
@@ -18,6 +19,8 @@ from .info_pages import (
     async_remove_store,
 )
 from .services import async_setup_services
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,

@@ -79,9 +79,15 @@ DATA_SCHEMA = vol.All(
 def _entry(hass: HomeAssistant, call: ServiceCall) -> PiMatrixConfigEntry:
     entry = hass.config_entries.async_get_entry(call.data["config_entry_id"])
     if entry is None or entry.domain != DOMAIN:
-        raise ServiceValidationError("unknown pi-matrix config entry")
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="unknown_entry"
+        )
     if entry.state is not ConfigEntryState.LOADED:
-        raise ServiceValidationError("pi-matrix config entry is not loaded")
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="not_loaded",
+            translation_placeholders={"title": entry.title},
+        )
     return entry
 
 
