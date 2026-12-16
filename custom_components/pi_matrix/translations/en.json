@@ -226,6 +226,36 @@
         }
       }
     },
+    "set_page_data": {
+      "name": "Set page data",
+      "description": "Update the live data (text, value, percent, points) of a page. At least one data field is required.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Pi-matrix",
+          "description": "The pi-matrix to use."
+        },
+        "page": {
+          "name": "Page",
+          "description": "Page id."
+        },
+        "text": {
+          "name": "Text",
+          "description": "Text to show."
+        },
+        "value": {
+          "name": "Value",
+          "description": "Value to show."
+        },
+        "percent": {
+          "name": "Percent",
+          "description": "Percentage, 0 to 100."
+        },
+        "points": {
+          "name": "Points",
+          "description": "List of up to 128 numbers for a graph."
+        }
+      }
+    },
     "show_page": {
       "name": "Show page",
       "description": "Show a page on the panel.",
