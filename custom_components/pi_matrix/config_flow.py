@@ -1,4 +1,4 @@
-"""Config flow: manual host, zeroconf discovery, pairing and reauth."""
+"""Config flow: manual host, zeroconf discovery, pairing, reauth and reconfigure."""
 
 import re
 from collections.abc import Mapping
@@ -95,6 +95,39 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(CONF_HOST, default=self._host): str,
                     vol.Required(CONF_PORT, default=self._port): vol.All(
+                        int, vol.Range(min=1, max=65535)
+                    ),
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        host = entry.data[CONF_HOST]
+        port = entry.data.get(CONF_PORT, DEFAULT_PORT)
+        if user_input is not None:
+            host = self._host = user_input[CONF_HOST].strip()
+            port = self._port = user_input[CONF_PORT]
+            try:
+                health = await self._client().health()
+            except PiMatrixError:
+                errors["base"] = "cannot_connect"
+            else:
+                await self.async_set_unique_id(health["unit_id"])
+                self._abort_if_unique_id_mismatch()
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_HOST: host, CONF_PORT: port}
+                )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_HOST, default=host): str,
+                    vol.Required(CONF_PORT, default=port): vol.All(
                         int, vol.Range(min=1, max=65535)
                     ),
                 }
