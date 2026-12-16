@@ -1,7 +1,8 @@
 """Actions: send_notification, show_image, show_page, set_page_data."""
 
 import asyncio
-from typing import Any
+import math
+from typing import Any, cast
 from urllib.parse import urljoin, urlsplit
 
 import aiohttp
@@ -13,6 +14,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import PiMatrixError, RateLimited
+from .api_models import PageData
 from .const import DOMAIN
 from .coordinator import PiMatrixConfigEntry
 from .entity import to_ha_error
@@ -46,13 +48,16 @@ IMAGE_SCHEMA = vol.Schema(
 PAGE_SCHEMA = vol.Schema({**ENTRY, vol.Required("page"): cv.string})
 
 
-def _point(v: Any) -> float:
+def _finite(v: Any) -> float:
     if isinstance(v, bool):
-        raise vol.Invalid("point must be a number")
+        raise vol.Invalid("must be a number")
     try:
-        return float(v)
+        out = float(v)
     except (TypeError, ValueError) as err:
-        raise vol.Invalid("point must be a number") from err
+        raise vol.Invalid("must be a number") from err
+    if not math.isfinite(out):
+        raise vol.Invalid("must be a finite number")
+    return out
 
 
 DATA_KEYS = ("text", "value", "percent", "points")
@@ -63,10 +68,8 @@ DATA_SCHEMA = vol.All(
             vol.Required("page"): cv.string,
             vol.Optional("text"): cv.string,
             vol.Optional("value"): cv.string,
-            vol.Optional("percent"): vol.All(
-                vol.Coerce(float), vol.Range(min=0, max=100)
-            ),
-            vol.Optional("points"): vol.All([_point], vol.Length(max=128)),
+            vol.Optional("percent"): vol.All(_finite, vol.Range(min=0, max=100)),
+            vol.Optional("points"): vol.All([_finite], vol.Length(max=128)),
         }
     ),
     cv.has_at_least_one_key(*DATA_KEYS),
@@ -170,9 +173,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def set_page_data(call: ServiceCall) -> None:
         entry = _entry(hass, call)
-        body = {k: call.data[k] for k in DATA_KEYS if k in call.data}
+        body = cast(PageData, {k: call.data[k] for k in DATA_KEYS if k in call.data})
         try:
-            await entry.runtime_data.client.patch_page_data(call.data["page"], body)  # type: ignore[arg-type]
+            await entry.runtime_data.client.patch_page_data(call.data["page"], body)
         except PiMatrixError as err:
             raise to_ha_error(err) from err
 

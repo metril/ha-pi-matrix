@@ -158,5 +158,14 @@ async def test_set_page_data_validation(hass, fake_pi):
 
 async def test_set_page_data_unknown_page(hass, fake_pi):
     entry = await setup(hass, fake_pi)
-    with pytest.raises(HomeAssistantError):
+    with pytest.raises(HomeAssistantError, match="request failed"):
         await call(hass, "set_page_data", entry, page="nope", text="x")
+
+
+@pytest.mark.parametrize(
+    "extra", [{"percent": float("nan")}, {"points": [1, float("inf")]}]
+)
+async def test_set_page_data_rejects_non_finite(hass, fake_pi, extra):
+    entry = await setup(hass, fake_pi)
+    with pytest.raises(vol.Invalid):
+        await call(hass, "set_page_data", entry, page="clock", **extra)
