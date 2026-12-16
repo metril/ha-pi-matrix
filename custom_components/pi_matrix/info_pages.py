@@ -203,13 +203,19 @@ class InfoPages:
                     "items": [{"page": pid} for pid in ids],
                 }
             )
-        else:
-            return
-        for pid in owned - set(ids):
+        await self._sweep(owned | existing, {page_id(e) for e in self._ids})
+
+    async def _sweep(self, known: set[str | None], keep: set[str]) -> None:
+        """Best-effort delete of stale ha_ pages; failures retry next sync."""
+        for pid in sorted(p for p in known if p and p.startswith(PREFIX)):
+            if pid in keep:
+                continue
             try:
                 await self._client.delete_page(pid)
+            except Conflict:
+                _LOGGER.debug("Info page %s still in use; will retry", pid)
             except PiMatrixError as err:
-                _LOGGER.warning("Could not remove info page %s: %s", pid, err)
+                _LOGGER.debug("Could not remove info page %s: %s", pid, err)
 
     async def _delete_playlist(self) -> None:
         try:
