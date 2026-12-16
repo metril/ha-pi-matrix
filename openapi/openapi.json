@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.8"
+    "version": "0.1.9"
   },
   "servers": [
     {
@@ -3612,27 +3612,27 @@
             "description": "Per-panel full-white current by brightness; 2-16 points, brightness and amps rising.",
             "default": [
               {
-                "amps": 0.75,
+                "amps": 0.10000000149011612,
                 "brightness_pct": 0.0
               },
               {
-                "amps": 1.5,
+                "amps": 0.5,
                 "brightness_pct": 25.0
               },
               {
-                "amps": 2.299999952316284,
+                "amps": 0.8500000238418579,
                 "brightness_pct": 50.0
               },
               {
-                "amps": 2.799999952316284,
+                "amps": 1.149999976158142,
                 "brightness_pct": 68.0
               },
               {
-                "amps": 3.299999952316284,
+                "amps": 1.399999976158142,
                 "brightness_pct": 85.0
               },
               {
-                "amps": 3.75,
+                "amps": 1.7000000476837158,
                 "brightness_pct": 100.0
               }
             ]
@@ -3776,27 +3776,27 @@
               "limiter_enabled": true,
               "panel_curve": [
                 {
-                  "amps": 0.75,
+                  "amps": 0.10000000149011612,
                   "brightness_pct": 0.0
                 },
                 {
-                  "amps": 1.5,
+                  "amps": 0.5,
                   "brightness_pct": 25.0
                 },
                 {
-                  "amps": 2.299999952316284,
+                  "amps": 0.8500000238418579,
                   "brightness_pct": 50.0
                 },
                 {
-                  "amps": 2.799999952316284,
+                  "amps": 1.149999976158142,
                   "brightness_pct": 68.0
                 },
                 {
-                  "amps": 3.299999952316284,
+                  "amps": 1.399999976158142,
                   "brightness_pct": 85.0
                 },
                 {
-                  "amps": 3.75,
+                  "amps": 1.7000000476837158,
                   "brightness_pct": 100.0
                 }
               ],
