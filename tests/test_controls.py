@@ -1,6 +1,7 @@
 """Control entity tests against the fake Pi."""
 
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -8,6 +9,8 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+from custom_components.pi_matrix import coordinator as coord_mod
 
 from .test_coordinator import fast_backoff, setup, until  # noqa: F401
 
@@ -206,14 +209,15 @@ async def test_all_unavailable_on_ws_drop(hass: HomeAssistant, fake_pi):
         "button.matrix_reboot",
         "button.matrix_shut_down",
     ]
-    fake_pi.fail_next("/events", 500)
-    await fake_pi.drop_ws()
-    await until(
-        hass, lambda: all(hass.states.get(e).state == "unavailable" for e in ents)
-    )
-    await until(
-        hass, lambda: all(hass.states.get(e).state != "unavailable" for e in ents)
-    )
+    with patch.object(coord_mod, "OUTAGE_GRACE", 0):
+        fake_pi.fail_next("/events", 500)
+        await fake_pi.drop_ws()
+        await until(
+            hass, lambda: all(hass.states.get(e).state == "unavailable" for e in ents)
+        )
+        await until(
+            hass, lambda: all(hass.states.get(e).state != "unavailable" for e in ents)
+        )
 
 
 async def test_back_to_back_calls_both_stick(hass: HomeAssistant, fake_pi):

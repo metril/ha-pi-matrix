@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -18,6 +19,10 @@ _LOGGER = logging.getLogger(__name__)
 
 # Reconnect delays in seconds; the last one repeats. Patched in tests.
 BACKOFF = (1, 2, 4, 8, 16, 30)
+
+# Seconds of continuous outage tolerated quietly (covers an app restart)
+# before entities go unavailable. Patched in tests.
+OUTAGE_GRACE = 60
 
 _KEYED = {
     "panel",
@@ -116,12 +121,16 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
 
     async def _listen(self) -> None:
         step = 0
+        outage_start: float | None = None
+        reported = False
         while True:
             err: Exception | None = None
             try:
                 async for event in self.client.events():
                     if event["type"] == "full":
                         step = 0
+                        outage_start = None
+                        reported = False
                     self.apply(event)
                     if event["type"] == "full":
                         self.got_first_full.set()
@@ -137,8 +146,14 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
             except Exception as exc:
                 _LOGGER.exception("Bad event from the Pi, reconnecting")
                 err = exc
-            self.async_set_update_error(
-                _failed(err or PiMatrixError("event stream closed"))
-            )
+            err = err or PiMatrixError("event stream closed")
+            now = time.monotonic()
+            if outage_start is None:
+                outage_start = now
+            if not reported and now - outage_start >= OUTAGE_GRACE:
+                reported = True
+                self.async_set_update_error(_failed(err))
+            else:
+                _LOGGER.debug("Event stream down, reconnecting: %s", err)
             await asyncio.sleep(BACKOFF[min(step, len(BACKOFF) - 1)])
             step += 1
