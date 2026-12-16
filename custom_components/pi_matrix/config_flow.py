@@ -78,12 +78,12 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._host = user_input[CONF_HOST].strip()
             self._port = user_input[CONF_PORT]
-            self._title = self._host
             try:
                 health = await self._client().health()
             except PiMatrixError:
                 errors["base"] = "cannot_connect"
             else:
+                self._title = (health.get("hostname") or "").strip() or self._host
                 await self.async_set_unique_id(health["unit_id"])
                 self._abort_if_unique_id_configured(
                     updates={CONF_HOST: self._host, CONF_PORT: self._port}

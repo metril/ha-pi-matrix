@@ -54,6 +54,7 @@ async def test_user_pair_creates_entry(hass: HomeAssistant, fake_pi):
     assert r["type"] is FlowResultType.CREATE_ENTRY
     assert r["data"] == {"host": "127.0.0.1", "port": fake_pi.port, "token": TOKEN}
     assert r["result"].unique_id == "unit-0001"
+    assert r["title"] == "pi-matrix-test"
 
 
 async def test_wrong_code_shows_form_again(hass: HomeAssistant, fake_pi):
