@@ -12,7 +12,7 @@ CODE = "123456"
 
 def default_state() -> dict[str, Any]:
     return {
-        "panel": {"on": True, "brightness": 50},
+        "panel": {"on": True, "brightness": 50, "brightness_cap": 50},
         "strip": {"on": False, "brightness": 128},
         "stats": {},
         "power": {},
@@ -119,7 +119,13 @@ class FakePi:
 
         if path == "/health":
             return web.json_response(
-                {"ok": True, "version": "0.1.0", "unit_id": self.unit_id}
+                {
+                    "ok": True,
+                    "version": "0.1.0",
+                    "unit_id": self.unit_id,
+                    "hostname": "pi-matrix-test",
+                    "setup_mode": False,
+                }
             )
         if path == "/pair/start":
             return web.Response(status=204)

@@ -142,6 +142,11 @@
       "firmware": {
         "name": "Firmware"
       }
+    },
+    "number": {
+      "brightness_cap": {
+        "name": "Panel brightness cap"
+      }
     }
   },
   "options": {
