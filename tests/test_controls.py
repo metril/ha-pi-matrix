@@ -261,3 +261,29 @@ async def test_brightness_cap_number(hass: HomeAssistant, fake_pi):
     body = calls(fake_pi, "PUT", "/panel")[-1]
     assert body["brightness_cap"] == 70 and body["brightness"] == 50
     await until(hass, lambda: hass.states.get(entity_id).state == "70")
+
+
+async def test_select_refreshes_after_revision_reset(hass: HomeAssistant, fake_pi):
+    fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
+    await setup(hass, fake_pi)
+    ent = "select.matrix_playlist"
+    n = len(calls(fake_pi, "GET", "/playlists"))
+    await fake_pi.push({"type": "library", "data": {"revision": 50}})
+    await until(
+        hass,
+        lambda: (
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+            or len(calls(fake_pi, "GET", "/playlists")) > n
+        ),
+    )
+    await hass.async_block_till_done()
+    # unit reboots: revision counter restarts low, with a new playlist
+    fake_pi.playlists["r"] = {"id": "r", "name": "Ride", "items": []}
+    await fake_pi.push({"type": "library", "data": {"revision": 3}})
+    await until(
+        hass,
+        lambda: (
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
+            or "Ride" in hass.states.get(ent).attributes["options"]
+        ),
+    )
