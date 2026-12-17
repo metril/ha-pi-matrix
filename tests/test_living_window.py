@@ -13,7 +13,9 @@ from custom_components.pi_matrix.living_window import (
     DEBOUNCE_S,
     FORECAST_EVERY,
     FULL_EVERY,
+    KEEPALIVE_EVERY,
     lights_value,
+    washer_block,
     weather_block,
 )
 
@@ -552,7 +554,7 @@ async def test_role_blocks_full_put_and_patch(
     put = calls(fake_pi, "PUT", "/lw/state")[0]
     assert put["washer"] == {
         "state": "running",
-        "program": None,
+        "program": "off",
         "elapsed_s": 420.0,
         "time_remaining_min": None,
         "total_min": None,
@@ -655,3 +657,20 @@ async def test_options_flow_keeps_roles_without_edit(
     )
     assert res["data"]["lw_dryer"] == "input_boolean.test_dryer"
     await hass.async_block_till_done()
+
+
+async def test_energy_house_keepalive_and_washer_program(hass: HomeAssistant, fake_pi):
+    hass.states.async_set("sensor.test_ups_a", "OL")
+    fake_pi.lw_settings["enabled"] = True
+    await start(hass, fake_pi, {"lw_ups": ["sensor.test_ups_a"]})
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    assert calls(fake_pi, "PATCH", "/lw/state") == []
+    fire(hass, KEEPALIVE_EVERY.total_seconds() + 1)
+    await until(hass, lambda: calls(fake_pi, "PATCH", "/lw/state"))
+    assert set(calls(fake_pi, "PATCH", "/lw/state")[-1]) == {"energy"}
+
+
+def test_washer_program_off_explicit_unknown_null():
+    s = lambda v: State("sensor.p", v)
+    assert washer_block(None, s("off"), None, None, None)["program"] == "off"
+    assert washer_block(None, s("unavailable"), None, None, None)["program"] is None

@@ -67,6 +67,8 @@ _LOGGER = logging.getLogger(__name__)
 
 DEBOUNCE_S = 1.0
 FULL_EVERY = timedelta(minutes=15)
+KEEPALIVE_EVERY = timedelta(seconds=60)
+KEEPALIVE_BLOCKS = ("energy", "house")
 FORECAST_EVERY = timedelta(minutes=30)
 CALENDAR_EVERY = timedelta(minutes=5)
 CALENDAR_WINDOW = timedelta(hours=24)
@@ -260,7 +262,7 @@ def washer_block(
     prog = _text(program)
     return {
         "state": _text(state),
-        "program": None if prog is None or prog.lower() == "off" else prog,
+        "program": prog,
         "elapsed_s": _duration(elapsed, "s"),
         "time_remaining_min": _duration(remaining, "min"),
         "total_min": _duration(total, "min"),
@@ -532,6 +534,12 @@ class LivingWindow:
         self._unsubs.append(
             async_track_time_interval(self.hass, self._tick_full, FULL_EVERY)
         )
+        if any(self._roles[b] for b in KEEPALIVE_BLOCKS):
+            self._unsubs.append(
+                async_track_time_interval(
+                    self.hass, self._tick_keepalive, KEEPALIVE_EVERY
+                )
+            )
         role_ids = {e for es in self._roles.values() for e in es}
         ids = [i for i in (self.weather_id, self.lights_id, *sorted(role_ids)) if i]
         if self._roles["calendar"]:
@@ -645,6 +653,12 @@ class LivingWindow:
         if self.enabled is False:
             return
         self._spawn(self._push_full())
+
+    @callback
+    def _tick_keepalive(self, _now: datetime) -> None:
+        if self.enabled is False:
+            return
+        self._spawn(self._send({b for b in KEEPALIVE_BLOCKS if self._has(b)}))
 
     @callback
     def _tick_calendar(self, _now: datetime) -> None:
@@ -816,6 +830,9 @@ class LivingWindow:
         blocks, self._dirty = self._dirty, set()
         if self.enabled is False:
             return
+        await self._send(blocks)
+
+    async def _send(self, blocks: set[str]) -> None:
         patch = {b: self._block(b) for b in sorted(blocks) if self._has(b)}
         if not patch:
             return
