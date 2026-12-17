@@ -124,6 +124,7 @@ async def test_full_put_on_setup_and_debounced_patch(
 ):
     hass.states.async_set(WX, "sunny", {"temperature": 20, "temperature_unit": "°C"})
     hass.states.async_set(LIGHTS, "on")
+    fake_pi.lw_settings["enabled"] = True
     await start(hass, fake_pi, OPTS)
     await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
     put = calls(fake_pi, "PUT", "/lw/state")[0]
@@ -194,10 +195,15 @@ async def test_switch_and_select(hass: HomeAssistant, fake_pi, forecasts):
     sel = "select.matrix_playlist"
     assert "Living Window" not in hass.states.get(sel).attributes["options"]
     fake_pi.lw_settings["extra"] = 1  # preserved by read-modify-write
+    # disabled: site/unit are not written
+    assert calls(fake_pi, "PUT", "/lw/settings") == []
+    assert "temp_unit" not in fake_pi.lw_settings
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": sw}, blocking=True
     )
     assert fake_pi.lw_settings["enabled"] is True and fake_pi.lw_settings["extra"] == 1
+    # seeded as part of enabling
+    assert fake_pi.lw_settings["temp_unit"] in ("c", "f")
     await until(hass, lambda: hass.states.get(sw).state == "on")
     fire(hass, 3)
     await until(
