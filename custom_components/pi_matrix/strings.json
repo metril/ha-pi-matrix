@@ -94,6 +94,20 @@
     "select": {
       "playlist": {
         "name": "Playlist"
+      },
+      "lw_world": {
+        "name": "Living Window world"
+      },
+      "lw_temp_unit": {
+        "name": "Living Window temperature unit",
+        "state": {
+          "auto": "Auto (follow Home Assistant)",
+          "c": "Celsius",
+          "f": "Fahrenheit"
+        }
+      },
+      "lw_media_player": {
+        "name": "Living Window media player"
       }
     },
     "switch": {
@@ -194,7 +208,8 @@
           "lw_lights": "Lights entity",
           "lw_time_primary": "Primary time servers",
           "lw_time_backup": "Backup time servers",
-          "lw_dhcp_backups": "Also use time servers from DHCP"
+          "lw_dhcp_backups": "Also use time servers from DHCP",
+          "lw_media_players": "Media players"
         },
         "data_description": {
           "info_entities": "Up to 64 entities, shown in the order selected.",
@@ -202,7 +217,8 @@
           "lw_lights": "Light or binary sensor telling Living Window when the lights are on. Optional.",
           "lw_time_primary": "Up to 4 host names or addresses.",
           "lw_time_backup": "Up to 8 host names or addresses.",
-          "lw_dhcp_backups": "Use servers offered by the network as extra backups."
+          "lw_dhcp_backups": "Use servers offered by the network as extra backups.",
+          "lw_media_players": "Media players for Living Window, in priority order; the first one playing is shown. Optional."
         }
       }
     },

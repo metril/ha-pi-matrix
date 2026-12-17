@@ -11,6 +11,7 @@ CONF_INFO_ENTITIES = "info_entities"
 MAX_INFO_ENTITIES = 64
 CONF_LW_WEATHER = "lw_weather"
 CONF_LW_LIGHTS = "lw_lights"
+CONF_LW_MEDIA_PLAYERS = "lw_media_players"
 CONF_LW_TIME_PRIMARY = "lw_time_primary"
 CONF_LW_TIME_BACKUP = "lw_time_backup"
 CONF_LW_DHCP_BACKUPS = "lw_dhcp_backups"

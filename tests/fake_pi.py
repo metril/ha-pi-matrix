@@ -43,6 +43,10 @@ class FakePi:
             "playlists": [{"id": "lw-auto", "name": "Living Window", "builtin": True}],
             "scenes": [],
             "test_cards": [],
+            "worlds": [
+                {"id": "lakeside", "name": "Lakeside", "how": "", "events": []},
+                {"id": "harbor", "name": "Harbor", "how": "", "events": []},
+            ],
         }
         self.curve = [{"percent": 20, "temp_c": 40.0}, {"percent": 100, "temp_c": 70.0}]
         self.calls: list[tuple[str, str, Any]] = []
