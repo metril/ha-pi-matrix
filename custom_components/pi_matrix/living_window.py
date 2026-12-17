@@ -29,17 +29,51 @@ from homeassistant.helpers.event import (
     async_track_time_interval,
 )
 from homeassistant.util import dt as dt_util
-from homeassistant.util.unit_conversion import SpeedConverter, TemperatureConverter
+from homeassistant.util.unit_conversion import (
+    DurationConverter,
+    SpeedConverter,
+    TemperatureConverter,
+)
 
 from .api import PiMatrixError
-from .const import CONF_LW_LIGHTS, CONF_LW_MEDIA_PLAYERS, CONF_LW_WEATHER, LW_MIN_API
+from .const import (
+    CONF_LW_AIR_FAN,
+    CONF_LW_AIR_INDOOR,
+    CONF_LW_AIR_OUTDOOR,
+    CONF_LW_ALARM,
+    CONF_LW_CALENDARS,
+    CONF_LW_CIRCUITS,
+    CONF_LW_DRYER,
+    CONF_LW_GARAGE,
+    CONF_LW_HOUSE_W,
+    CONF_LW_HVAC,
+    CONF_LW_LEAKS,
+    CONF_LW_LIGHTS,
+    CONF_LW_MEDIA_PLAYERS,
+    CONF_LW_ON_BATTERY,
+    CONF_LW_UPS,
+    CONF_LW_WASHER_ELAPSED,
+    CONF_LW_WASHER_PROGRAM,
+    CONF_LW_WASHER_REMAINING,
+    CONF_LW_WASHER_STATE,
+    CONF_LW_WASHER_TOTAL,
+    CONF_LW_WEATHER,
+    CONF_LW_WINDOWS,
+    LW_MIN_API,
+)
 from .coordinator import PiMatrixCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
 DEBOUNCE_S = 1.0
 FULL_EVERY = timedelta(minutes=15)
+KEEPALIVE_EVERY = timedelta(seconds=60)
+KEEPALIVE_BLOCKS = ("energy", "house")
 FORECAST_EVERY = timedelta(minutes=30)
+CALENDAR_EVERY = timedelta(minutes=5)
+CALENDAR_WINDOW = timedelta(hours=24)
+MAX_LIST = 8
+MAX_STR = 64
 HOURLY_MAX = 8
 _BAD = (STATE_UNAVAILABLE, STATE_UNKNOWN, None, "")
 _COMPASS = {
@@ -186,6 +220,204 @@ def lights_value(state: State | None) -> bool | None:
     return {STATE_ON: True, STATE_OFF: False}.get(state.state)
 
 
+def _name(state: State | None, fallback: str) -> str:
+    name = state.attributes.get("friendly_name") if state else None
+    return str(name or fallback)
+
+
+def _onoff(state: State | None, on: tuple[str, ...] = (STATE_ON,)) -> bool | None:
+    if state is None or state.state in _BAD:
+        return None
+    return state.state in on
+
+
+def _text(state: State | None) -> str | None:
+    if state is None or state.state in _BAD:
+        return None
+    return str(state.state)[:MAX_STR]
+
+
+def _number(state: State | None) -> float | None:
+    return None if state is None else _num(state.state)
+
+
+def _duration(state: State | None, to: str) -> float | None:
+    if state is None:
+        return None
+    return _conv(
+        DurationConverter,
+        state.state,
+        state.attributes.get("unit_of_measurement"),
+        to,
+    )
+
+
+def washer_block(
+    state: State | None,
+    program: State | None,
+    elapsed: State | None,
+    remaining: State | None,
+    total: State | None,
+) -> dict[str, Any]:
+    prog = _text(program)
+    return {
+        "state": _text(state),
+        "program": prog,
+        "elapsed_s": _duration(elapsed, "s"),
+        "time_remaining_min": _duration(remaining, "min"),
+        "total_min": _duration(total, "min"),
+    }
+
+
+def dryer_block(state: State | None) -> dict[str, Any]:
+    running = _onoff(state)
+    since = state.last_changed.isoformat() if state and running else None
+    return {"running": running, "since": since}
+
+
+def air_block(
+    indoor: State | None, outdoor: State | None, fan: State | None
+) -> dict[str, Any]:
+    pct: float | None = None
+    preset: str | None = None
+    if fan is not None and fan.state not in _BAD:
+        preset = fan.attributes.get("preset_mode")
+        preset = str(preset)[:MAX_STR] if preset else None
+        pct = 0.0 if fan.state == STATE_OFF else _num(fan.attributes.get("percentage"))
+    return {
+        "indoor_pm25": _number(indoor),
+        "outdoor_pm25": _number(outdoor),
+        "fan_pct": pct,
+        "preset": preset,
+        "filter_pct": None,
+    }
+
+
+def ups_item(state: State | None, eid: str) -> dict[str, Any]:
+    """One UPS from a NUT status sensor (OL/OB) or a numeric charge sensor."""
+    a = state.attributes if state else {}
+    name = _name(state, eid.split(".", 1)[-1])[:5]
+    charge = _number(state)
+    on_battery: bool | None = None
+    if state is not None and state.state not in _BAD and charge is None:
+        on_battery = "OB" in state.state.upper().split()
+    return {
+        "name": name,
+        "charge_pct": charge if charge is not None else _num(a.get("battery_charge")),
+        "load_pct": _num(a.get("ups_load")),
+        "runtime_min": _duration_attr(a.get("battery_runtime")),
+        "on_battery": on_battery,
+    }
+
+
+def _duration_attr(v: Any) -> float | None:
+    n = _num(v)
+    return None if n is None else round(n / 60, 1)  # NUT reports seconds
+
+
+def energy_block(
+    house: State | None,
+    circuits: list[tuple[str, State | None]],
+    ups: list[tuple[str, State | None]],
+    on_battery: State | None,
+) -> dict[str, Any]:
+    items = [ups_item(s, e) for e, s in ups[:MAX_LIST]]
+    any_ob = _onoff(on_battery)
+    if any_ob is None and items:
+        flags = [i["on_battery"] for i in items if i["on_battery"] is not None]
+        any_ob = any(flags) if flags else None
+    return {
+        "house_w": _number(house),
+        "circuits": [
+            {
+                "key": f"c{i + 1}",
+                "label": _name(s, e.split(".", 1)[-1])[:5].upper(),
+                "w": _number(s),
+            }
+            for i, (e, s) in enumerate(circuits[:MAX_LIST])
+        ],
+        "ups": items,
+        "on_battery_any": any_ob,
+        "history_48": [],
+    }
+
+
+def house_block(
+    alarm: State | None,
+    leaks: list[tuple[str, State | None]],
+    garage: list[tuple[str, State | None]],
+    windows: list[tuple[str, State | None]],
+    hvac: State | None,
+) -> dict[str, Any]:
+    def label(e: str, s: State | None) -> str:
+        return _name(s, e.split(".", 1)[-1])[:MAX_STR]
+
+    hvac_running: bool | None = None
+    if hvac is not None and hvac.state not in _BAD:
+        action = hvac.attributes.get("hvac_action")
+        hvac_running = (
+            action in ("heating", "cooling")
+            if action
+            else hvac.state in (STATE_ON, "heat", "cool", "heat_cool")
+        )
+    return {
+        "alarm": _text(alarm),
+        "leaks": [
+            {"label": label(e, s), "wet": _onoff(s)} for e, s in leaks[:MAX_LIST]
+        ],
+        "garage": [
+            {
+                "label": label(e, s),
+                "open": _onoff(s, (STATE_ON, "open", "opening")),
+                "since": s.last_changed.isoformat()
+                if s is not None and s.state in (STATE_ON, "open", "opening")
+                else None,
+            }
+            for e, s in garage[:MAX_LIST]
+        ],
+        "windows": [
+            {
+                "label": label(e, s),
+                "initial": (label(e, s)[:1] or "?").upper(),
+                "open": _onoff(s, (STATE_ON, "open")),
+            }
+            for e, s in windows[:MAX_LIST]
+        ],
+        "hvac_running": hvac_running,
+    }
+
+
+def _event_time(v: Any) -> tuple[str, bool] | None:
+    """Return (RFC 3339 or date string, all_day)."""
+    if not isinstance(v, str) or not v:
+        return None
+    if "T" not in v and " " not in v:
+        return v[:10], True
+    dt = dt_util.parse_datetime(v)
+    if dt is None:
+        return None
+    return dt_util.as_local(dt).isoformat(), False
+
+
+def calendar_block(events: list[dict[str, Any]]) -> dict[str, Any]:
+    out: list[dict[str, Any]] = []
+    for ev in events:
+        start = _event_time(ev.get("start"))
+        end = _event_time(ev.get("end"))
+        if start is None or end is None:
+            continue
+        out.append(
+            {
+                "title": str(ev.get("summary") or "")[:MAX_STR],
+                "start": start[0],
+                "end": end[0],
+                "all_day": start[1],
+            }
+        )
+    out.sort(key=lambda e: e["start"])
+    return {"events": out[:MAX_LIST]}
+
+
 class LivingWindow:
     """LwSettings cache plus the forwarder (only when entities are configured)."""
 
@@ -199,7 +431,10 @@ class LivingWindow:
         self._c = coordinator
         self.weather_id: str | None = options.get(CONF_LW_WEATHER) or None
         self.lights_id: str | None = options.get(CONF_LW_LIGHTS) or None
+        self.options = options
+        self._roles = self._role_map(options)
         self.settings: dict[str, Any] = {}
+        self._cal_events: list[dict[str, Any]] = []
         self._boot_id: str | None = None
         self._lock = asyncio.Lock()
         self._unsubs: list[Callable[[], None]] = []
@@ -209,6 +444,52 @@ class LivingWindow:
         self._hourly: list[dict[str, Any]] = []
         self._daily: list[dict[str, Any]] = []
         self._last_condition: str | None = None
+
+    @staticmethod
+    def _role_map(o: dict[str, Any]) -> dict[str, list[str]]:
+        def one(key: str) -> list[str]:
+            return [o[key]] if o.get(key) else []
+
+        def many(key: str) -> list[str]:
+            return [e for e in (o.get(key) or []) if e][:MAX_LIST]
+
+        return {
+            "washer": [
+                *one(CONF_LW_WASHER_STATE),
+                *one(CONF_LW_WASHER_PROGRAM),
+                *one(CONF_LW_WASHER_ELAPSED),
+                *one(CONF_LW_WASHER_REMAINING),
+                *one(CONF_LW_WASHER_TOTAL),
+            ],
+            "dryer": one(CONF_LW_DRYER),
+            "air": [
+                *one(CONF_LW_AIR_INDOOR),
+                *one(CONF_LW_AIR_OUTDOOR),
+                *one(CONF_LW_AIR_FAN),
+            ],
+            "energy": [
+                *one(CONF_LW_HOUSE_W),
+                *many(CONF_LW_CIRCUITS),
+                *many(CONF_LW_UPS),
+                *one(CONF_LW_ON_BATTERY),
+            ],
+            "house": [
+                *one(CONF_LW_ALARM),
+                *many(CONF_LW_LEAKS),
+                *many(CONF_LW_GARAGE),
+                *many(CONF_LW_WINDOWS),
+                *one(CONF_LW_HVAC),
+            ],
+            "calendar": many(CONF_LW_CALENDARS),
+        }
+
+    def _st(self, key: str) -> State | None:
+        eid = self.options.get(key)
+        return self.hass.states.get(eid) if eid else None
+
+    def _sts(self, key: str) -> list[tuple[str, State | None]]:
+        ids = [e for e in (self.options.get(key) or []) if e][:MAX_LIST]
+        return [(e, self.hass.states.get(e)) for e in ids]
 
     @property
     def _client(self):
@@ -253,17 +534,30 @@ class LivingWindow:
         self._unsubs.append(
             async_track_time_interval(self.hass, self._tick_full, FULL_EVERY)
         )
-        ids = [i for i in (self.weather_id, self.lights_id) if i]
+        if any(self._roles[b] for b in KEEPALIVE_BLOCKS):
+            self._unsubs.append(
+                async_track_time_interval(
+                    self.hass, self._tick_keepalive, KEEPALIVE_EVERY
+                )
+            )
+        role_ids = {e for es in self._roles.values() for e in es}
+        ids = [i for i in (self.weather_id, self.lights_id, *sorted(role_ids)) if i]
+        if self._roles["calendar"]:
+            self._unsubs.append(
+                async_track_time_interval(
+                    self.hass, self._tick_calendar, CALENDAR_EVERY
+                )
+            )
         if ids:
             self._unsubs.append(
                 async_track_state_change_event(self.hass, ids, self._on_state_change)
             )
-            if self.weather_id:
-                self._unsubs.append(
-                    async_track_time_interval(
-                        self.hass, self._tick_forecast, FORECAST_EVERY
-                    )
+        if self.weather_id:
+            self._unsubs.append(
+                async_track_time_interval(
+                    self.hass, self._tick_forecast, FORECAST_EVERY
                 )
+            )
         self._on_full()
 
     async def async_stop(self) -> None:
@@ -351,7 +645,7 @@ class LivingWindow:
                 await self._sync_site_unit()
         except PiMatrixError as err:
             _LOGGER.debug("Living Window settings sync failed: %s", err)
-        if changed and self.forwarding:
+        if changed and self.forwarding and self.enabled is not False:
             await self._push_full(refresh_forecast=True)
 
     @callback
@@ -361,7 +655,48 @@ class LivingWindow:
         self._spawn(self._push_full())
 
     @callback
+    def _tick_keepalive(self, _now: datetime) -> None:
+        if self.enabled is False:
+            return
+        self._spawn(self._send({b for b in KEEPALIVE_BLOCKS if self._has(b)}))
+
+    @callback
+    def _tick_calendar(self, _now: datetime) -> None:
+        if self.enabled is False:
+            return
+        self._spawn(self._refresh_calendar(mark=True))
+
+    async def _refresh_calendar(self, mark: bool) -> None:
+        ids = self._roles["calendar"]
+        if not ids:
+            return
+        start = dt_util.utcnow()
+        try:
+            res = await self.hass.services.async_call(
+                "calendar",
+                "get_events",
+                {
+                    "entity_id": ids,
+                    "start_date_time": start,
+                    "end_date_time": start + CALENDAR_WINDOW,
+                },
+                blocking=True,
+                return_response=True,
+            )
+        except HomeAssistantError as err:
+            _LOGGER.debug("No calendar events: %s", err)
+            return
+        events: list[dict[str, Any]] = []
+        for ent in (res or {}).values():
+            events.extend((ent or {}).get("events") or [])
+        self._cal_events = events
+        if mark:
+            self._mark("calendar")
+
+    @callback
     def _tick_forecast(self, _now: datetime) -> None:
+        if self.enabled is False:
+            return
         self._spawn(self._refresh_forecast(mark=True))
 
     async def _fetch_forecast(self, kind: str) -> list[dict[str, Any]]:
@@ -392,7 +727,7 @@ class LivingWindow:
         snap: dict[str, Any] = {"units": {"temp": self.temp_unit}}
         if cfg.latitude or cfg.longitude:
             snap["site"] = {"lat": cfg.latitude, "lon": cfg.longitude}
-        for block in ("weather", "lights_on"):
+        for block in ("weather", "lights_on", *self._roles):
             if self._has(block):
                 snap[block] = self._block(block)
         return snap
@@ -400,6 +735,8 @@ class LivingWindow:
     def _has(self, block: str) -> bool:
         if block == "units":
             return True
+        if block in self._roles:
+            return bool(self._roles[block])
         return bool(self.weather_id if block == "weather" else self.lights_id)
 
     def _block(self, block: str) -> Any:
@@ -413,11 +750,45 @@ class LivingWindow:
                 self.hass.config.units.temperature_unit,
                 dt_util.utcnow(),
             )
+        if block == "washer":
+            return washer_block(
+                self._st(CONF_LW_WASHER_STATE),
+                self._st(CONF_LW_WASHER_PROGRAM),
+                self._st(CONF_LW_WASHER_ELAPSED),
+                self._st(CONF_LW_WASHER_REMAINING),
+                self._st(CONF_LW_WASHER_TOTAL),
+            )
+        if block == "dryer":
+            return dryer_block(self._st(CONF_LW_DRYER))
+        if block == "air":
+            return air_block(
+                self._st(CONF_LW_AIR_INDOOR),
+                self._st(CONF_LW_AIR_OUTDOOR),
+                self._st(CONF_LW_AIR_FAN),
+            )
+        if block == "energy":
+            return energy_block(
+                self._st(CONF_LW_HOUSE_W),
+                self._sts(CONF_LW_CIRCUITS),
+                self._sts(CONF_LW_UPS),
+                self._st(CONF_LW_ON_BATTERY),
+            )
+        if block == "house":
+            return house_block(
+                self._st(CONF_LW_ALARM),
+                self._sts(CONF_LW_LEAKS),
+                self._sts(CONF_LW_GARAGE),
+                self._sts(CONF_LW_WINDOWS),
+                self._st(CONF_LW_HVAC),
+            )
+        if block == "calendar":
+            return calendar_block(self._cal_events)
         return lights_value(self.hass.states.get(self.lights_id or ""))
 
     async def _push_full(self, refresh_forecast: bool = True) -> None:
         if refresh_forecast:
             await self._refresh_forecast(mark=False)
+        await self._refresh_calendar(mark=False)
         try:
             await self._client.put_lw_state(self.snapshot())  # type: ignore[arg-type]
         except PiMatrixError as err:
@@ -432,6 +803,11 @@ class LivingWindow:
     @callback
     def _on_state_change(self, event: Event[EventStateChangedData]) -> None:
         eid = event.data["entity_id"]
+        if self.enabled is False:
+            return
+        for block, ids in self._roles.items():
+            if eid in ids and block != "calendar":
+                self._mark(block)
         if eid == self.lights_id:
             old = lights_value(event.data["old_state"])
             if old != lights_value(event.data["new_state"]):
@@ -452,6 +828,11 @@ class LivingWindow:
     async def _flush(self, _now: datetime) -> None:
         self._timer = None
         blocks, self._dirty = self._dirty, set()
+        if self.enabled is False:
+            return
+        await self._send(blocks)
+
+    async def _send(self, blocks: set[str]) -> None:
         patch = {b: self._block(b) for b in sorted(blocks) if self._has(b)}
         if not patch:
             return
