@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.19"
+    "version": "0.1.20"
   },
   "servers": [
     {
@@ -3553,6 +3553,22 @@
         ],
         "description": "One-shot Living Window control."
       },
+      "LwFloor": {
+        "type": "object",
+        "description": "Perceptual floor per mode (0.0-0.8).",
+        "properties": {
+          "day": {
+            "type": "number",
+            "format": "double",
+            "default": 0.22
+          },
+          "night": {
+            "type": "number",
+            "format": "double",
+            "default": 0.22
+          }
+        }
+      },
       "LwHourly": {
         "type": "object",
         "properties": {
@@ -3805,6 +3821,14 @@
           "enabled": {
             "type": "boolean",
             "default": false
+          },
+          "floor": {
+            "$ref": "#/components/schemas/LwFloor",
+            "description": "Perceptual floor (OKLab L) for dark pixels. Omitted from settings.json while default.",
+            "default": {
+              "day": 0.22,
+              "night": 0.22
+            }
           },
           "night": {
             "$ref": "#/components/schemas/LwNight",
