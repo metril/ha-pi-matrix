@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.const import (
+    EVENT_CORE_CONFIG_UPDATE,
     STATE_OFF,
     STATE_ON,
     STATE_UNAVAILABLE,
@@ -31,7 +32,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import SpeedConverter, TemperatureConverter
 
 from .api import PiMatrixError
-from .const import CONF_LW_LIGHTS, CONF_LW_WEATHER, LW_MIN_API
+from .const import CONF_LW_LIGHTS, CONF_LW_MEDIA_PLAYERS, CONF_LW_WEATHER, LW_MIN_API
 from .coordinator import PiMatrixCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -219,7 +220,25 @@ class LivingWindow:
 
     @property
     def forwarding(self) -> bool:
-        return bool(self.weather_id or self.lights_id)
+        return True  # at least the site and units are always forwarded
+
+    @property
+    def media_players(self) -> list[str]:
+        """Ordered media players; the first one playing wins.
+
+        TODO(M5): forward the winning player's state; only stored for now.
+        """
+        entry = self._c.config_entry
+        return list(entry.options.get(CONF_LW_MEDIA_PLAYERS) or [])
+
+    @property
+    def temp_unit(self) -> str:
+        """HA's unit system, pushed to the device so `auto` can follow it."""
+        return (
+            "f"
+            if self.hass.config.units.temperature_unit == UnitOfTemperature.FAHRENHEIT
+            else "c"
+        )
 
     def _spawn(self, coro) -> None:
         task = self.hass.async_create_background_task(coro, "pi_matrix living window")
@@ -228,13 +247,16 @@ class LivingWindow:
 
     def async_start(self) -> None:
         self._unsubs.append(self._c.async_add_full_listener(self._on_full))
+        self._unsubs.append(
+            self.hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, self._on_core_config)
+        )
+        self._unsubs.append(
+            async_track_time_interval(self.hass, self._tick_full, FULL_EVERY)
+        )
         ids = [i for i in (self.weather_id, self.lights_id) if i]
         if ids:
             self._unsubs.append(
                 async_track_state_change_event(self.hass, ids, self._on_state_change)
-            )
-            self._unsubs.append(
-                async_track_time_interval(self.hass, self._tick_full, FULL_EVERY)
             )
             if self.weather_id:
                 self._unsubs.append(
@@ -275,8 +297,10 @@ class LivingWindow:
     async def async_set_enabled(self, on: bool) -> None:
         changes: dict[str, Any] = {"enabled": on}
         if on:
-            changes.update(self._site_unit_want())
+            changes.update(self._site_want())
         await self.async_update_settings(**changes)
+        if on:
+            self._spawn(self._push_full())
 
     def time_settings(self) -> dict[str, Any]:
         t = self.settings.get("time") or {}
@@ -296,22 +320,18 @@ class LivingWindow:
             cur["time"] = t
             self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
 
-    def _site_unit_want(self) -> dict[str, Any]:
+    def _site_want(self) -> dict[str, Any]:
         cfg = self.hass.config
-        want: dict[str, Any] = {
-            "temp_unit": "f"
-            if cfg.units.temperature_unit == UnitOfTemperature.FAHRENHEIT
-            else "c"
-        }
+        want: dict[str, Any] = {}
         if cfg.latitude or cfg.longitude:
             want["site"] = {"lat": cfg.latitude, "lon": cfg.longitude}
         return want
 
     async def _sync_site_unit(self) -> None:
-        """Seed site and temperature unit from hass.config (only while enabled)."""
+        """Seed the site from hass.config (only while enabled)."""
         if not self.settings.get("enabled"):
             return
-        want = self._site_unit_want()
+        want = self._site_want()
         if any(self.settings.get(k) != v for k, v in want.items()):
             await self.async_update_settings(**want)
 
@@ -336,6 +356,8 @@ class LivingWindow:
 
     @callback
     def _tick_full(self, _now: datetime) -> None:
+        if self.enabled is False:
+            return
         self._spawn(self._push_full())
 
     @callback
@@ -367,7 +389,7 @@ class LivingWindow:
 
     def snapshot(self) -> dict[str, Any]:
         cfg = self.hass.config
-        snap: dict[str, Any] = {}
+        snap: dict[str, Any] = {"units": {"temp": self.temp_unit}}
         if cfg.latitude or cfg.longitude:
             snap["site"] = {"lat": cfg.latitude, "lon": cfg.longitude}
         for block in ("weather", "lights_on"):
@@ -376,9 +398,13 @@ class LivingWindow:
         return snap
 
     def _has(self, block: str) -> bool:
+        if block == "units":
+            return True
         return bool(self.weather_id if block == "weather" else self.lights_id)
 
     def _block(self, block: str) -> Any:
+        if block == "units":
+            return {"temp": self.temp_unit}
         if block == "weather":
             return weather_block(
                 self.hass.states.get(self.weather_id or ""),
@@ -396,6 +422,12 @@ class LivingWindow:
             await self._client.put_lw_state(self.snapshot())  # type: ignore[arg-type]
         except PiMatrixError as err:
             _LOGGER.debug("Living Window full push failed: %s", err)
+
+    @callback
+    def _on_core_config(self, _event: Event) -> None:
+        if self.enabled is False:
+            return
+        self._mark("units")
 
     @callback
     def _on_state_change(self, event: Event[EventStateChangedData]) -> None:
