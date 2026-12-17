@@ -122,6 +122,9 @@
       },
       "living_window": {
         "name": "Living Window"
+      },
+      "lw_adaptive_floor": {
+        "name": "LW adaptive floor"
       }
     },
     "button": {
@@ -194,6 +197,12 @@
     "number": {
       "brightness_cap": {
         "name": "Panel brightness cap"
+      },
+      "lw_lux_low": {
+        "name": "LW floor night lux"
+      },
+      "lw_lux_high": {
+        "name": "LW floor day lux"
       }
     }
   },
@@ -273,7 +282,8 @@
           "lw_garage": "Garage doors",
           "lw_windows": "Window and opening sensors",
           "lw_hvac": "HVAC",
-          "lw_calendars": "Calendars"
+          "lw_calendars": "Calendars",
+          "lw_lux_sensor": "Illuminance sensor"
         },
         "data_description": {
           "lw_washer_state": "Enum sensor: off, idle, starting, running, paused, user_paused, ending, finished.",
@@ -284,7 +294,8 @@
           "lw_leaks": "Up to 8.",
           "lw_garage": "Up to 8.",
           "lw_windows": "Up to 8; shown by up to 2 letters from their name; rename on the next page.",
-          "lw_calendars": "Up to 8. Events in the next 24 hours are shown."
+          "lw_calendars": "Up to 8. Events in the next 24 hours are shown.",
+          "lw_lux_sensor": "Optional. Lets the adaptive floor follow room brightness instead of the time of day."
         }
       }
     },

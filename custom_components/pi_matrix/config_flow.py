@@ -44,6 +44,7 @@ from .const import (
     CONF_LW_LABELS,
     CONF_LW_LEAKS,
     CONF_LW_LIGHTS,
+    CONF_LW_LUX,
     CONF_LW_MEDIA_PLAYERS,
     CONF_LW_ON_BATTERY,
     CONF_LW_TIME_BACKUP,
@@ -93,7 +94,10 @@ LW_ROLES: dict[str, tuple[list[str] | None, bool]] = {
     CONF_LW_WINDOWS: (["binary_sensor", "cover"], True),
     CONF_LW_HVAC: (["climate", "binary_sensor"], False),
     CONF_LW_CALENDARS: (["calendar"], True),
+    CONF_LW_LUX: (["sensor"], False),
 }
+# role key -> required device class of the entity selector
+LW_ROLE_CLASS = {CONF_LW_LUX: "illuminance"}
 # role key -> max label length for the optional lw_labels step
 LABEL_ROLES = {CONF_LW_CIRCUITS: 5, CONF_LW_UPS: 5, CONF_LW_WINDOWS: 2}
 ROTATION_MODES = ["fixed", "daily_shuffle", "season", "random_loop"]
@@ -145,7 +149,11 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
         fields: dict[Any, Any] = {}
         for key, (domains, multiple) in LW_ROLES.items():
             sel = EntitySelector(
-                EntitySelectorConfig(domain=domains, multiple=multiple)
+                EntitySelectorConfig(
+                    domain=domains,
+                    multiple=multiple,
+                    device_class=LW_ROLE_CLASS.get(key),
+                )
             )
             if multiple:
                 fields[vol.Optional(key, default=cur.get(key, []))] = sel
