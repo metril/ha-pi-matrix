@@ -123,6 +123,9 @@ class NetworkStatus(TypedDict):
     timezone: NotRequired[str | None]
 
 
+type OutputCurve = Literal["linear", "cie1931", "gamma"]
+
+
 class Page4(TypedDict):
     media: str
     type: Literal["image"]
@@ -476,7 +479,9 @@ class PanelSettings(TypedDict):
     brightness: NotRequired[int]
     brightness_cap: NotRequired[int]
     content: NotRequired[Content]
+    gamma: NotRequired[float]
     on: NotRequired[bool]
+    output_curve: NotRequired[OutputCurve]
     white_balance: NotRequired[list[float]]
 
 
@@ -484,7 +489,9 @@ class PanelUpdate(TypedDict):
     brightness: NotRequired[int]
     brightness_cap: NotRequired[int | None]
     content: NotRequired[Content]
+    gamma: NotRequired[float | None]
     on: NotRequired[bool]
+    output_curve: NotRequired[OutputCurve | None]
     white_balance: NotRequired[list[float]]
 
 
