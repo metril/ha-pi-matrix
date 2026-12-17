@@ -246,6 +246,359 @@
         ]
       }
     },
+    "/lw/catalog": {
+      "get": {
+        "tags": [
+          "living-window"
+        ],
+        "operationId": "get_catalog",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LwCatalog"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/lw/control": {
+      "post": {
+        "tags": [
+          "living-window"
+        ],
+        "operationId": "post_control",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LwControlReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LwControlAck"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Living Window is disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/lw/settings": {
+      "get": {
+        "tags": [
+          "living-window"
+        ],
+        "operationId": "get_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LwSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "living-window"
+        ],
+        "operationId": "put_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LwSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LwSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/lw/state": {
+      "get": {
+        "tags": [
+          "living-window"
+        ],
+        "operationId": "get_state",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LwStateView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "living-window"
+        ],
+        "operationId": "put_state",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LwSnapshot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LwRev"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "living-window"
+        ],
+        "operationId": "patch_state",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LwSnapshot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LwRev"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/lw/time": {
+      "get": {
+        "tags": [
+          "living-window"
+        ],
+        "operationId": "get_time",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/media": {
       "get": {
         "tags": [
@@ -2145,6 +2498,7 @@
           "strip_leds",
           "fans",
           "api_version",
+          "living_window",
           "unit_id"
         ],
         "properties": {
@@ -2166,6 +2520,10 @@
           },
           "limits": {
             "$ref": "#/components/schemas/Limits"
+          },
+          "living_window": {
+            "type": "boolean",
+            "description": "Living Window is built in (see `/lw/settings` for whether it is enabled)."
           },
           "media_used": {
             "$ref": "#/components/schemas/MediaUsage"
@@ -2750,9 +3108,15 @@
           "power_settings",
           "display",
           "library_revision",
-          "update"
+          "update",
+          "boot_id",
+          "time"
         ],
         "properties": {
+          "boot_id": {
+            "type": "string",
+            "description": "Changes on every boot; lets clients notice a restart."
+          },
           "display": {
             "$ref": "#/components/schemas/DisplayStatus"
           },
@@ -2771,6 +3135,17 @@
             "format": "int64",
             "minimum": 0
           },
+          "lw": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwStatus",
+                "description": "Director status; null unless Living Window (or a test card) is running."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "panel": {
             "$ref": "#/components/schemas/PanelSettings"
           },
@@ -2785,6 +3160,9 @@
           },
           "strip": {
             "$ref": "#/components/schemas/StripSettings"
+          },
+          "time": {
+            "$ref": "#/components/schemas/TimeStatus"
           },
           "update": {
             "$ref": "#/components/schemas/UpdateStatus"
@@ -2912,6 +3290,87 @@
           }
         }
       },
+      "LwAges": {
+        "type": "object",
+        "description": "Seconds since each block was received; `None` when absent.",
+        "properties": {
+          "lights_on": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "night_force": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "site": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "weather": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "LwCardInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "LwCatalog": {
+        "type": "object",
+        "required": [
+          "scenes",
+          "test_cards",
+          "playlists"
+        ],
+        "properties": {
+          "playlists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwPlaylistInfo"
+            }
+          },
+          "scenes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "test_cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwCardInfo"
+            }
+          }
+        }
+      },
       "LwClock": {
         "type": "object",
         "properties": {
@@ -2940,6 +3399,147 @@
           "blink"
         ]
       },
+      "LwControlAck": {
+        "type": "object",
+        "required": [
+          "seq"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "LwControlReq": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "next_scene"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "scene",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "show"
+                ]
+              },
+              "hold_s": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "1-3600, default 20",
+                "minimum": 0
+              },
+              "scene": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "test_card"
+                ]
+              },
+              "hold_s": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "1-3600, default 60",
+                "minimum": 0
+              },
+              "id": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "release"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One-shot Living Window control."
+      },
+      "LwHourly": {
+        "type": "object",
+        "properties": {
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "precip_prob": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "t": {
+            "type": "string",
+            "description": "RFC 3339 start of the hour.",
+            "default": ""
+          },
+          "temp_c": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "wind_mph": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          }
+        }
+      },
       "LwNight": {
         "type": "object",
         "properties": {
@@ -2959,6 +3559,38 @@
             "type": "string",
             "description": "\"HH:MM\", local time.",
             "default": "21:30"
+          }
+        }
+      },
+      "LwPlaylistInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "builtin"
+        ],
+        "properties": {
+          "builtin": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "LwRev": {
+        "type": "object",
+        "required": [
+          "rev"
+        ],
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -3022,12 +3654,272 @@
           }
         }
       },
+      "LwSnapshot": {
+        "type": "object",
+        "description": "Wire snapshot. Other blocks are accepted and ignored.\nPUT: absent blocks are cleared. PATCH: absent blocks are kept, `null` clears.",
+        "properties": {
+          "lights_on": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
+          },
+          "night_force": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
+          },
+          "site": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwSite"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "weather": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwWeather"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        }
+      },
+      "LwStateView": {
+        "type": "object",
+        "description": "`GET /lw/state`: the stored blocks plus what the unit derived from them.",
+        "required": [
+          "rev",
+          "ages"
+        ],
+        "properties": {
+          "ages": {
+            "$ref": "#/components/schemas/LwAges",
+            "description": "Seconds since each block was received."
+          },
+          "derived": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WxDerived",
+                "description": "Null when the weather block is absent or expired (3 h)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lights_on": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "night_force": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "rev": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "site": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwSite"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "weather": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwWeather"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "LwStatus": {
+        "type": "object",
+        "description": "Published at 1 Hz; shown in `/state`.",
+        "required": [
+          "scene",
+          "playlist",
+          "render_us_p50",
+          "render_us_p99",
+          "brightness_scale"
+        ],
+        "properties": {
+          "brightness_scale": {
+            "type": "number",
+            "format": "float"
+          },
+          "playlist": {
+            "type": "string"
+          },
+          "render_us_p50": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "render_us_p99": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "scene": {
+            "type": "string"
+          },
+          "world": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "LwTempUnit": {
         "type": "string",
         "enum": [
           "c",
           "f"
         ]
+      },
+      "LwToday": {
+        "type": "object",
+        "properties": {
+          "hi_c": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "lo_c": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          }
+        }
+      },
+      "LwTomorrow": {
+        "type": "object",
+        "properties": {
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "hi_c": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          }
+        }
+      },
+      "LwWeather": {
+        "type": "object",
+        "properties": {
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Home Assistant condition (`sunny`, `rainy`, ...).",
+            "default": null
+          },
+          "hourly": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwHourly"
+            },
+            "default": []
+          },
+          "temp_c": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "today": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwToday"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "tomorrow": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwTomorrow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "wind_bearing": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "wind_mph": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          }
+        }
       },
       "MediaInfo": {
         "type": "object",
@@ -4225,6 +5117,61 @@
           }
         }
       },
+      "TimeSource": {
+        "type": "string",
+        "enum": [
+          "ntp",
+          "none"
+        ]
+      },
+      "TimeState": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "unsynced",
+          "unconfigured"
+        ]
+      },
+      "TimeStatus": {
+        "type": "object",
+        "required": [
+          "synced",
+          "source",
+          "state"
+        ],
+        "properties": {
+          "last_update_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "offset_ms": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "server": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/TimeSource"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TimeState"
+          },
+          "synced": {
+            "type": "boolean"
+          }
+        }
+      },
       "UnderVoltage": {
         "type": "object",
         "description": "Firmware under-voltage alarm from the `rpi_volt` hwmon.",
@@ -4305,6 +5252,72 @@
           },
           "ssid": {
             "type": "string"
+          }
+        }
+      },
+      "WxDerived": {
+        "type": "object",
+        "description": "Weather reduced to what the scenes draw (all temperatures in Celsius).",
+        "required": [
+          "haze"
+        ],
+        "properties": {
+          "caption": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`RAIN 3PM` or the condition word."
+          },
+          "future": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Forecast hour nearest now+3 h; null when none is within 90 minutes."
+          },
+          "future_wind_mph": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "haze": {
+            "type": "number",
+            "format": "double",
+            "description": "0..1 from fog (PM2.5 is not pushed yet)."
+          },
+          "hi_lo_c": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "temp_c": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "wind_mph": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "wx": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`clear|cloudy|rain|snow|storm`; null when the condition is missing or unknown."
           }
         }
       }
