@@ -299,6 +299,8 @@ class LivingWindow:
         if on:
             changes.update(self._site_want())
         await self.async_update_settings(**changes)
+        if on:
+            self._spawn(self._push_full())
 
     def time_settings(self) -> dict[str, Any]:
         t = self.settings.get("time") or {}
@@ -354,6 +356,8 @@ class LivingWindow:
 
     @callback
     def _tick_full(self, _now: datetime) -> None:
+        if self.enabled is False:
+            return
         self._spawn(self._push_full())
 
     @callback
@@ -421,6 +425,8 @@ class LivingWindow:
 
     @callback
     def _on_core_config(self, _event: Event) -> None:
+        if self.enabled is False:
+            return
         self._mark("units")
 
     @callback
