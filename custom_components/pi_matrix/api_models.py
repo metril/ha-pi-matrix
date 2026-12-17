@@ -191,6 +191,11 @@ class LwDryer(TypedDict):
     since: NotRequired[str | None]
 
 
+class LwFloor(TypedDict):
+    day: NotRequired[float]
+    night: NotRequired[float]
+
+
 class LwGarage(TypedDict):
     label: NotRequired[str]
     open: NotRequired[bool | None]
@@ -622,6 +627,7 @@ class LwSettings(TypedDict):
     clock: NotRequired[LwClock]
     dryer_typical_min: NotRequired[int]
     enabled: NotRequired[bool]
+    floor: NotRequired[LwFloor]
     night: NotRequired[LwNight]
     rotation: NotRequired[LwRotation]
     site: NotRequired[LwSite | None]
