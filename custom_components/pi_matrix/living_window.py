@@ -232,9 +232,9 @@ LABEL_MAX = 5
 INITIAL_MAX = 2
 _VOWELS = frozenset("AEIOU")
 UPS_SIBLINGS = {
-    "charge": ("battery_charge",),
+    "charge": ("battery_charge", "battery_level"),
     "load": ("ups_load", "load"),
-    "runtime": ("battery_runtime",),
+    "runtime": ("battery_runtime", "runtime_remaining"),
 }
 
 
@@ -405,6 +405,8 @@ def ups_item(
     )
     if runtime is None:
         runtime = _duration_attr(a.get("battery_runtime"))
+    if on_battery is False and runtime == 0:
+        runtime = None  # some UPSes report 0 on mains
     return {
         "name": label or default_label(_name(state, eid.split(".", 1)[-1])),
         "charge_pct": charge,
@@ -623,15 +625,23 @@ class LivingWindow:
                 oname = re.sub(r"\W+", "_", (cand.original_name or "").lower()).strip(
                     "_"
                 )
+                dclass = cand.device_class or cand.original_device_class
+                if not dclass:
+                    st = self.hass.states.get(cand.entity_id)
+                    dclass = st.attributes.get("device_class") if st else None
                 for kind, keys in UPS_SIBLINGS.items():
                     if kind in found:
                         continue
-                    if any(
-                        cand.translation_key == k
-                        or oname == k
-                        or oid == k
-                        or oid.endswith("_" + k)
-                        for k in keys
+                    if (
+                        kind == "charge"
+                        and dclass == "battery"
+                        or any(
+                            cand.translation_key == k
+                            or oname == k
+                            or oid == k
+                            or oid.endswith("_" + k)
+                            for k in keys
+                        )
                     ):
                         found[kind] = cand.entity_id
             if found:
