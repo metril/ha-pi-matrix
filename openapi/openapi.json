@@ -3632,6 +3632,20 @@
           "temp_unit": {
             "$ref": "#/components/schemas/LwTempUnit",
             "default": "c"
+          },
+          "time": {
+            "$ref": "#/components/schemas/LwTime",
+            "default": {
+              "backup": [
+                "time2.google.com",
+                "time3.google.com",
+                "time4.google.com"
+              ],
+              "dhcp_backups": true,
+              "primary": [
+                "time1.google.com"
+              ]
+            }
           }
         }
       },
@@ -3813,6 +3827,39 @@
           "c",
           "f"
         ]
+      },
+      "LwTime": {
+        "type": "object",
+        "description": "NTP servers handed to chrony. The default equals the OS boot-script seed, so an\nuntouched settings file behaves the same as one with these values stored.",
+        "properties": {
+          "backup": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "At most 8 hostnames or IPs.",
+            "default": [
+              "time2.google.com",
+              "time3.google.com",
+              "time4.google.com"
+            ]
+          },
+          "dhcp_backups": {
+            "type": "boolean",
+            "description": "Also use DHCP-supplied servers, as backups.",
+            "default": true
+          },
+          "primary": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "At most 4 hostnames or IPs; chrony prefers these.",
+            "default": [
+              "time1.google.com"
+            ]
+          }
+        }
       },
       "LwToday": {
         "type": "object",
@@ -4822,7 +4869,18 @@
                 "start": "21:30"
               },
               "site": null,
-              "temp_unit": "c"
+              "temp_unit": "c",
+              "time": {
+                "backup": [
+                  "time2.google.com",
+                  "time3.google.com",
+                  "time4.google.com"
+                ],
+                "dhcp_backups": true,
+                "primary": [
+                  "time1.google.com"
+                ]
+              }
             }
           },
           "panel": {
@@ -5160,6 +5218,13 @@
               "string",
               "null"
             ]
+          },
+          "server_role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`primary`, `backup` or `dhcp` (chrony only)."
           },
           "source": {
             "$ref": "#/components/schemas/TimeSource"
