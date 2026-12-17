@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.pi_matrix.api import PiMatrixError
 from custom_components.pi_matrix.living_window import (
     DEBOUNCE_S,
     FORECAST_EVERY,
@@ -387,3 +388,84 @@ async def test_world_select_reflects_fixed_world(hass: HomeAssistant, fake_pi):
     world = "select.matrix_living_window_world"
     await until(hass, lambda: hass.states.get(world).attributes.get("options"))
     assert hass.states.get(world).state == "harbor"
+
+
+async def test_options_flow_rotation(hass: HomeAssistant, fake_pi, forecasts):
+    fake_pi.lw_settings = {
+        "enabled": False,
+        "rotation": {
+            "mode": "fixed",
+            "fixed_world": "lakeside",
+            "pool": ["lakeside", "harbor"],
+            "seasons": {"winter": ["harbor"], "spring": [], "summer": [], "autumn": []},
+        },
+    }
+    entry = await start(hass, fake_pi)
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"], {"info_entities": [], "lw_edit_rotation": True}
+    )
+    assert res["step_id"] == "rotation"
+    keys = {str(k) for k in res["data_schema"].schema}
+    assert {"rotation_mode", "rotation_pool", "rotation_autumn"} <= keys
+    base = {
+        "rotation_mode": "fixed",
+        "rotation_fixed_world": "lakeside",
+        "rotation_pool": ["lakeside", "harbor"],
+        "rotation_winter": ["harbor"],
+        "rotation_spring": [],
+        "rotation_summer": [],
+        "rotation_autumn": [],
+    }
+    puts = lambda: [
+        c for c in fake_pi.calls if c[0] == "PUT" and c[1] == "/lw/settings"
+    ]
+    n = len(puts())
+    res2 = await hass.config_entries.options.async_configure(
+        res["flow_id"], {**base, "rotation_pool": ["harbor"] * 21}
+    )
+    assert res2["errors"] == {"rotation_pool": "too_many_worlds"}
+    res2 = await hass.config_entries.options.async_configure(res["flow_id"], base)
+    assert res2["type"] == "create_entry"
+    assert len(puts()) == n  # unchanged: no write
+    assert fake_pi.lw_settings["enabled"] is False
+    await hass.async_block_till_done()
+
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"], {"info_entities": [], "lw_edit_rotation": True}
+    )
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"],
+        {
+            **base,
+            "rotation_mode": "season",
+            "rotation_spring": ["harbor"],
+            "rotation_summer": ["harbor"],
+            "rotation_autumn": ["lakeside"],
+        },
+    )
+    assert res["type"] == "create_entry"
+    rot = fake_pi.lw_settings["rotation"]
+    assert rot["mode"] == "season" and rot["seasons"]["summer"] == ["harbor"]
+    assert fake_pi.lw_settings["enabled"] is False
+    await hass.async_block_till_done()
+
+
+async def test_options_flow_rotation_fetch_error_keeps_init(
+    hass: HomeAssistant, fake_pi, forecasts, monkeypatch
+):
+    entry = await start(hass, fake_pi)
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+
+    async def boom():
+        raise PiMatrixError("down")
+
+    monkeypatch.setattr(entry.runtime_data.client, "lw_catalog", boom)
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"],
+        {"info_entities": ["sensor.x"], "lw_edit_rotation": True},
+    )
+    assert res["type"] == "create_entry"
+    assert res["data"]["info_entities"] == ["sensor.x"]
+    await hass.async_block_till_done()
