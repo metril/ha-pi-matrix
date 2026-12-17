@@ -41,6 +41,7 @@ class PiMatrixRuntime:
     coordinator: PiMatrixCoordinator
     client: PiMatrixClient
     info_pages: Any = None
+    living_window: Any = None
 
 
 def _failed(err: Exception) -> UpdateFailed:
