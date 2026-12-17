@@ -102,6 +102,9 @@
       },
       "power_limiter": {
         "name": "Power limiter"
+      },
+      "panel_reinit": {
+        "name": "Panel re-setup"
       }
     },
     "button": {
