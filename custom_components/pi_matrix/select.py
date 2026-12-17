@@ -129,7 +129,7 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
         pid = next((i for i, label in self._labels.items() if label == option), None)
         if pid is None:
             raise ServiceValidationError(f"Unknown playlist: {option}")
-        body = dict(self.coordinator.data["panel"])
+        body = await self._fresh("panel")
         body["content"] = {"type": "playlist", "id": pid}
         await self._put_settings("panel", self.coordinator.client.put_panel(body))  # type: ignore[arg-type]
 
