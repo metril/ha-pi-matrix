@@ -192,6 +192,7 @@ class LwDryer(TypedDict):
 
 
 class LwFloor(TypedDict):
+    chroma_boost: NotRequired[float]
     day: NotRequired[float]
     night: NotRequired[float]
 
