@@ -3769,6 +3769,12 @@
         "type": "object",
         "description": "Perceptual floor per mode (0.0-0.8).",
         "properties": {
+          "chroma_boost": {
+            "type": "number",
+            "format": "double",
+            "description": "Chroma boost for lifted pixels (1.0-2.0, default 1.0).",
+            "default": 1.0
+          },
           "day": {
             "type": "number",
             "format": "double",
@@ -4126,6 +4132,7 @@
             "$ref": "#/components/schemas/LwFloor",
             "description": "Perceptual floor (OKLab L) for dark pixels. Omitted from settings.json while default.",
             "default": {
+              "chroma_boost": 1.0,
               "day": 0.22,
               "night": 0.22
             }
