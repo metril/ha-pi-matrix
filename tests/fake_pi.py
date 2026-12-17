@@ -36,6 +36,14 @@ class FakePi:
         self.state: dict[str, Any] = default_state()
         self.pages: dict[str, dict] = {}
         self.playlists: dict[str, dict] = {}
+        self.api_version: int | None = None  # set to 2 for Living Window
+        self.lw_settings: dict[str, Any] = {"enabled": False}
+        self.lw_state: dict[str, Any] = {}
+        self.lw_catalog: dict[str, Any] = {
+            "playlists": [{"id": "lw-auto", "name": "Living Window", "builtin": True}],
+            "scenes": [],
+            "test_cards": [],
+        }
         self.curve = [{"percent": 20, "temp_c": 40.0}, {"percent": 100, "temp_c": 70.0}]
         self.calls: list[tuple[str, str, Any]] = []
         self.token = TOKEN
@@ -140,14 +148,17 @@ class FakePi:
         if path == "/events":
             return await self._events(request)
         if path == "/capabilities":
-            return web.json_response(
-                {
-                    "panel": {"width": 64, "height": 64},
-                    "unit_id": self.unit_id,
-                    "fans": 2,
-                    "strip_effects": ["solid", "rainbow", "breathe"],
-                }
-            )
+            caps: dict[str, Any] = {
+                "panel": {"width": 64, "height": 64},
+                "unit_id": self.unit_id,
+                "fans": 2,
+                "strip_effects": ["solid", "rainbow", "breathe"],
+            }
+            if self.api_version is not None:
+                caps["api_version"] = self.api_version
+            return web.json_response(caps)
+        if path.startswith("/lw/"):
+            return self._lw(path, method, body)
         if path == "/state":
             return web.json_response(self.state)
         if path in ("/panel", "/strip"):
@@ -209,6 +220,25 @@ class FakePi:
             self.state["update"] = {**self.state["update"], "auto": body["auto"]}
             await self.push({"type": "update", "data": self.state["update"]})
             return web.json_response({"auto": body["auto"]})
+        return web.json_response({"error": "not found"}, status=404)
+
+    def _lw(self, path: str, method: str, body: Any) -> web.StreamResponse:
+        if path == "/lw/settings":
+            if method == "PUT":
+                self.lw_settings = body
+            return web.json_response(self.lw_settings)
+        if path == "/lw/catalog":
+            return web.json_response(self.lw_catalog)
+        if path == "/lw/state" and method in ("PUT", "PATCH"):
+            if method == "PUT":
+                self.lw_state = {k: v for k, v in body.items() if v is not None}
+            else:
+                for k, v in body.items():
+                    if v is None:
+                        self.lw_state.pop(k, None)
+                    else:
+                        self.lw_state[k] = v
+            return web.json_response({"rev": len(self.calls)})
         return web.json_response({"error": "not found"}, status=404)
 
     def _page(self, path: str, method: str, body: Any) -> web.StreamResponse:

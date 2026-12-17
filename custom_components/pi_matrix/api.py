@@ -13,6 +13,10 @@ from .api_models import (
     FanSettings,
     FullState,
     Health,
+    LwCatalog,
+    LwRev,
+    LwSettings,
+    LwSnapshot,
     MediaInfo,
     Notification,
     Page,
@@ -230,6 +234,21 @@ class PiMatrixClient:
 
     async def put_update(self, auto: bool) -> UpdateStatus:
         return await self._req("PUT", "/system/update", json_body={"auto": auto})
+
+    async def lw_settings(self) -> LwSettings:
+        return await self._req("GET", "/lw/settings")
+
+    async def put_lw_settings(self, s: LwSettings) -> LwSettings:
+        return await self._req("PUT", "/lw/settings", json_body=s)
+
+    async def lw_catalog(self) -> LwCatalog:
+        return await self._req("GET", "/lw/catalog")
+
+    async def put_lw_state(self, s: LwSnapshot) -> LwRev:
+        return await self._req("PUT", "/lw/state", json_body=s)
+
+    async def patch_lw_state(self, s: LwSnapshot) -> LwRev:
+        return await self._req("PATCH", "/lw/state", json_body=s)
 
     async def events(self) -> AsyncIterator[Event]:
         """Yield events until the socket closes; raises AuthError on a 401."""

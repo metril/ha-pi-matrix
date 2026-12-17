@@ -7,6 +7,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlowWithReload,
@@ -14,43 +15,130 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
+from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
+    TextSelector,
+    TextSelectorConfig,
+)
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from .api import CodeError, PiMatrixClient, PiMatrixError, RateLimited
-from .const import CONF_INFO_ENTITIES, DEFAULT_PORT, DOMAIN, MAX_INFO_ENTITIES
+from .api import CodeError, InvalidField, PiMatrixClient, PiMatrixError, RateLimited
+from .const import (
+    CONF_INFO_ENTITIES,
+    CONF_LW_DHCP_BACKUPS,
+    CONF_LW_LIGHTS,
+    CONF_LW_TIME_BACKUP,
+    CONF_LW_TIME_PRIMARY,
+    CONF_LW_WEATHER,
+    DEFAULT_PORT,
+    DOMAIN,
+    MAX_INFO_ENTITIES,
+    MAX_TIME_BACKUP,
+    MAX_TIME_PRIMARY,
+)
 
 CONF_TOKEN = "token"
 CONF_CODE = "code"
 CLIENT_NAME = "Home Assistant"
+TIME_KEYS = (CONF_LW_TIME_PRIMARY, CONF_LW_TIME_BACKUP, CONF_LW_DHCP_BACKUPS)
 CODE_RE = re.compile(r"\d{6}")
 CODE_SCHEMA = vol.Schema({vol.Required(CONF_CODE): str})
 
 
 class PiMatrixOptionsFlow(OptionsFlowWithReload):
-    """Pick the entities shown as info pages."""
+    """Info pages entities and Living Window settings."""
+
+    def _lw(self):
+        if self.config_entry.state is not ConfigEntryState.LOADED:
+            return None
+        return self.config_entry.runtime_data.living_window
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        lw = self._lw()
+        if lw is not None:
+            try:
+                await lw.async_refresh_settings()
+            except PiMatrixError:
+                errors["base"] = "cannot_connect"
         if user_input is not None:
+            errors = {}
             if len(user_input[CONF_INFO_ENTITIES]) > MAX_INFO_ENTITIES:
                 errors[CONF_INFO_ENTITIES] = "too_many_entities"
-            else:
-                return self.async_create_entry(data=user_input)
-        current = (user_input or self.config_entry.options).get(CONF_INFO_ENTITIES, [])
-        return self.async_show_form(
-            step_id="init",
-            data_schema=vol.Schema(
+            if lw is not None:
+                errors.update(await self._save_time(lw, user_input))
+            if not errors:
+                keep = {k: v for k, v in user_input.items() if k not in TIME_KEYS}
+                return self.async_create_entry(data=keep)
+        cur = {**self.config_entry.options, **(user_input or {})}
+        fields: dict[Any, Any] = {
+            vol.Optional(
+                CONF_INFO_ENTITIES, default=cur.get(CONF_INFO_ENTITIES, [])
+            ): EntitySelector(EntitySelectorConfig(multiple=True))
+        }
+        if lw is not None:
+            t = lw.time_settings()
+            multi = TextSelector(TextSelectorConfig(multiple=True))
+            fields.update(
                 {
-                    vol.Optional(CONF_INFO_ENTITIES, default=current): EntitySelector(
-                        EntitySelectorConfig(multiple=True)
-                    )
+                    vol.Optional(
+                        CONF_LW_WEATHER,
+                        description={"suggested_value": cur.get(CONF_LW_WEATHER)},
+                    ): EntitySelector(EntitySelectorConfig(domain="weather")),
+                    vol.Optional(
+                        CONF_LW_LIGHTS,
+                        description={"suggested_value": cur.get(CONF_LW_LIGHTS)},
+                    ): EntitySelector(
+                        EntitySelectorConfig(domain=["light", "binary_sensor"])
+                    ),
+                    vol.Optional(
+                        CONF_LW_TIME_PRIMARY,
+                        default=cur.get(CONF_LW_TIME_PRIMARY, t["primary"]),
+                    ): multi,
+                    vol.Optional(
+                        CONF_LW_TIME_BACKUP,
+                        default=cur.get(CONF_LW_TIME_BACKUP, t["backup"]),
+                    ): multi,
+                    vol.Optional(
+                        CONF_LW_DHCP_BACKUPS,
+                        default=cur.get(CONF_LW_DHCP_BACKUPS, t["dhcp_backups"]),
+                    ): bool,
                 }
-            ),
-            errors=errors,
+            )
+        return self.async_show_form(
+            step_id="init", data_schema=vol.Schema(fields), errors=errors
         )
+
+    async def _save_time(self, lw: Any, user_input: dict[str, Any]) -> dict[str, str]:
+        """Write the time server lists to the unit if they changed."""
+        cur = lw.time_settings()
+        primary = [
+            h.strip() for h in user_input.get(CONF_LW_TIME_PRIMARY, []) if h.strip()
+        ]
+        backup = [
+            h.strip() for h in user_input.get(CONF_LW_TIME_BACKUP, []) if h.strip()
+        ]
+        dhcp = user_input.get(CONF_LW_DHCP_BACKUPS, cur["dhcp_backups"])
+        if len(primary) > MAX_TIME_PRIMARY:
+            return {CONF_LW_TIME_PRIMARY: "too_many_primary"}
+        if len(backup) > MAX_TIME_BACKUP:
+            return {CONF_LW_TIME_BACKUP: "too_many_backup"}
+        if (primary, backup, dhcp) == (
+            cur["primary"],
+            cur["backup"],
+            cur["dhcp_backups"],
+        ):
+            return {}
+        try:
+            await lw.async_set_time(primary, backup, dhcp)
+        except InvalidField:
+            return {"base": "invalid_time_server"}
+        except PiMatrixError:
+            return {"base": "cannot_connect"}
+        return {}
 
 
 class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
