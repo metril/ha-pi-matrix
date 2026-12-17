@@ -777,6 +777,70 @@ async def test_ups_sibling_sensors(hass: HomeAssistant, fake_pi):
     assert patch["energy"]["ups"][0]["charge_pct"] == 90.0
 
 
+async def _nut(hass, fake_pi, status, rt, rt_unit, load=True):
+    entry = MockConfigEntry(domain="test_nut")
+    entry.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("test_nut", "u2")}
+    )
+    reg = er.async_get(hass)
+    rows = [
+        ("st", "test_ups_status", "Status", None),
+        ("ch", "test_ups_battery_level", "Battery level", "battery"),
+        ("rt", "test_ups_runtime_remaining", "Runtime remaining", "duration"),
+    ]
+    if load:
+        rows.append(("ld", "test_ups_load", "Load", None))
+    for uid, oid, name, dc in rows:
+        reg.async_get_or_create(
+            "sensor",
+            "test_nut",
+            uid,
+            suggested_object_id=oid,
+            device_id=dev.id,
+            original_name=name,
+            original_device_class=dc,
+        )
+    s = hass.states.async_set
+    s("sensor.test_ups_status", status, {"friendly_name": "APC Status"})
+    s("sensor.test_ups_battery_level", "80", {"unit_of_measurement": "%"})
+    s("sensor.test_ups_runtime_remaining", rt, {"unit_of_measurement": rt_unit})
+    if load:
+        s("sensor.test_ups_load", "12", {"unit_of_measurement": "%"})
+    fake_pi.lw_settings["enabled"] = True
+    await start(hass, fake_pi, {"lw_ups": ["sensor.test_ups_status"]})
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    return calls(fake_pi, "PUT", "/lw/state")[0]["energy"]["ups"][0]
+
+
+async def test_ups_nut_real_names_seconds(hass: HomeAssistant, fake_pi):
+    ups = await _nut(hass, fake_pi, "OL", "1800", "s")
+    assert ups["charge_pct"] == 80.0
+    assert ups["runtime_min"] == 30.0
+    assert ups["load_pct"] == 12.0
+
+
+async def test_ups_nut_runtime_minutes(hass: HomeAssistant, fake_pi):
+    ups = await _nut(hass, fake_pi, "OL", "25", "min")
+    assert ups["runtime_min"] == 25.0
+
+
+async def test_ups_nut_online_zero_runtime_null(hass: HomeAssistant, fake_pi):
+    ups = await _nut(hass, fake_pi, "OL", "0", "s")
+    assert ups["runtime_min"] is None
+
+
+async def test_ups_nut_battery_zero_runtime_kept(hass: HomeAssistant, fake_pi):
+    ups = await _nut(hass, fake_pi, "OB DISCHRG", "0", "s")
+    assert ups["runtime_min"] == 0.0
+
+
+async def test_ups_nut_no_load_sensor(hass: HomeAssistant, fake_pi):
+    ups = await _nut(hass, fake_pi, "OL", "600", "s", load=False)
+    assert ups["load_pct"] is None
+    assert ups["charge_pct"] == 80.0
+
+
 def test_ups_attribute_fallback():
     st = State(
         "sensor.test_u",
