@@ -131,8 +131,8 @@ async def test_full_put_on_setup_and_debounced_patch(
     assert put["lights_on"] is True and put["weather"]["condition"] == "sunny"
     assert put["weather"]["hourly"][0]["condition"] == "cloudy"
     assert "site" in put
-    # settings: temp_unit seeded via read-modify-write
-    assert fake_pi.lw_settings["temp_unit"] in ("c", "f")
+    assert put["units"] == {"temp": "c"}
+    assert "temp_unit" not in fake_pi.lw_settings
 
     hass.states.async_set(LIGHTS, "off")
     hass.states.async_set(LIGHTS, "on")
@@ -184,7 +184,9 @@ async def test_not_started_on_old_api(hass: HomeAssistant, fake_pi, forecasts):
 
 async def test_no_forwarder_without_entities(hass: HomeAssistant, fake_pi):
     await start(hass, fake_pi)
-    assert calls(fake_pi, "PUT", "/lw/state") == []
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    put = calls(fake_pi, "PUT", "/lw/state")[0]
+    assert "weather" not in put and "lights_on" not in put
     assert calls(fake_pi, "GET", "/lw/settings")
 
 
@@ -202,8 +204,7 @@ async def test_switch_and_select(hass: HomeAssistant, fake_pi, forecasts):
         "switch", "turn_on", {"entity_id": sw}, blocking=True
     )
     assert fake_pi.lw_settings["enabled"] is True and fake_pi.lw_settings["extra"] == 1
-    # seeded as part of enabling
-    assert fake_pi.lw_settings["temp_unit"] in ("c", "f")
+    assert "temp_unit" not in fake_pi.lw_settings
     await until(hass, lambda: hass.states.get(sw).state == "on")
     fire(hass, 3)
     await until(
@@ -246,7 +247,11 @@ async def test_options_flow_time_servers(hass: HomeAssistant, fake_pi, forecasts
         },
     )
     assert res["type"] == "create_entry"
-    assert res["data"] == {"info_entities": [], "lw_weather": WX}
+    assert res["data"] == {
+        "info_entities": [],
+        "lw_weather": WX,
+        "lw_media_players": [],
+    }
     assert fake_pi.lw_settings["time"] == {
         "primary": ["n1.test"],
         "backup": ["n2.test", "n3.test"],
@@ -275,3 +280,75 @@ async def test_options_flow_invalid_server(hass: HomeAssistant, fake_pi, forecas
         res["flow_id"], {"info_entities": [], "lw_time_primary": ["bad host"]}
     )
     assert res["errors"] == {"base": "invalid_time_server"}
+
+
+async def test_units_follow_core_config(hass: HomeAssistant, fake_pi):
+    await start(hass, fake_pi)
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    await hass.config.async_update(unit_system="us_customary")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(
+        hass, lambda: {"units": {"temp": "f"}} in calls(fake_pi, "PATCH", "/lw/state")
+    )
+
+
+async def test_world_and_unit_selects(hass: HomeAssistant, fake_pi):
+    fake_pi.lw_settings = {
+        "enabled": True,
+        "rotation": {"mode": "season", "pool": ["x"]},
+    }
+    await start(hass, fake_pi)
+    world, unit = "select.matrix_living_window_world", None
+    unit = "select.matrix_living_window_temperature_unit"
+    await until(hass, lambda: hass.states.get(world).attributes.get("options"))
+    assert hass.states.get(world).attributes["options"] == [
+        "rotation",
+        "lakeside",
+        "harbor",
+    ]
+    assert hass.states.get(world).state == "rotation"
+    assert hass.states.get(unit).state == "auto"
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": world, "option": "harbor"},
+        blocking=True,
+    )
+    assert fake_pi.lw_settings["rotation"] == {
+        "mode": "fixed",
+        "fixed_world": "harbor",
+        "pool": ["x"],
+    }
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": world, "option": "rotation"},
+        blocking=True,
+    )
+    assert fake_pi.lw_settings["rotation"]["mode"] == "season"
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": unit, "option": "f"}, blocking=True
+    )
+    assert fake_pi.lw_settings["temp_unit"] == "f"
+    fake_pi.lw_settings["enabled"] = False
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": unit, "option": "c"}, blocking=True
+    )
+
+
+async def test_media_players_option_and_primary_select(hass: HomeAssistant, fake_pi):
+    entry = await start(hass, fake_pi)
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "lw_media_players" in {str(k) for k in res["data_schema"].schema}
+    hass.config_entries.async_update_entry(
+        entry, options={"lw_media_players": ["media_player.a", "media_player.b"]}
+    )
+    sel = "select.matrix_living_window_media_player"
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": sel, "option": "media_player.b"},
+        blocking=True,
+    )
+    assert entry.options["lw_media_players"] == ["media_player.b", "media_player.a"]
