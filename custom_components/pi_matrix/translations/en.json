@@ -247,6 +247,10 @@
           "rotation_autumn": "Used by By season. Must not be empty in that mode."
         }
       },
+      "lw_labels": {
+        "title": "Living Window labels",
+        "description": "Optional short labels for each entity, shown on the display. Circuits and UPS: up to 5 characters. Windows: up to 2. Leave empty to use an automatic label."
+      },
       "lw_roles": {
         "title": "Living Window entities",
         "description": "Entities Living Window shows. All are optional; leave empty to hide a card.",
@@ -275,11 +279,11 @@
           "lw_washer_state": "Enum sensor: off, idle, starting, running, paused, user_paused, ending, finished.",
           "lw_dryer": "On while the dryer runs.",
           "lw_air_fan": "Fan with percentage and preset.",
-          "lw_circuits": "Up to 8 power sensors in W; shown by the first 5 letters of their name.",
+          "lw_circuits": "Up to 8 power sensors in W; labeled with up to 5 characters taken from their name; rename on the next page.",
           "lw_ups": "Up to 8 UPS status sensors (OL or OB).",
           "lw_leaks": "Up to 8.",
           "lw_garage": "Up to 8.",
-          "lw_windows": "Up to 8; shown by the first letter of their name.",
+          "lw_windows": "Up to 8; shown by up to 2 letters from their name; rename on the next page.",
           "lw_calendars": "Up to 8. Events in the next 24 hours are shown."
         }
       }
@@ -292,7 +296,8 @@
       "cannot_connect": "Could not reach the pi-matrix.",
       "too_many_worlds": "Select at most 20 worlds.",
       "invalid_rotation": "The rotation settings were rejected. A list used by the chosen mode must not be empty.",
-      "too_many_entities_role": "Select at most 8 entities."
+      "too_many_entities_role": "Select at most 8 entities.",
+      "label_too_long": "Label is too long."
     }
   },
   "services": {

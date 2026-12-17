@@ -4,8 +4,13 @@ from datetime import datetime, timedelta
 
 import pytest
 from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 
 from custom_components.pi_matrix.api import PiMatrixError
 from custom_components.pi_matrix.living_window import (
@@ -14,6 +19,12 @@ from custom_components.pi_matrix.living_window import (
     FORECAST_EVERY,
     FULL_EVERY,
     KEEPALIVE_EVERY,
+    assign_labels,
+    calendar_block,
+    default_initials,
+    default_label,
+    energy_block,
+    house_block,
     lights_value,
     washer_block,
     weather_block,
@@ -563,7 +574,7 @@ async def test_role_blocks_full_put_and_patch(
     assert put["air"]["fan_pct"] == 66 and put["air"]["preset"] == "Auto"
     assert put["air"]["indoor_pm25"] == 8 and put["air"]["outdoor_pm25"] is None
     e = put["energy"]
-    assert e["house_w"] == 1247 and e["circuits"][0]["label"] == "SERVE"
+    assert e["house_w"] == 1247 and e["circuits"][0]["label"] == "SRV"
     assert [u["on_battery"] for u in e["ups"]] == [False, True]
     assert e["on_battery_any"] is True
     h = put["house"]
@@ -573,6 +584,8 @@ async def test_role_blocks_full_put_and_patch(
     assert [ev["title"] for ev in put["calendar"]["events"]] == ["Dentist", "Later"]
     assert put["calendar"]["events"][1]["all_day"] is True
     assert calendar_events and calendar_events[0]["entity_id"] == ["calendar.test_cal"]
+    c0 = calendar_events[0]
+    assert c0["end_date_time"] - c0["start_date_time"] == timedelta(hours=24)
 
     hass.states.async_set("input_boolean.test_dryer", "off")
     hass.states.async_set("sensor.test_house_w", "9")
@@ -640,7 +653,17 @@ async def test_options_flow_roles(hass: HomeAssistant, fake_pi, forecasts):
             "lw_circuits": [],
         },
     )
+    assert res2["step_id"] == "lw_labels"
+    assert [str(k) for k in res2["data_schema"].schema] == ["sensor.test_ups_a"]
+    res3 = await hass.config_entries.options.async_configure(
+        res2["flow_id"], {"sensor.test_ups_a": "toolong"}
+    )
+    assert res3["errors"] == {"sensor.test_ups_a": "label_too_long"}
+    res2 = await hass.config_entries.options.async_configure(
+        res3["flow_id"], {"sensor.test_ups_a": " rk "}
+    )
     assert res2["type"] == "create_entry", res2.get("errors")
+    assert res2["data"]["lw_labels"] == {"sensor.test_ups_a": "RK"}
     assert res2["data"]["lw_dryer"] == "input_boolean.test_dryer"
     assert res2["data"]["lw_ups"] == ["sensor.test_ups_a"]
     assert "lw_alarm" not in res2["data"]  # cleared
@@ -674,3 +697,124 @@ def test_washer_program_off_explicit_unknown_null():
     s = lambda v: State("sensor.p", v)
     assert washer_block(None, s("off"), None, None, None)["program"] == "off"
     assert washer_block(None, s("unavailable"), None, None, None)["program"] is None
+
+
+def test_default_labels():
+    assert default_label("Servers 1 Electric Consumption W") == "SRV1"
+    assert default_label("Desktop 2 Electric Consumption W") == "DSK2"
+    assert default_label("APC Back-UPS") == "APC"
+    assert default_label("TV Power") == "TV"
+    assert default_initials("Bedroom Left") == "BL"
+    assert default_initials("Garage") == "G"
+
+
+def test_labels_unique_and_overrides():
+    ents = [
+        (f"sensor.test_{i}", State(f"sensor.test_{i}", "1", {"friendly_name": n}))
+        for i, n in enumerate(["Server rack", "Server room", "Desk"])
+    ]
+    assert assign_labels(ents, {}, default_label, 5) == ["SRV", "SRV2", "DSK"]
+    assert assign_labels(ents, {"sensor.test_0": "rk"}, default_label, 5) == [
+        "RK",
+        "SRV",
+        "DSK",
+    ]
+    wins = [
+        (
+            f"binary_sensor.test_{i}",
+            State(f"binary_sensor.test_{i}", "off", {"friendly_name": "Bedroom Left"}),
+        )
+        for i in range(2)
+    ]
+    h = house_block(None, [], [], wins, None)
+    assert [w["initial"] for w in h["windows"]] == ["BL", "B2"]
+    h = house_block(None, [], [], wins, None, {"binary_sensor.test_1": "x"})
+    assert [w["initial"] for w in h["windows"]] == ["BL", "X"]
+
+
+async def test_ups_sibling_sensors(hass: HomeAssistant, fake_pi):
+    entry = MockConfigEntry(domain="test_nut")
+    entry.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("test_nut", "u1")}
+    )
+    reg = er.async_get(hass)
+    for dom, uid, oid, name in [
+        ("sensor", "st", "test_ups_status", "Status"),
+        ("sensor", "ch", "test_ups_battery_charge", "Battery Charge"),
+        ("sensor", "ld", "test_ups_load", "Load"),
+        ("sensor", "rt", "test_ups_battery_runtime", "Battery Runtime"),
+        ("sensor", "other", "test_ups_temperature", "Temperature"),
+    ]:
+        reg.async_get_or_create(
+            dom,
+            "test_nut",
+            uid,
+            suggested_object_id=oid,
+            device_id=dev.id,
+            original_name=name,
+        )
+    s = hass.states.async_set
+    s("sensor.test_ups_status", "OL", {"friendly_name": "APC Status"})
+    s("sensor.test_ups_battery_charge", "100", {"unit_of_measurement": "%"})
+    s("sensor.test_ups_load", "23", {"unit_of_measurement": "%"})
+    s("sensor.test_ups_battery_runtime", "1800", {"unit_of_measurement": "s"})
+    fake_pi.lw_settings["enabled"] = True
+    await start(hass, fake_pi, {"lw_ups": ["sensor.test_ups_status"]})
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    ups = calls(fake_pi, "PUT", "/lw/state")[0]["energy"]["ups"][0]
+    assert ups == {
+        "name": "APC",
+        "charge_pct": 100.0,
+        "load_pct": 23.0,
+        "runtime_min": 30.0,
+        "on_battery": False,
+    }
+    s("sensor.test_ups_battery_charge", "90", {"unit_of_measurement": "%"})
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: calls(fake_pi, "PATCH", "/lw/state"))
+    patch = calls(fake_pi, "PATCH", "/lw/state")[-1]
+    assert patch["energy"]["ups"][0]["charge_pct"] == 90.0
+
+
+def test_ups_attribute_fallback():
+    st = State(
+        "sensor.test_u",
+        "OB",
+        {"battery_charge": 50, "ups_load": 10, "battery_runtime": 600},
+    )
+    e = energy_block(None, [], [("sensor.test_u", st)], None)
+    assert e["ups"][0]["charge_pct"] == 50 and e["ups"][0]["runtime_min"] == 10.0
+    assert e["on_battery_any"] is True
+
+
+def test_calendar_realistic_response_shapes():
+    res = {
+        "calendar.test_a": {
+            "events": [
+                {
+                    "start": "2030-06-15 18:30:00-04:00",
+                    "end": "2030-06-15 19:30:00-04:00",
+                    "summary": "Dinner",
+                    "description": "x",
+                    "location": "y",
+                },
+                {"start": "2030-06-16", "end": "2030-06-17", "summary": "Holiday"},
+            ]
+        },
+        "calendar.test_b": {
+            "events": [
+                {
+                    "start": "2030-06-15T08:00:00+00:00",
+                    "end": "2030-06-15T09:00:00+00:00",
+                    "summary": "Standup",
+                },
+                {"start": None, "end": "bad", "summary": "Broken"},
+            ]
+        },
+    }
+    events = [e for ent in res.values() for e in ent["events"]]
+    out = calendar_block(events)["events"]
+    assert [e["title"] for e in out] == ["Standup", "Dinner", "Holiday"]
+    assert [e["all_day"] for e in out] == [False, False, True]
+    assert out[2]["start"] == "2030-06-16"
