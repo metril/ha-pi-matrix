@@ -151,6 +151,7 @@ async def test_full_put_on_setup_and_debounced_patch(
 
 
 async def test_periodic_and_boot_id_pushes(hass: HomeAssistant, fake_pi, forecasts):
+    fake_pi.lw_settings["enabled"] = True
     hass.states.async_set(WX, "sunny")
     entry = await start(hass, fake_pi, {"lw_weather": WX})
     await until(hass, lambda: len(calls(fake_pi, "PUT", "/lw/state")) == 1)
@@ -283,6 +284,7 @@ async def test_options_flow_invalid_server(hass: HomeAssistant, fake_pi, forecas
 
 
 async def test_units_follow_core_config(hass: HomeAssistant, fake_pi):
+    fake_pi.lw_settings["enabled"] = True
     await start(hass, fake_pi)
     await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
     await hass.config.async_update(unit_system="us_customary")
@@ -352,3 +354,36 @@ async def test_media_players_option_and_primary_select(hass: HomeAssistant, fake
         blocking=True,
     )
     assert entry.options["lw_media_players"] == ["media_player.b", "media_player.a"]
+
+
+async def test_no_push_while_disabled(hass: HomeAssistant, fake_pi):
+    await start(hass, fake_pi)
+    await hass.async_block_till_done()
+    assert fake_pi.lw_settings.get("enabled") in (None, False)
+    n = len(calls(fake_pi, "PUT", "/lw/state"))
+    fire(hass, 2 * FULL_EVERY.total_seconds() + 5)
+    await hass.config.async_update(unit_system="us_customary")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await hass.async_block_till_done()
+    assert len(calls(fake_pi, "PUT", "/lw/state")) == n
+    assert calls(fake_pi, "PATCH", "/lw/state") == []
+    await hass.services.async_call(
+        "switch",
+        "turn_on",
+        {"entity_id": "switch.matrix_living_window"},
+        blocking=True,
+    )
+    await until(hass, lambda: len(calls(fake_pi, "PUT", "/lw/state")) > n)
+    fire(hass, 2 * FULL_EVERY.total_seconds() + 5)
+    await until(hass, lambda: len(calls(fake_pi, "PUT", "/lw/state")) > n + 1)
+
+
+async def test_world_select_reflects_fixed_world(hass: HomeAssistant, fake_pi):
+    fake_pi.lw_settings = {
+        "enabled": True,
+        "rotation": {"mode": "fixed", "fixed_world": "harbor"},
+    }
+    await start(hass, fake_pi)
+    world = "select.matrix_living_window_world"
+    await until(hass, lambda: hass.states.get(world).attributes.get("options"))
+    assert hass.states.get(world).state == "harbor"

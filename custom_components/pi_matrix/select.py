@@ -214,8 +214,10 @@ class LwWorldSelect(_LwSelect, RestoreEntity):
     @property
     def current_option(self) -> str | None:
         rot = self._lw.settings.get("rotation") or {}
-        if rot.get("mode") == "fixed" and rot.get("fixed_world") in self._worlds:
-            return rot["fixed_world"]
+        if rot.get("mode", "fixed") == "fixed":
+            world = rot.get("fixed_world", "skyline")
+            if world in self._worlds:
+                return world
         return ROTATION
 
     async def async_select_option(self, option: str) -> None:
