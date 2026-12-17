@@ -178,6 +178,12 @@ class LwStatus(TypedDict):
 type LwTempUnit = Literal["c", "f"]
 
 
+class LwTime(TypedDict):
+    backup: NotRequired[list[str]]
+    dhcp_backups: NotRequired[bool]
+    primary: NotRequired[list[str]]
+
+
 class LwToday(TypedDict):
     hi_c: NotRequired[float | None]
     lo_c: NotRequired[float | None]
@@ -348,6 +354,7 @@ class TimeStatus(TypedDict):
     last_update_s: NotRequired[int | None]
     offset_ms: NotRequired[float | None]
     server: NotRequired[str | None]
+    server_role: NotRequired[str | None]
     source: TimeSource
     state: TimeState
     synced: bool
@@ -481,6 +488,7 @@ class LwSettings(TypedDict):
     night: NotRequired[LwNight]
     site: NotRequired[LwSite | None]
     temp_unit: NotRequired[LwTempUnit]
+    time: NotRequired[LwTime]
 
 
 class LwSnapshot(TypedDict):
