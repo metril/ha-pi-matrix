@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.14"
+    "version": "0.1.15"
   },
   "servers": [
     {
@@ -3089,6 +3089,14 @@
           }
         }
       },
+      "OutputCurve": {
+        "type": "string",
+        "enum": [
+          "linear",
+          "cie1931",
+          "gamma"
+        ]
+      },
       "Page": {
         "allOf": [
           {
@@ -3431,7 +3439,7 @@
           "brightness_cap": {
             "type": "integer",
             "format": "int32",
-            "description": "1-100 % of hardware maximum; above 50 exceeds the J1 rating of the case build",
+            "description": "1-100 % of hardware maximum; full-white content above 50 can exceed the J1 rating unless the power limiter scales it",
             "default": 50,
             "minimum": 0
           },
@@ -3441,9 +3449,20 @@
               "type": "blank"
             }
           },
+          "gamma": {
+            "type": "number",
+            "format": "float",
+            "description": "Exponent for the `gamma` curve, 1.0-3.0",
+            "default": 2.200000047683716
+          },
           "on": {
             "type": "boolean",
             "default": true
+          },
+          "output_curve": {
+            "$ref": "#/components/schemas/OutputCurve",
+            "description": "Output curve applied to pixel values, with 11-bit precision",
+            "default": "cie1931"
           },
           "white_balance": {
             "type": "array",
@@ -3506,9 +3525,30 @@
               "type": "blank"
             }
           },
+          "gamma": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Absent keeps the current gamma. 1.0-3.0.",
+            "default": null
+          },
           "on": {
             "type": "boolean",
             "default": true
+          },
+          "output_curve": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OutputCurve",
+                "description": "Absent keeps the current curve."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "white_balance": {
             "type": "array",
@@ -3765,7 +3805,9 @@
               "content": {
                 "type": "blank"
               },
+              "gamma": 2.200000047683716,
               "on": true,
+              "output_curve": "cie1931",
               "white_balance": [
                 1.0,
                 1.0,
