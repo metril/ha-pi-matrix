@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.12"
+    "version": "0.1.13"
   },
   "servers": [
     {
@@ -3637,6 +3637,11 @@
               }
             ]
           },
+          "panel_reinit": {
+            "type": "boolean",
+            "description": "Re-send panel chip config every reinit interval; off keeps only the re-send after a supply dip.",
+            "default": true
+          },
           "pi_reserve_a": {
             "type": "number",
             "format": "float",
@@ -3800,6 +3805,7 @@
                   "brightness_pct": 100.0
                 }
               ],
+              "panel_reinit": true,
               "pi_reserve_a": 1.5,
               "strip_ma_per_led": 60.0
             }
