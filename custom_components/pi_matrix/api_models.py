@@ -95,7 +95,54 @@ class Limits(TypedDict):
     upload_bytes: int
 
 
+class LwAges(TypedDict):
+    lights_on: NotRequired[int | None]
+    night_force: NotRequired[int | None]
+    site: NotRequired[int | None]
+    weather: NotRequired[int | None]
+
+
+class LwCardInfo(TypedDict):
+    id: str
+    title: str
+
+
 type LwColon = Literal["steady", "blink"]
+
+
+class LwControlAck(TypedDict):
+    seq: int
+
+
+class LwControlReq1(TypedDict):
+    action: Literal["next_scene"]
+
+
+class LwControlReq2(TypedDict):
+    action: Literal["show"]
+    hold_s: NotRequired[int | None]
+    scene: str
+
+
+class LwControlReq3(TypedDict):
+    action: Literal["test_card"]
+    hold_s: NotRequired[int | None]
+    id: str
+
+
+class LwControlReq4(TypedDict):
+    action: Literal["release"]
+
+
+type LwControlReq = LwControlReq1 | LwControlReq2 | LwControlReq3 | LwControlReq4
+
+
+class LwHourly(TypedDict):
+    condition: NotRequired[str | None]
+    precip_prob: NotRequired[float | None]
+    t: NotRequired[str]
+    temp_c: NotRequired[float | None]
+    wind_mph: NotRequired[float | None]
 
 
 class LwNight(TypedDict):
@@ -104,12 +151,51 @@ class LwNight(TypedDict):
     start: NotRequired[str]
 
 
+class LwPlaylistInfo(TypedDict):
+    builtin: bool
+    id: str
+    name: str
+
+
+class LwRev(TypedDict):
+    rev: int
+
+
 class LwSite(TypedDict):
     lat: float
     lon: float
 
 
+class LwStatus(TypedDict):
+    brightness_scale: float
+    playlist: str
+    render_us_p50: int
+    render_us_p99: int
+    scene: str
+    world: NotRequired[str | None]
+
+
 type LwTempUnit = Literal["c", "f"]
+
+
+class LwToday(TypedDict):
+    hi_c: NotRequired[float | None]
+    lo_c: NotRequired[float | None]
+
+
+class LwTomorrow(TypedDict):
+    condition: NotRequired[str | None]
+    hi_c: NotRequired[float | None]
+
+
+class LwWeather(TypedDict):
+    condition: NotRequired[str | None]
+    hourly: NotRequired[list[LwHourly]]
+    temp_c: NotRequired[float | None]
+    today: NotRequired[LwToday | None]
+    tomorrow: NotRequired[LwTomorrow | None]
+    wind_bearing: NotRequired[float | None]
+    wind_mph: NotRequired[float | None]
 
 
 class MediaInfo(TypedDict):
@@ -252,6 +338,21 @@ class StripSettings(TypedDict):
     on: NotRequired[bool]
 
 
+type TimeSource = Literal["ntp", "none"]
+
+
+type TimeState = Literal["ok", "unsynced", "unconfigured"]
+
+
+class TimeStatus(TypedDict):
+    last_update_s: NotRequired[int | None]
+    offset_ms: NotRequired[float | None]
+    server: NotRequired[str | None]
+    source: TimeSource
+    state: TimeState
+    synced: bool
+
+
 class UnderVoltage(TypedDict):
     active: bool
     count: int
@@ -272,6 +373,17 @@ class WifiCreds(TypedDict):
     ssid: str
 
 
+class WxDerived(TypedDict):
+    caption: NotRequired[str | None]
+    future: NotRequired[str | None]
+    future_wind_mph: NotRequired[float | None]
+    haze: float
+    hi_lo_c: NotRequired[list[float] | None]
+    temp_c: NotRequired[float | None]
+    wind_mph: NotRequired[float | None]
+    wx: NotRequired[str | None]
+
+
 class BackupMedia(TypedDict):
     data_b64: str
     info: MediaInfo
@@ -282,6 +394,7 @@ class Capabilities(TypedDict):
     content_types: list[str]
     fans: int
     limits: Limits
+    living_window: bool
     media_used: MediaUsage
     page_types: list[str]
     panel: PanelSize
@@ -349,6 +462,12 @@ class InstallRequest(TypedDict):
     target: UpdateTarget
 
 
+class LwCatalog(TypedDict):
+    playlists: list[LwPlaylistInfo]
+    scenes: list[str]
+    test_cards: list[LwCardInfo]
+
+
 class LwClock(TypedDict):
     colon: NotRequired[LwColon]
     h12: NotRequired[bool]
@@ -362,6 +481,24 @@ class LwSettings(TypedDict):
     night: NotRequired[LwNight]
     site: NotRequired[LwSite | None]
     temp_unit: NotRequired[LwTempUnit]
+
+
+class LwSnapshot(TypedDict):
+    lights_on: NotRequired[bool | None]
+    night_force: NotRequired[bool | None]
+    site: NotRequired[LwSite | None]
+    weather: NotRequired[LwWeather | None]
+
+
+class LwStateView(TypedDict):
+    ages: LwAges
+    derived: NotRequired[WxDerived | None]
+    lights_on: NotRequired[bool | None]
+    night_force: NotRequired[bool | None]
+    rev: int
+    site: NotRequired[LwSite | None]
+    status: NotRequired[LwStatus | None]
+    weather: NotRequired[LwWeather | None]
 
 
 class Notification(TypedDict):
@@ -586,14 +723,17 @@ class Event10(TypedDict):
 
 
 class FullState(TypedDict):
+    boot_id: str
     display: DisplayStatus
     fans: NotRequired[FanStatus | None]
     library_revision: int
+    lw: NotRequired[LwStatus | None]
     panel: PanelSettings
     power: PowerStatus
     power_settings: PowerSettings
     stats: Stats
     strip: StripSettings
+    time: TimeStatus
     update: UpdateStatus
 
 
