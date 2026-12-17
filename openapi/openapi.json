@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.16"
+    "version": "0.1.17"
   },
   "servers": [
     {
@@ -3347,6 +3347,7 @@
         "type": "object",
         "required": [
           "scenes",
+          "worlds",
           "test_cards",
           "playlists"
         ],
@@ -3367,6 +3368,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LwCardInfo"
+            }
+          },
+          "worlds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwWorldInfo"
             }
           }
         }
@@ -3452,6 +3459,53 @@
               },
               "scene": {
                 "type": "string"
+              },
+              "world": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Also switch to this world (weather and almanac scenes)."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Fire an event now: a random one, or `id` (an event id of any world).",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "trigger_event"
+                ]
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Freeze or resume the event scheduler and the running event.",
+            "required": [
+              "on",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "pause_events"
+                ]
+              },
+              "on": {
+                "type": "boolean"
               }
             }
           },
@@ -3594,6 +3648,148 @@
           }
         }
       },
+      "LwRotation": {
+        "type": "object",
+        "properties": {
+          "fixed_world": {
+            "type": "string",
+            "description": "World id used by `fixed` (default `skyline`).",
+            "default": "skyline"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/LwRotationMode",
+            "default": "fixed"
+          },
+          "pool": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "World ids used by `daily_shuffle` and `random_loop` (1-20, default all).",
+            "default": [
+              "skyline",
+              "lakeside",
+              "coast",
+              "forest",
+              "desert",
+              "snowvillage",
+              "harbor",
+              "farm",
+              "orbit",
+              "reef",
+              "tide",
+              "coral",
+              "weave",
+              "flow",
+              "lamp",
+              "alpine",
+              "rail",
+              "terrace",
+              "marsh",
+              "aurora"
+            ]
+          },
+          "seasons": {
+            "$ref": "#/components/schemas/LwSeasons",
+            "default": {
+              "autumn": [
+                "forest",
+                "farm",
+                "lamp",
+                "tide",
+                "skyline"
+              ],
+              "spring": [
+                "lakeside",
+                "forest",
+                "terrace",
+                "marsh",
+                "farm"
+              ],
+              "summer": [
+                "coast",
+                "reef",
+                "desert",
+                "harbor",
+                "rail"
+              ],
+              "winter": [
+                "snowvillage",
+                "alpine",
+                "aurora",
+                "skyline"
+              ]
+            }
+          }
+        }
+      },
+      "LwRotationMode": {
+        "type": "string",
+        "description": "How the world changes (always at a Home loop boundary).",
+        "enum": [
+          "fixed",
+          "daily_shuffle",
+          "season",
+          "random_loop"
+        ]
+      },
+      "LwSeasons": {
+        "type": "object",
+        "description": "World lists for `season` mode (each 1-20 world ids).",
+        "properties": {
+          "autumn": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "forest",
+              "farm",
+              "lamp",
+              "tide",
+              "skyline"
+            ]
+          },
+          "spring": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "lakeside",
+              "forest",
+              "terrace",
+              "marsh",
+              "farm"
+            ]
+          },
+          "summer": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "coast",
+              "reef",
+              "desert",
+              "harbor",
+              "rail"
+            ]
+          },
+          "winter": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "snowvillage",
+              "alpine",
+              "aurora",
+              "skyline"
+            ]
+          }
+        }
+      },
       "LwSettings": {
         "type": "object",
         "properties": {
@@ -3616,6 +3812,65 @@
               "brightness_pct": 15,
               "end": "07:00",
               "start": "21:30"
+            }
+          },
+          "rotation": {
+            "$ref": "#/components/schemas/LwRotation",
+            "description": "Which world the weather scene shows. Omitted from settings.json while default.",
+            "default": {
+              "fixed_world": "skyline",
+              "mode": "fixed",
+              "pool": [
+                "skyline",
+                "lakeside",
+                "coast",
+                "forest",
+                "desert",
+                "snowvillage",
+                "harbor",
+                "farm",
+                "orbit",
+                "reef",
+                "tide",
+                "coral",
+                "weave",
+                "flow",
+                "lamp",
+                "alpine",
+                "rail",
+                "terrace",
+                "marsh",
+                "aurora"
+              ],
+              "seasons": {
+                "autumn": [
+                  "forest",
+                  "farm",
+                  "lamp",
+                  "tide",
+                  "skyline"
+                ],
+                "spring": [
+                  "lakeside",
+                  "forest",
+                  "terrace",
+                  "marsh",
+                  "farm"
+                ],
+                "summer": [
+                  "coast",
+                  "reef",
+                  "desert",
+                  "harbor",
+                  "rail"
+                ],
+                "winter": [
+                  "snowvillage",
+                  "alpine",
+                  "aurora",
+                  "skyline"
+                ]
+              }
             }
           },
           "site": {
@@ -3797,6 +4052,13 @@
             "type": "number",
             "format": "float"
           },
+          "event": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Running event of the world, if any."
+          },
           "playlist": {
             "type": "string"
           },
@@ -3965,6 +4227,34 @@
             ],
             "format": "double",
             "default": null
+          }
+        }
+      },
+      "LwWorldInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "how",
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Event ids of the world (empty until the world is ported)."
+          },
+          "how": {
+            "type": "string",
+            "description": "One line on what the weather does to this world."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
