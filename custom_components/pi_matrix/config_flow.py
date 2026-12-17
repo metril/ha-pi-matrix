@@ -18,6 +18,10 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
 )
@@ -35,6 +39,7 @@ from .const import (
     DEFAULT_PORT,
     DOMAIN,
     MAX_INFO_ENTITIES,
+    MAX_ROTATION_WORLDS,
     MAX_TIME_BACKUP,
     MAX_TIME_PRIMARY,
 )
@@ -42,13 +47,19 @@ from .const import (
 CONF_TOKEN = "token"
 CONF_CODE = "code"
 CLIENT_NAME = "Home Assistant"
+CONF_LW_EDIT_ROTATION = "lw_edit_rotation"
 TIME_KEYS = (CONF_LW_TIME_PRIMARY, CONF_LW_TIME_BACKUP, CONF_LW_DHCP_BACKUPS)
+INIT_ONLY_KEYS = (*TIME_KEYS, CONF_LW_EDIT_ROTATION)
+ROTATION_MODES = ["fixed", "daily_shuffle", "season", "random_loop"]
+SEASONS = ("winter", "spring", "summer", "autumn")
 CODE_RE = re.compile(r"\d{6}")
 CODE_SCHEMA = vol.Schema({vol.Required(CONF_CODE): str})
 
 
 class PiMatrixOptionsFlow(OptionsFlowWithReload):
     """Info pages entities and Living Window settings."""
+
+    _pending: dict[str, Any]
 
     def _lw(self):
         if self.config_entry.state is not ConfigEntryState.LOADED:
@@ -72,7 +83,10 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
             if lw is not None:
                 errors.update(await self._save_time(lw, user_input))
             if not errors:
-                keep = {k: v for k, v in user_input.items() if k not in TIME_KEYS}
+                keep = {k: v for k, v in user_input.items() if k not in INIT_ONLY_KEYS}
+                if lw is not None and user_input.get(CONF_LW_EDIT_ROTATION):
+                    self._pending = keep
+                    return await self.async_step_rotation()
                 return self.async_create_entry(data=keep)
         cur = {**self.config_entry.options, **(user_input or {})}
         fields: dict[Any, Any] = {
@@ -113,10 +127,97 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                         CONF_LW_DHCP_BACKUPS,
                         default=cur.get(CONF_LW_DHCP_BACKUPS, t["dhcp_backups"]),
                     ): bool,
+                    vol.Optional(CONF_LW_EDIT_ROTATION, default=False): bool,
                 }
             )
         return self.async_show_form(
             step_id="init", data_schema=vol.Schema(fields), errors=errors
+        )
+
+    async def async_step_rotation(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        lw = self._lw()
+        if lw is None:
+            return self.async_create_entry(data=self._pending)
+        errors: dict[str, str] = {}
+        try:
+            cat = await self.config_entry.runtime_data.client.lw_catalog()
+            await lw.async_refresh_settings()
+        except PiMatrixError:
+            return self.async_abort(reason="cannot_connect")
+        worlds = [(w["id"], w.get("name") or w["id"]) for w in cat.get("worlds", [])]
+        ids = [w for w, _ in worlds]
+        cur = lw.settings.get("rotation") or {}
+        cur_seasons = cur.get("seasons") or {}
+        if user_input is not None:
+            new = {
+                "mode": user_input["rotation_mode"],
+                "fixed_world": user_input["rotation_fixed_world"],
+                "pool": list(user_input["rotation_pool"]),
+                "seasons": {s: list(user_input[f"rotation_{s}"]) for s in SEASONS},
+            }
+            for key, val in [("rotation_pool", new["pool"])] + [
+                (f"rotation_{s}", new["seasons"][s]) for s in SEASONS
+            ]:
+                if len(val) > MAX_ROTATION_WORLDS:
+                    errors[key] = "too_many_worlds"
+            if not errors:
+                merged = {**cur, **new, "seasons": {**cur_seasons, **new["seasons"]}}
+                if merged != cur:
+                    try:
+                        await lw.async_update_settings(rotation=merged)
+                    except InvalidField:
+                        errors["base"] = "invalid_rotation"
+                    except PiMatrixError:
+                        errors["base"] = "cannot_connect"
+                if not errors:
+                    return self.async_create_entry(data=self._pending)
+        src = user_input or {}
+
+        def pick(multiple: bool = True) -> SelectSelector:
+            return SelectSelector(
+                SelectSelectorConfig(
+                    options=[SelectOptionDict(value=i, label=n) for i, n in worlds],
+                    multiple=multiple,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+
+        def keep(ids_: list[str]) -> list[str]:
+            return [i for i in ids_ if i in ids]
+
+        fields: dict[Any, Any] = {
+            vol.Required(
+                "rotation_mode",
+                default=src.get("rotation_mode", cur.get("mode", "fixed")),
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=ROTATION_MODES,
+                    translation_key="rotation_mode",
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Required(
+                "rotation_fixed_world",
+                default=src.get(
+                    "rotation_fixed_world", cur.get("fixed_world", "skyline")
+                ),
+            ): pick(False),
+            vol.Required(
+                "rotation_pool",
+                default=src.get("rotation_pool", keep(cur.get("pool") or ids)),
+            ): pick(),
+        }
+        for s in SEASONS:
+            fields[
+                vol.Required(
+                    f"rotation_{s}",
+                    default=src.get(f"rotation_{s}", keep(cur_seasons.get(s) or [])),
+                )
+            ] = pick()
+        return self.async_show_form(
+            step_id="rotation", data_schema=vol.Schema(fields), errors=errors
         )
 
     async def _save_time(self, lw: Any, user_input: dict[str, Any]) -> dict[str, str]:
