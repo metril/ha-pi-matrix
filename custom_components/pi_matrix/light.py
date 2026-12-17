@@ -45,7 +45,7 @@ class PanelLight(PiMatrixEntity, LightEntity):
         return None if p is None else round(p * 255 / 100)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        body = dict(self.coordinator.data["panel"])
+        body = await self._fresh("panel")
         body["on"] = True
         body.pop("brightness_cap", None)
         if ATTR_BRIGHTNESS in kwargs:
@@ -53,7 +53,7 @@ class PanelLight(PiMatrixEntity, LightEntity):
         await self._put_settings("panel", self.coordinator.client.put_panel(body))  # type: ignore[arg-type]
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        body = dict(self.coordinator.data["panel"])
+        body = await self._fresh("panel")
         body["on"] = False
         body.pop("brightness_cap", None)
         await self._put_settings("panel", self.coordinator.client.put_panel(body))  # type: ignore[arg-type]
@@ -86,7 +86,7 @@ class StripLight(PiMatrixEntity, LightEntity):
         return self.coordinator.data["strip"].get("effect")
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        body = dict(self.coordinator.data["strip"])
+        body = await self._fresh("strip")
         body["on"] = True
         body.pop("brightness_cap", None)
         if ATTR_BRIGHTNESS in kwargs:
@@ -99,6 +99,6 @@ class StripLight(PiMatrixEntity, LightEntity):
         await self._put_settings("strip", self.coordinator.client.put_strip(body))  # type: ignore[arg-type]
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        body = dict(self.coordinator.data["strip"])
+        body = await self._fresh("strip")
         body["on"] = False
         await self._put_settings("strip", self.coordinator.client.put_strip(body))  # type: ignore[arg-type]

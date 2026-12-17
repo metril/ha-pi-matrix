@@ -91,6 +91,11 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
         except PiMatrixError as err:
             raise to_ha_error(err) from err
 
+    async def _fresh(self, key: str) -> dict[str, Any]:
+        """Current settings object from the device, not the coordinator cache."""
+        state = await self._send(self.coordinator.client.state())
+        return dict((state or {}).get(key) or {})
+
     async def _put_settings(self, key: str, coro: Awaitable[Any]) -> None:
         """Send a panel/strip PUT and store the reply before the push arrives."""
         result = await self._send(coro)
