@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.21"
+    "version": "0.1.23"
   },
   "servers": [
     {
@@ -3784,6 +3784,12 @@
             "type": "number",
             "format": "double",
             "default": 0.22
+          },
+          "spread": {
+            "type": "number",
+            "format": "double",
+            "description": "Spread dark pixels over `floor..floor+spread` instead of clamping (0-0.3, default 0).",
+            "default": 0.0
           }
         }
       },
@@ -4134,7 +4140,8 @@
             "default": {
               "chroma_boost": 1.0,
               "day": 0.22,
-              "night": 0.22
+              "night": 0.22,
+              "spread": 0.0
             }
           },
           "night": {
