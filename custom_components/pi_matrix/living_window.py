@@ -273,7 +273,10 @@ class LivingWindow:
         self._c.async_update_listeners()
 
     async def async_set_enabled(self, on: bool) -> None:
-        await self.async_update_settings(enabled=on)
+        changes: dict[str, Any] = {"enabled": on}
+        if on:
+            changes.update(self._site_unit_want())
+        await self.async_update_settings(**changes)
 
     def time_settings(self) -> dict[str, Any]:
         t = self.settings.get("time") or {}
@@ -293,8 +296,7 @@ class LivingWindow:
             cur["time"] = t
             self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
 
-    async def _sync_site_unit(self) -> None:
-        """Seed site and temperature unit from hass.config."""
+    def _site_unit_want(self) -> dict[str, Any]:
         cfg = self.hass.config
         want: dict[str, Any] = {
             "temp_unit": "f"
@@ -303,6 +305,13 @@ class LivingWindow:
         }
         if cfg.latitude or cfg.longitude:
             want["site"] = {"lat": cfg.latitude, "lon": cfg.longitude}
+        return want
+
+    async def _sync_site_unit(self) -> None:
+        """Seed site and temperature unit from hass.config (only while enabled)."""
+        if not self.settings.get("enabled"):
+            return
+        want = self._site_unit_want()
         if any(self.settings.get(k) != v for k, v in want.items()):
             await self.async_update_settings(**want)
 
