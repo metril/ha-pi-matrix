@@ -122,19 +122,37 @@ class LwControlReq2(TypedDict):
     action: Literal["show"]
     hold_s: NotRequired[int | None]
     scene: str
+    world: NotRequired[str | None]
 
 
 class LwControlReq3(TypedDict):
+    action: Literal["trigger_event"]
+    id: NotRequired[str | None]
+
+
+class LwControlReq4(TypedDict):
+    action: Literal["pause_events"]
+    on: bool
+
+
+class LwControlReq5(TypedDict):
     action: Literal["test_card"]
     hold_s: NotRequired[int | None]
     id: str
 
 
-class LwControlReq4(TypedDict):
+class LwControlReq6(TypedDict):
     action: Literal["release"]
 
 
-type LwControlReq = LwControlReq1 | LwControlReq2 | LwControlReq3 | LwControlReq4
+type LwControlReq = (
+    LwControlReq1
+    | LwControlReq2
+    | LwControlReq3
+    | LwControlReq4
+    | LwControlReq5
+    | LwControlReq6
+)
 
 
 class LwHourly(TypedDict):
@@ -161,6 +179,16 @@ class LwRev(TypedDict):
     rev: int
 
 
+type LwRotationMode = Literal["fixed", "daily_shuffle", "season", "random_loop"]
+
+
+class LwSeasons(TypedDict):
+    autumn: NotRequired[list[str]]
+    spring: NotRequired[list[str]]
+    summer: NotRequired[list[str]]
+    winter: NotRequired[list[str]]
+
+
 class LwSite(TypedDict):
     lat: float
     lon: float
@@ -168,6 +196,7 @@ class LwSite(TypedDict):
 
 class LwStatus(TypedDict):
     brightness_scale: float
+    event: NotRequired[str | None]
     playlist: str
     render_us_p50: int
     render_us_p99: int
@@ -175,7 +204,7 @@ class LwStatus(TypedDict):
     world: NotRequired[str | None]
 
 
-type LwTempUnit = Literal["c", "f"]
+type LwTempUnit = Literal["auto", "c", "f"]
 
 
 class LwTime(TypedDict):
@@ -194,6 +223,10 @@ class LwTomorrow(TypedDict):
     hi_c: NotRequired[float | None]
 
 
+class LwUnits(TypedDict):
+    temp: LwTempUnit
+
+
 class LwWeather(TypedDict):
     condition: NotRequired[str | None]
     hourly: NotRequired[list[LwHourly]]
@@ -202,6 +235,13 @@ class LwWeather(TypedDict):
     tomorrow: NotRequired[LwTomorrow | None]
     wind_bearing: NotRequired[float | None]
     wind_mph: NotRequired[float | None]
+
+
+class LwWorldInfo(TypedDict):
+    events: list[str]
+    how: str
+    id: str
+    name: str
 
 
 class MediaInfo(TypedDict):
@@ -473,6 +513,7 @@ class LwCatalog(TypedDict):
     playlists: list[LwPlaylistInfo]
     scenes: list[str]
     test_cards: list[LwCardInfo]
+    worlds: list[LwWorldInfo]
 
 
 class LwClock(TypedDict):
@@ -482,10 +523,18 @@ class LwClock(TypedDict):
     seconds: NotRequired[bool]
 
 
+class LwRotation(TypedDict):
+    fixed_world: NotRequired[str]
+    mode: NotRequired[LwRotationMode]
+    pool: NotRequired[list[str]]
+    seasons: NotRequired[LwSeasons]
+
+
 class LwSettings(TypedDict):
     clock: NotRequired[LwClock]
     enabled: NotRequired[bool]
     night: NotRequired[LwNight]
+    rotation: NotRequired[LwRotation]
     site: NotRequired[LwSite | None]
     temp_unit: NotRequired[LwTempUnit]
     time: NotRequired[LwTime]
@@ -495,6 +544,7 @@ class LwSnapshot(TypedDict):
     lights_on: NotRequired[bool | None]
     night_force: NotRequired[bool | None]
     site: NotRequired[LwSite | None]
+    units: NotRequired[LwUnits | None]
     weather: NotRequired[LwWeather | None]
 
 

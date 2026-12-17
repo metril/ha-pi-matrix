@@ -28,6 +28,7 @@ from .const import (
     CONF_INFO_ENTITIES,
     CONF_LW_DHCP_BACKUPS,
     CONF_LW_LIGHTS,
+    CONF_LW_MEDIA_PLAYERS,
     CONF_LW_TIME_BACKUP,
     CONF_LW_TIME_PRIMARY,
     CONF_LW_WEATHER,
@@ -93,6 +94,12 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                         description={"suggested_value": cur.get(CONF_LW_LIGHTS)},
                     ): EntitySelector(
                         EntitySelectorConfig(domain=["light", "binary_sensor"])
+                    ),
+                    vol.Optional(
+                        CONF_LW_MEDIA_PLAYERS,
+                        default=cur.get(CONF_LW_MEDIA_PLAYERS, []),
+                    ): EntitySelector(
+                        EntitySelectorConfig(domain="media_player", multiple=True)
                     ),
                     vol.Optional(
                         CONF_LW_TIME_PRIMARY,
