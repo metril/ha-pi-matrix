@@ -184,6 +184,7 @@ class PowerSettings(TypedDict):
     lead_budget_a: NotRequired[float]
     limiter_enabled: NotRequired[bool]
     panel_curve: NotRequired[list[PanelCurvePoint]]
+    panel_reinit: NotRequired[bool]
     pi_reserve_a: NotRequired[float]
     strip_ma_per_led: NotRequired[float]
 
