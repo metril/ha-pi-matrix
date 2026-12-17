@@ -30,12 +30,31 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from .api import CodeError, InvalidField, PiMatrixClient, PiMatrixError, RateLimited
 from .const import (
     CONF_INFO_ENTITIES,
+    CONF_LW_AIR_FAN,
+    CONF_LW_AIR_INDOOR,
+    CONF_LW_AIR_OUTDOOR,
+    CONF_LW_ALARM,
+    CONF_LW_CALENDARS,
+    CONF_LW_CIRCUITS,
     CONF_LW_DHCP_BACKUPS,
+    CONF_LW_DRYER,
+    CONF_LW_GARAGE,
+    CONF_LW_HOUSE_W,
+    CONF_LW_HVAC,
+    CONF_LW_LEAKS,
     CONF_LW_LIGHTS,
     CONF_LW_MEDIA_PLAYERS,
+    CONF_LW_ON_BATTERY,
     CONF_LW_TIME_BACKUP,
     CONF_LW_TIME_PRIMARY,
+    CONF_LW_UPS,
+    CONF_LW_WASHER_ELAPSED,
+    CONF_LW_WASHER_PROGRAM,
+    CONF_LW_WASHER_REMAINING,
+    CONF_LW_WASHER_STATE,
+    CONF_LW_WASHER_TOTAL,
     CONF_LW_WEATHER,
+    CONF_LW_WINDOWS,
     DEFAULT_PORT,
     DOMAIN,
     MAX_INFO_ENTITIES,
@@ -49,7 +68,31 @@ CONF_CODE = "code"
 CLIENT_NAME = "Home Assistant"
 CONF_LW_EDIT_ROTATION = "lw_edit_rotation"
 TIME_KEYS = (CONF_LW_TIME_PRIMARY, CONF_LW_TIME_BACKUP, CONF_LW_DHCP_BACKUPS)
-INIT_ONLY_KEYS = (*TIME_KEYS, CONF_LW_EDIT_ROTATION)
+CONF_LW_EDIT_ROLES = "lw_edit_roles"
+INIT_ONLY_KEYS = (*TIME_KEYS, CONF_LW_EDIT_ROTATION, CONF_LW_EDIT_ROLES)
+MAX_ROLE_LIST = 8
+# role key -> (entity domains or None for any, multiple)
+LW_ROLES: dict[str, tuple[list[str] | None, bool]] = {
+    CONF_LW_WASHER_STATE: (["sensor"], False),
+    CONF_LW_WASHER_PROGRAM: (["sensor"], False),
+    CONF_LW_WASHER_ELAPSED: (["sensor"], False),
+    CONF_LW_WASHER_REMAINING: (["sensor"], False),
+    CONF_LW_WASHER_TOTAL: (["sensor"], False),
+    CONF_LW_DRYER: (["input_boolean", "binary_sensor", "switch"], False),
+    CONF_LW_AIR_INDOOR: (["sensor"], False),
+    CONF_LW_AIR_OUTDOOR: (["sensor"], False),
+    CONF_LW_AIR_FAN: (["fan"], False),
+    CONF_LW_HOUSE_W: (["sensor"], False),
+    CONF_LW_CIRCUITS: (["sensor"], True),
+    CONF_LW_UPS: (["sensor"], True),
+    CONF_LW_ON_BATTERY: (["binary_sensor"], False),
+    CONF_LW_ALARM: (["alarm_control_panel"], False),
+    CONF_LW_LEAKS: (["binary_sensor"], True),
+    CONF_LW_GARAGE: (["cover", "binary_sensor"], True),
+    CONF_LW_WINDOWS: (["binary_sensor", "cover"], True),
+    CONF_LW_HVAC: (["climate", "binary_sensor"], False),
+    CONF_LW_CALENDARS: (["calendar"], True),
+}
 ROTATION_MODES = ["fixed", "daily_shuffle", "season", "random_loop"]
 SEASONS = ("winter", "spring", "summer", "autumn")
 CODE_RE = re.compile(r"\d{6}")
@@ -60,6 +103,42 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
     """Info pages entities and Living Window settings."""
 
     _pending: dict[str, Any]
+    _edit_roles: bool = False
+
+    async def _finish(self) -> ConfigFlowResult:
+        if self._edit_roles:
+            return await self.async_step_lw_roles()
+        return self.async_create_entry(data=self._pending)
+
+    async def async_step_lw_roles(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            for key, (_, multiple) in LW_ROLES.items():
+                if multiple and len(user_input.get(key, [])) > MAX_ROLE_LIST:
+                    errors[key] = "too_many_entities_role"
+            if not errors:
+                data = {k: v for k, v in self._pending.items() if k not in LW_ROLES}
+                data.update(
+                    {k: v for k, v in user_input.items() if v not in (None, [])}
+                )
+                return self.async_create_entry(data=data)
+        cur = user_input or {k: v for k, v in self._pending.items() if k in LW_ROLES}
+        fields: dict[Any, Any] = {}
+        for key, (domains, multiple) in LW_ROLES.items():
+            sel = EntitySelector(
+                EntitySelectorConfig(domain=domains, multiple=multiple)
+            )
+            if multiple:
+                fields[vol.Optional(key, default=cur.get(key, []))] = sel
+            else:
+                fields[
+                    vol.Optional(key, description={"suggested_value": cur.get(key)})
+                ] = sel
+        return self.async_show_form(
+            step_id="lw_roles", data_schema=vol.Schema(fields), errors=errors
+        )
 
     def _lw(self):
         if self.config_entry.state is not ConfigEntryState.LOADED:
@@ -84,10 +163,20 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                 errors.update(await self._save_time(lw, user_input))
             if not errors:
                 keep = {k: v for k, v in user_input.items() if k not in INIT_ONLY_KEYS}
+                keep.update(
+                    {
+                        k: v
+                        for k, v in self.config_entry.options.items()
+                        if k in LW_ROLES
+                    }
+                )
+                self._pending = keep
+                self._edit_roles = bool(
+                    lw is not None and user_input.get(CONF_LW_EDIT_ROLES)
+                )
                 if lw is not None and user_input.get(CONF_LW_EDIT_ROTATION):
-                    self._pending = keep
                     return await self.async_step_rotation()
-                return self.async_create_entry(data=keep)
+                return await self._finish()
         cur = {**self.config_entry.options, **(user_input or {})}
         fields: dict[Any, Any] = {
             vol.Optional(
@@ -128,6 +217,7 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                         default=cur.get(CONF_LW_DHCP_BACKUPS, t["dhcp_backups"]),
                     ): bool,
                     vol.Optional(CONF_LW_EDIT_ROTATION, default=False): bool,
+                    vol.Optional(CONF_LW_EDIT_ROLES, default=False): bool,
                 }
             )
         return self.async_show_form(
@@ -139,14 +229,14 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
     ) -> ConfigFlowResult:
         lw = self._lw()
         if lw is None:
-            return self.async_create_entry(data=self._pending)
+            return await self._finish()
         errors: dict[str, str] = {}
         try:
             cat = await self.config_entry.runtime_data.client.lw_catalog()
             await lw.async_refresh_settings()
         except PiMatrixError:
             # Keep the init-step options even when the unit is unreachable.
-            return self.async_create_entry(data=self._pending)
+            return await self._finish()
         worlds = [(w["id"], w.get("name") or w["id"]) for w in cat.get("worlds", [])]
         ids = [w for w, _ in worlds]
         cur = lw.settings.get("rotation") or {}
@@ -173,7 +263,7 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                     except PiMatrixError:
                         errors["base"] = "cannot_connect"
                 if not errors:
-                    return self.async_create_entry(data=self._pending)
+                    return await self._finish()
         src = user_input or {}
 
         def pick(multiple: bool = True) -> SelectSelector:
