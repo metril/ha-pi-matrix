@@ -209,7 +209,8 @@
           "lw_time_primary": "Primary time servers",
           "lw_time_backup": "Backup time servers",
           "lw_dhcp_backups": "Also use time servers from DHCP",
-          "lw_media_players": "Media players"
+          "lw_media_players": "Media players",
+          "lw_edit_rotation": "Edit Living Window world rotation"
         },
         "data_description": {
           "info_entities": "Up to 64 entities, shown in the order selected.",
@@ -218,7 +219,30 @@
           "lw_time_primary": "Up to 4 host names or addresses.",
           "lw_time_backup": "Up to 8 host names or addresses.",
           "lw_dhcp_backups": "Use servers offered by the network as extra backups.",
-          "lw_media_players": "Media players for Living Window, in priority order; the first one playing is shown. Optional."
+          "lw_media_players": "Media players for Living Window, in priority order; the first one playing is shown. Optional.",
+          "lw_edit_rotation": "Continue to the rotation settings after saving."
+        }
+      },
+      "rotation": {
+        "title": "World rotation",
+        "description": "Which Living Window worlds are shown. Each list holds up to 20 worlds. Pool: Different each day or loop. Season lists: By season.",
+        "data": {
+          "rotation_mode": "Mode",
+          "rotation_fixed_world": "Fixed world",
+          "rotation_pool": "Pool",
+          "rotation_winter": "Winter worlds",
+          "rotation_spring": "Spring worlds",
+          "rotation_summer": "Summer worlds",
+          "rotation_autumn": "Autumn worlds"
+        },
+        "data_description": {
+          "rotation_mode": "How the world changes, always at the start of a home loop.",
+          "rotation_fixed_world": "Used by One world.",
+          "rotation_pool": "Used by Different each day and Different each loop. Must not be empty in those modes.",
+          "rotation_winter": "Used by By season. Must not be empty in that mode.",
+          "rotation_spring": "Used by By season.",
+          "rotation_summer": "Used by By season.",
+          "rotation_autumn": "Used by By season."
         }
       }
     },
@@ -227,6 +251,11 @@
       "too_many_primary": "Enter at most 4 primary time servers.",
       "too_many_backup": "Enter at most 8 backup time servers.",
       "invalid_time_server": "A time server is not a valid host name or address.",
+      "cannot_connect": "Could not reach the pi-matrix.",
+      "too_many_worlds": "Select at most 20 worlds.",
+      "invalid_rotation": "The rotation settings were rejected. A list used by the chosen mode must not be empty."
+    },
+    "abort": {
       "cannot_connect": "Could not reach the pi-matrix."
     }
   },
@@ -329,6 +358,16 @@
           "name": "Page",
           "description": "Page id."
         }
+      }
+    }
+  },
+  "selector": {
+    "rotation_mode": {
+      "options": {
+        "fixed": "One world",
+        "daily_shuffle": "Different each day",
+        "season": "By season",
+        "random_loop": "Different each loop"
       }
     }
   }
