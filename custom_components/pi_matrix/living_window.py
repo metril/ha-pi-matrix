@@ -2,8 +2,9 @@
 
 import asyncio
 import logging
+import re
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.const import (
@@ -23,6 +24,7 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -47,6 +49,7 @@ from .const import (
     CONF_LW_GARAGE,
     CONF_LW_HOUSE_W,
     CONF_LW_HVAC,
+    CONF_LW_LABELS,
     CONF_LW_LEAKS,
     CONF_LW_LIGHTS,
     CONF_LW_MEDIA_PLAYERS,
@@ -225,6 +228,78 @@ def _name(state: State | None, fallback: str) -> str:
     return str(name or fallback)
 
 
+LABEL_MAX = 5
+INITIAL_MAX = 2
+_VOWELS = frozenset("AEIOU")
+UPS_SIBLINGS = {
+    "charge": ("battery_charge",),
+    "load": ("ups_load", "load"),
+    "runtime": ("battery_runtime",),
+}
+
+
+def _abbrev(word: str) -> str:
+    """First letter plus following consonants, at most 3 letters."""
+    w = word.upper()
+    if len(w) <= 3:
+        return w
+    out = w[0] + "".join(c for c in w[1:] if c not in _VOWELS)[:2]
+    for c in w[1:]:
+        if len(out) >= 3:
+            break
+        if c in _VOWELS:
+            out += c
+    return out
+
+
+def default_label(name: str) -> str:
+    """Short label: abbreviated leading word plus the first number ("SRV1")."""
+    letters = re.search(r"[A-Za-z]+", name)
+    digits = re.search(r"\d+", name)
+    num = digits.group()[:2] if digits else ""
+    word = _abbrev(letters.group()) if letters else ""
+    return (word[: LABEL_MAX - len(num)] + num) or name[:LABEL_MAX].upper()
+
+
+def default_initials(name: str) -> str:
+    words = re.findall(r"[A-Za-z0-9]+", name)[:2]
+    return "".join(w[0] for w in words).upper() or "?"
+
+
+def _unique(label: str, taken: set[str], limit: int) -> str:
+    out, n = label, 1
+    while out in taken:
+        n += 1
+        out = label[: limit - len(str(n))] + str(n)
+    taken.add(out)
+    return out
+
+
+def assign_labels(
+    entries: list[tuple[str, State | None]],
+    overrides: dict[str, str],
+    make: Callable[[str], str],
+    limit: int,
+) -> list[str]:
+    """Labels (<= limit chars) per entry: user override or default, unique."""
+    taken: set[str] = set()
+    out: list[str | None] = []
+    for e, _ in entries:
+        o = str(overrides.get(e) or "").strip().upper()[:limit]
+        if o:
+            taken.add(o)
+            out.append(o)
+        else:
+            out.append(None)
+    res: list[str] = []
+    for (e, s), o in zip(entries, out, strict=True):
+        if o is not None:
+            res.append(o)
+            continue
+        res.append(_unique(make(_name(s, e.split(".", 1)[-1]))[:limit], taken, limit))
+    return res
+
+
 def _onoff(state: State | None, on: tuple[str, ...] = (STATE_ON,)) -> bool | None:
     if state is None or state.state in _BAD:
         return None
@@ -293,19 +368,48 @@ def air_block(
     }
 
 
-def ups_item(state: State | None, eid: str) -> dict[str, Any]:
-    """One UPS from a NUT status sensor (OL/OB) or a numeric charge sensor."""
+def ups_item(
+    state: State | None,
+    eid: str,
+    label: str | None = None,
+    sib: dict[str, State | None] | None = None,
+) -> dict[str, Any]:
+    """One UPS from a NUT status sensor (OL/OB) or a numeric charge sensor.
+
+    NUT exposes charge, load and runtime as sibling sensors of the same
+    device; `sib` carries their states (attributes are the fallback).
+    """
     a = state.attributes if state else {}
-    name = _name(state, eid.split(".", 1)[-1])[:5]
+    sib = sib or {}
     charge = _number(state)
     on_battery: bool | None = None
     if state is not None and state.state not in _BAD and charge is None:
         on_battery = "OB" in state.state.upper().split()
+    if charge is None:
+        charge = _number(sib.get("charge"))
+    if charge is None:
+        charge = _num(a.get("battery_charge"))
+    load = _number(sib.get("load"))
+    if load is None:
+        load = _num(a.get("ups_load"))
+    rt = sib.get("runtime")
+    runtime = (
+        _conv(
+            DurationConverter,
+            rt.state,
+            rt.attributes.get("unit_of_measurement") or "s",
+            "min",
+        )
+        if rt is not None
+        else None
+    )
+    if runtime is None:
+        runtime = _duration_attr(a.get("battery_runtime"))
     return {
-        "name": name,
-        "charge_pct": charge if charge is not None else _num(a.get("battery_charge")),
-        "load_pct": _num(a.get("ups_load")),
-        "runtime_min": _duration_attr(a.get("battery_runtime")),
+        "name": label or default_label(_name(state, eid.split(".", 1)[-1])),
+        "charge_pct": charge,
+        "load_pct": load,
+        "runtime_min": runtime,
         "on_battery": on_battery,
     }
 
@@ -320,21 +424,28 @@ def energy_block(
     circuits: list[tuple[str, State | None]],
     ups: list[tuple[str, State | None]],
     on_battery: State | None,
+    labels: dict[str, str] | None = None,
+    siblings: dict[str, dict[str, State | None]] | None = None,
 ) -> dict[str, Any]:
-    items = [ups_item(s, e) for e, s in ups[:MAX_LIST]]
+    labels = labels or {}
+    siblings = siblings or {}
+    ups = ups[:MAX_LIST]
+    circuits = circuits[:MAX_LIST]
+    ups_labels = assign_labels(ups, labels, default_label, LABEL_MAX)
+    items = [
+        ups_item(s, e, lbl, siblings.get(e))
+        for (e, s), lbl in zip(ups, ups_labels, strict=True)
+    ]
     any_ob = _onoff(on_battery)
     if any_ob is None and items:
         flags = [i["on_battery"] for i in items if i["on_battery"] is not None]
         any_ob = any(flags) if flags else None
+    c_labels = assign_labels(circuits, labels, default_label, LABEL_MAX)
     return {
         "house_w": _number(house),
         "circuits": [
-            {
-                "key": f"c{i + 1}",
-                "label": _name(s, e.split(".", 1)[-1])[:5].upper(),
-                "w": _number(s),
-            }
-            for i, (e, s) in enumerate(circuits[:MAX_LIST])
+            {"key": f"c{i + 1}", "label": lbl, "w": _number(s)}
+            for i, ((_, s), lbl) in enumerate(zip(circuits, c_labels, strict=True))
         ],
         "ups": items,
         "on_battery_any": any_ob,
@@ -348,6 +459,7 @@ def house_block(
     garage: list[tuple[str, State | None]],
     windows: list[tuple[str, State | None]],
     hvac: State | None,
+    labels: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     def label(e: str, s: State | None) -> str:
         return _name(s, e.split(".", 1)[-1])[:MAX_STR]
@@ -378,10 +490,16 @@ def house_block(
         "windows": [
             {
                 "label": label(e, s),
-                "initial": (label(e, s)[:1] or "?").upper(),
+                "initial": ini,
                 "open": _onoff(s, (STATE_ON, "open")),
             }
-            for e, s in windows[:MAX_LIST]
+            for (e, s), ini in zip(
+                windows[:MAX_LIST],
+                assign_labels(
+                    windows[:MAX_LIST], labels or {}, default_initials, INITIAL_MAX
+                ),
+                strict=True,
+            )
         ],
         "hvac_running": hvac_running,
     }
@@ -389,6 +507,10 @@ def house_block(
 
 def _event_time(v: Any) -> tuple[str, bool] | None:
     """Return (RFC 3339 or date string, all_day)."""
+    if isinstance(v, datetime):
+        return dt_util.as_local(v).isoformat(), False
+    if isinstance(v, date):
+        return v.isoformat(), True
     if not isinstance(v, str) or not v:
         return None
     if "T" not in v and " " not in v:
@@ -433,6 +555,8 @@ class LivingWindow:
         self.lights_id: str | None = options.get(CONF_LW_LIGHTS) or None
         self.options = options
         self._roles = self._role_map(options)
+        self._labels: dict[str, str] = dict(options.get(CONF_LW_LABELS) or {})
+        self._ups_sib: dict[str, dict[str, str]] = {}
         self.settings: dict[str, Any] = {}
         self._cal_events: list[dict[str, Any]] = []
         self._boot_id: str | None = None
@@ -481,6 +605,43 @@ class LivingWindow:
                 *one(CONF_LW_HVAC),
             ],
             "calendar": many(CONF_LW_CALENDARS),
+        }
+
+    def _find_ups_siblings(self) -> dict[str, dict[str, str]]:
+        """Charge/load/runtime sensors on the same device as each UPS entity."""
+        reg = er.async_get(self.hass)
+        out: dict[str, dict[str, str]] = {}
+        for eid in self.options.get(CONF_LW_UPS) or []:
+            ent = reg.async_get(eid) if eid else None
+            if ent is None or not ent.device_id:
+                continue
+            found: dict[str, str] = {}
+            for cand in er.async_entries_for_device(reg, ent.device_id):
+                if cand.entity_id == eid or cand.domain != "sensor":
+                    continue
+                oid = cand.entity_id.split(".", 1)[1]
+                oname = re.sub(r"\W+", "_", (cand.original_name or "").lower()).strip(
+                    "_"
+                )
+                for kind, keys in UPS_SIBLINGS.items():
+                    if kind in found:
+                        continue
+                    if any(
+                        cand.translation_key == k
+                        or oname == k
+                        or oid == k
+                        or oid.endswith("_" + k)
+                        for k in keys
+                    ):
+                        found[kind] = cand.entity_id
+            if found:
+                out[eid] = found
+        return out
+
+    def _ups_states(self) -> dict[str, dict[str, State | None]]:
+        return {
+            e: {k: self.hass.states.get(sid) for k, sid in sib.items()}
+            for e, sib in self._ups_sib.items()
         }
 
     def _st(self, key: str) -> State | None:
@@ -540,6 +701,10 @@ class LivingWindow:
                     self.hass, self._tick_keepalive, KEEPALIVE_EVERY
                 )
             )
+        self._ups_sib = self._find_ups_siblings()
+        self._roles["energy"].extend(
+            sid for sib in self._ups_sib.values() for sid in sib.values()
+        )
         role_ids = {e for es in self._roles.values() for e in es}
         ids = [i for i in (self.weather_id, self.lights_id, *sorted(role_ids)) if i]
         if self._roles["calendar"]:
@@ -772,6 +937,8 @@ class LivingWindow:
                 self._sts(CONF_LW_CIRCUITS),
                 self._sts(CONF_LW_UPS),
                 self._st(CONF_LW_ON_BATTERY),
+                self._labels,
+                self._ups_states(),
             )
         if block == "house":
             return house_block(
@@ -780,6 +947,7 @@ class LivingWindow:
                 self._sts(CONF_LW_GARAGE),
                 self._sts(CONF_LW_WINDOWS),
                 self._st(CONF_LW_HVAC),
+                self._labels,
             )
         if block == "calendar":
             return calendar_block(self._cal_events)
