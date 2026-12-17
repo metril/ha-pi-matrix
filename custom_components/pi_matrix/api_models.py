@@ -155,6 +155,11 @@ type LwControlReq = (
 )
 
 
+class LwFloor(TypedDict):
+    day: NotRequired[float]
+    night: NotRequired[float]
+
+
 class LwHourly(TypedDict):
     condition: NotRequired[str | None]
     precip_prob: NotRequired[float | None]
@@ -533,6 +538,7 @@ class LwRotation(TypedDict):
 class LwSettings(TypedDict):
     clock: NotRequired[LwClock]
     enabled: NotRequired[bool]
+    floor: NotRequired[LwFloor]
     night: NotRequired[LwNight]
     rotation: NotRequired[LwRotation]
     site: NotRequired[LwSite | None]
