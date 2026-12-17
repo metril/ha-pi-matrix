@@ -2,7 +2,9 @@
 
 import asyncio
 import logging
+import math
 import re
+import time
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -52,6 +54,7 @@ from .const import (
     CONF_LW_LABELS,
     CONF_LW_LEAKS,
     CONF_LW_LIGHTS,
+    CONF_LW_LUX,
     CONF_LW_MEDIA_PLAYERS,
     CONF_LW_ON_BATTERY,
     CONF_LW_UPS,
@@ -67,11 +70,13 @@ from .const import (
 from .coordinator import PiMatrixCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+_mono = time.monotonic
 
 DEBOUNCE_S = 1.0
 FULL_EVERY = timedelta(minutes=15)
 KEEPALIVE_EVERY = timedelta(seconds=60)
-KEEPALIVE_BLOCKS = ("energy", "house")
+KEEPALIVE_BLOCKS = ("energy", "house", "ambient")
+LUX_MIN_GAP_S = 30.0
 FORECAST_EVERY = timedelta(minutes=30)
 CALENDAR_EVERY = timedelta(minutes=5)
 CALENDAR_WINDOW = timedelta(hours=24)
@@ -115,6 +120,14 @@ def _num(v: Any) -> float | None:
         return float(v)
     except TypeError, ValueError:
         return None
+
+
+def lux_block(state: State | None) -> dict[str, float] | None:
+    """`ambient{lux}` from an illuminance sensor; None while unavailable or non-numeric."""
+    n = _num(state.state) if state is not None else None
+    if n is None or not math.isfinite(n):
+        return None
+    return {"lux": max(0.0, round(n, 1))}
 
 
 def _conv(conv: Any, v: Any, unit: str | None, to: str) -> float | None:
@@ -570,6 +583,8 @@ class LivingWindow:
         self._hourly: list[dict[str, Any]] = []
         self._daily: list[dict[str, Any]] = []
         self._last_condition: str | None = None
+        self._lux_last: float | None = None
+        self._lux_timer: Callable[[], None] | None = None
 
     @staticmethod
     def _role_map(o: dict[str, Any]) -> dict[str, list[str]]:
@@ -607,6 +622,7 @@ class LivingWindow:
                 *one(CONF_LW_HVAC),
             ],
             "calendar": many(CONF_LW_CALENDARS),
+            "ambient": one(CONF_LW_LUX),
         }
 
     def _find_ups_siblings(self) -> dict[str, dict[str, str]]:
@@ -742,6 +758,9 @@ class LivingWindow:
         if self._timer:
             self._timer()
             self._timer = None
+        if self._lux_timer:
+            self._lux_timer()
+            self._lux_timer = None
         self._dirty.clear()
         tasks = list(self._tasks)
         for task in tasks:
@@ -762,6 +781,18 @@ class LivingWindow:
             cur.update(changes)
             self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
         self._c.async_update_listeners()
+
+    async def async_update_floor(self, **changes: Any) -> None:
+        """Read-modify-write one or more floor fields (GET first, so nothing else is clobbered)."""
+        async with self._lock:
+            cur = dict(await self._client.lw_settings())
+            cur["floor"] = {**(cur.get("floor") or {}), **changes}
+            self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
+        self._c.async_update_listeners()
+
+    @property
+    def floor(self) -> dict[str, Any]:
+        return self.settings.get("floor") or {}
 
     async def async_set_enabled(self, on: bool) -> None:
         changes: dict[str, Any] = {"enabled": on}
@@ -903,8 +934,8 @@ class LivingWindow:
         if cfg.latitude or cfg.longitude:
             snap["site"] = {"lat": cfg.latitude, "lon": cfg.longitude}
         for block in ("weather", "lights_on", *self._roles):
-            if self._has(block):
-                snap[block] = self._block(block)
+            if self._has(block) and (value := self._block(block)) is not None:
+                snap[block] = value
         return snap
 
     def _has(self, block: str) -> bool:
@@ -961,6 +992,8 @@ class LivingWindow:
             )
         if block == "calendar":
             return calendar_block(self._cal_events)
+        if block == "ambient":
+            return lux_block(self._st(CONF_LW_LUX))
         return lights_value(self.hass.states.get(self.lights_id or ""))
 
     async def _push_full(self, refresh_forecast: bool = True) -> None:
@@ -984,8 +1017,10 @@ class LivingWindow:
         if self.enabled is False:
             return
         for block, ids in self._roles.items():
-            if eid in ids and block != "calendar":
+            if eid in ids and block not in ("calendar", "ambient"):
                 self._mark(block)
+        if eid in self._roles["ambient"]:
+            self._on_lux_change(event.data["new_state"])
         if eid == self.lights_id:
             old = lights_value(event.data["old_state"])
             if old != lights_value(event.data["new_state"]):
@@ -997,6 +1032,26 @@ class LivingWindow:
             if cond != self._last_condition:
                 self._last_condition = cond
                 self._spawn(self._refresh_forecast(mark=True))
+
+    def _on_lux_change(self, new: State | None) -> None:
+        """Forward `ambient` at most once per LUX_MIN_GAP_S; a held change is sent when due."""
+        if lux_block(new) is None or self._lux_timer is not None:
+            return
+        wait = (
+            LUX_MIN_GAP_S - (_mono() - self._lux_last)
+            if self._lux_last is not None
+            else 0.0
+        )
+        if wait <= 0:
+            self._lux_due(None)
+        else:
+            self._lux_timer = async_call_later(self.hass, wait, self._lux_due)
+
+    @callback
+    def _lux_due(self, _now: datetime | None) -> None:
+        self._lux_timer = None
+        self._lux_last = _mono()
+        self._mark("ambient")
 
     def _mark(self, block: str) -> None:
         self._dirty.add(block)
@@ -1012,6 +1067,7 @@ class LivingWindow:
 
     async def _send(self, blocks: set[str]) -> None:
         patch = {b: self._block(b) for b in sorted(blocks) if self._has(b)}
+        patch = {b: v for b, v in patch.items() if v is not None or b != "ambient"}
         if not patch:
             return
         try:

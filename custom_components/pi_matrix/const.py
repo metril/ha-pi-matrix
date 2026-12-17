@@ -35,6 +35,7 @@ CONF_LW_GARAGE = "lw_garage"
 CONF_LW_WINDOWS = "lw_windows"
 CONF_LW_HVAC = "lw_hvac"
 CONF_LW_CALENDARS = "lw_calendars"
+CONF_LW_LUX = "lw_lux_sensor"
 CONF_LW_LABELS = "lw_labels"
 LW_MIN_API = 2
 MAX_TIME_PRIMARY = 4

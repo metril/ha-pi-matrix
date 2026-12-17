@@ -97,6 +97,7 @@ class Limits(TypedDict):
 
 class LwAges(TypedDict):
     air: NotRequired[int | None]
+    ambient: NotRequired[int | None]
     calendar: NotRequired[int | None]
     dryer: NotRequired[int | None]
     energy: NotRequired[int | None]
@@ -114,6 +115,10 @@ class LwAir(TypedDict):
     indoor_pm25: NotRequired[float | None]
     outdoor_pm25: NotRequired[float | None]
     preset: NotRequired[str | None]
+
+
+class LwAmbient(TypedDict):
+    lux: NotRequired[float | None]
 
 
 class LwCalEvent(TypedDict):
@@ -192,8 +197,11 @@ class LwDryer(TypedDict):
 
 
 class LwFloor(TypedDict):
+    adaptive: NotRequired[bool]
     chroma_boost: NotRequired[float]
     day: NotRequired[float]
+    lux_high: NotRequired[float]
+    lux_low: NotRequired[float]
     night: NotRequired[float]
     spread: NotRequired[float]
 
@@ -639,6 +647,7 @@ class LwSettings(TypedDict):
 
 class LwSnapshot(TypedDict):
     air: NotRequired[LwAir | None]
+    ambient: NotRequired[LwAmbient | None]
     calendar: NotRequired[LwCalendar | None]
     dryer: NotRequired[LwDryer | None]
     energy: NotRequired[LwEnergy | None]
@@ -654,6 +663,7 @@ class LwSnapshot(TypedDict):
 class LwStateView(TypedDict):
     ages: LwAges
     air: NotRequired[LwAir | None]
+    ambient: NotRequired[LwAmbient | None]
     calendar: NotRequired[LwCalendar | None]
     derived: NotRequired[WxDerived | None]
     dryer: NotRequired[LwDryer | None]
