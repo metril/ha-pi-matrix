@@ -252,7 +252,7 @@ class InfoPages:
         try:
             await self._client.delete_playlist(PLAYLIST_ID)
         except Conflict:
-            panel = dict((self._c.data or {}).get("panel") or {})
+            panel = dict((await self._client.state()).get("panel") or {})
             panel["content"] = {"type": "blank"}
             await self._client.put_panel(panel)  # type: ignore[arg-type]
             await self._client.delete_playlist(PLAYLIST_ID)

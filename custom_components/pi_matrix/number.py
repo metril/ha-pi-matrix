@@ -35,5 +35,5 @@ class BrightnessCapNumber(PiMatrixEntity, NumberEntity):
         return self.coordinator.data["panel"].get("brightness_cap")
 
     async def async_set_native_value(self, value: float) -> None:
-        body = {**self.coordinator.data["panel"], "brightness_cap": int(value)}
+        body = {**await self._fresh("panel"), "brightness_cap": int(value)}
         await self._put_settings("panel", self.coordinator.client.put_panel(body))  # type: ignore[arg-type]

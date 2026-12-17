@@ -163,10 +163,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def show_page(call: ServiceCall) -> None:
         entry = _entry(hass, call)
-        coordinator = entry.runtime_data.coordinator
-        panel = dict((coordinator.data or {}).get("panel") or {})
-        panel["content"] = {"type": "page", "id": call.data["page"]}
         try:
+            panel = dict((await entry.runtime_data.client.state()).get("panel") or {})
+            panel["content"] = {"type": "page", "id": call.data["page"]}
             await entry.runtime_data.client.put_panel(panel)  # type: ignore[arg-type]
         except PiMatrixError as err:
             raise to_ha_error(err) from err
