@@ -145,7 +145,8 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
             cat = await self.config_entry.runtime_data.client.lw_catalog()
             await lw.async_refresh_settings()
         except PiMatrixError:
-            return self.async_abort(reason="cannot_connect")
+            # Keep the init-step options even when the unit is unreachable.
+            return self.async_create_entry(data=self._pending)
         worlds = [(w["id"], w.get("name") or w["id"]) for w in cat.get("worlds", [])]
         ids = [w for w, _ in worlds]
         cur = lw.settings.get("rotation") or {}

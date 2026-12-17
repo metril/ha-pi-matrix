@@ -239,10 +239,10 @@
           "rotation_mode": "How the world changes, always at the start of a home loop.",
           "rotation_fixed_world": "Used by One world.",
           "rotation_pool": "Used by Different each day and Different each loop. Must not be empty in those modes.",
-          "rotation_winter": "Used by By season. Must not be empty in that mode.",
-          "rotation_spring": "Used by By season.",
-          "rotation_summer": "Used by By season.",
-          "rotation_autumn": "Used by By season."
+          "rotation_winter": "Used by By season. Every season list must have at least one world in that mode.",
+          "rotation_spring": "Used by By season. Must not be empty in that mode.",
+          "rotation_summer": "Used by By season. Must not be empty in that mode.",
+          "rotation_autumn": "Used by By season. Must not be empty in that mode."
         }
       }
     },
@@ -254,9 +254,6 @@
       "cannot_connect": "Could not reach the pi-matrix.",
       "too_many_worlds": "Select at most 20 worlds.",
       "invalid_rotation": "The rotation settings were rejected. A list used by the chosen mode must not be empty."
-    },
-    "abort": {
-      "cannot_connect": "Could not reach the pi-matrix."
     }
   },
   "services": {
