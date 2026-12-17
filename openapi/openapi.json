@@ -3886,7 +3886,7 @@
           },
           "temp_unit": {
             "$ref": "#/components/schemas/LwTempUnit",
-            "default": "c"
+            "default": "auto"
           },
           "time": {
             "$ref": "#/components/schemas/LwTime",
@@ -3945,6 +3945,18 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/LwSite"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "units": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwUnits",
+                "description": "Home Assistant's unit system; `temp_unit: auto` follows it. `temp` must be `c` or `f`."
               },
               {
                 "type": "null"
@@ -4086,6 +4098,7 @@
       "LwTempUnit": {
         "type": "string",
         "enum": [
+          "auto",
           "c",
           "f"
         ]
@@ -4161,6 +4174,19 @@
             ],
             "format": "double",
             "default": null
+          }
+        }
+      },
+      "LwUnits": {
+        "type": "object",
+        "description": "Units pushed by Home Assistant.",
+        "required": [
+          "temp"
+        ],
+        "properties": {
+          "temp": {
+            "$ref": "#/components/schemas/LwTempUnit",
+            "description": "`c` or `f` (not `auto`)."
           }
         }
       },
@@ -5159,7 +5185,7 @@
                 "start": "21:30"
               },
               "site": null,
-              "temp_unit": "c",
+              "temp_unit": "auto",
               "time": {
                 "backup": [
                   "time2.google.com",

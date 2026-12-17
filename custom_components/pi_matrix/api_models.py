@@ -204,7 +204,7 @@ class LwStatus(TypedDict):
     world: NotRequired[str | None]
 
 
-type LwTempUnit = Literal["c", "f"]
+type LwTempUnit = Literal["auto", "c", "f"]
 
 
 class LwTime(TypedDict):
@@ -221,6 +221,10 @@ class LwToday(TypedDict):
 class LwTomorrow(TypedDict):
     condition: NotRequired[str | None]
     hi_c: NotRequired[float | None]
+
+
+class LwUnits(TypedDict):
+    temp: LwTempUnit
 
 
 class LwWeather(TypedDict):
@@ -540,6 +544,7 @@ class LwSnapshot(TypedDict):
     lights_on: NotRequired[bool | None]
     night_force: NotRequired[bool | None]
     site: NotRequired[LwSite | None]
+    units: NotRequired[LwUnits | None]
     weather: NotRequired[LwWeather | None]
 
 
