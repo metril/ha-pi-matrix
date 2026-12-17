@@ -229,6 +229,23 @@ class FakePi:
     def _lw(self, path: str, method: str, body: Any) -> web.StreamResponse:
         if path == "/lw/settings":
             if method == "PUT":
+                rot = body.get("rotation") or {}
+                mode = rot.get("mode", "fixed")
+                lists = {"pool": rot.get("pool")}
+                lists.update(
+                    {f"seasons.{k}": v for k, v in (rot.get("seasons") or {}).items()}
+                )
+                for f, v in lists.items():
+                    need = (
+                        mode == "season"
+                        if f.startswith("seasons.")
+                        else mode in ("daily_shuffle", "random_loop")
+                    )
+                    if v is not None and (len(v) > 20 or (need and not v)):
+                        return web.json_response(
+                            {"field": f"rotation.{f}", "message": "invalid list"},
+                            status=422,
+                        )
                 self.lw_settings = body
             return web.json_response(self.lw_settings)
         if path == "/lw/catalog":
