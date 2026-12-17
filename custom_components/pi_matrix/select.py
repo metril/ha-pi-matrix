@@ -32,6 +32,11 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
         self._revision: int | None = None
         self._loading = False
         self._timer: CALLBACK_TYPE | None = None
+        self._lw_on: bool | None = None
+
+    @property
+    def _lw(self):
+        return self.coordinator.config_entry.runtime_data.living_window
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -67,15 +72,34 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
                 return  # retried on the next coordinator update
         finally:
             self._loading = False
+        lw_on = bool(self._lw and self._lw.enabled)
+        extra: list[Playlist] = []
+        if lw_on:
+            try:
+                cat = await self.coordinator.client.lw_catalog()
+                extra = [
+                    {"id": p["id"], "name": p["name"], "items": []}
+                    for p in cat.get("playlists", [])
+                ]
+            except PiMatrixError:
+                pass
+        self._lw_on = lw_on
+        # Built-in lw-* playlists are only offered while Living Window is on.
+        playlists = [p for p in playlists if lw_on or not p.get("builtin")]
+        have = {p["id"] for p in playlists}
         self._revision = revision
-        self._labels = _labels(playlists)
+        self._labels = _labels(playlists + [p for p in extra if p["id"] not in have])
         self.async_write_ha_state()
         if self.coordinator.data["library_revision"] != revision:
             self._schedule()  # changed while loading
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        if self.coordinator.data["library_revision"] != self._revision:
+        lw_on = bool(self._lw and self._lw.enabled)
+        if (
+            self.coordinator.data["library_revision"] != self._revision
+            or lw_on != self._lw_on
+        ):
             self._schedule()
         super()._handle_coordinator_update()
 
