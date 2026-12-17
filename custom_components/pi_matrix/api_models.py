@@ -244,10 +244,13 @@ class LwSite(TypedDict):
 class LwStatus(TypedDict):
     brightness_scale: float
     event: NotRequired[str | None]
+    p0: NotRequired[list[str]]
+    p1: NotRequired[list[str]]
     playlist: str
     render_us_p50: int
     render_us_p99: int
     scene: str
+    washer: NotRequired[str | None]
     world: NotRequired[str | None]
 
 

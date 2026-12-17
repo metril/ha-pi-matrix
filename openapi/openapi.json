@@ -4497,6 +4497,20 @@
             ],
             "description": "Running event of the world, if any."
           },
+          "p0": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Active P0 interrupts (`alarm|leak|battery`)."
+          },
+          "p1": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Active P1 interrupts (`garage|window|event|laundry`)."
+          },
           "playlist": {
             "type": "string"
           },
@@ -4512,6 +4526,13 @@
           },
           "scene": {
             "type": "string"
+          },
+          "washer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Washer as the scheduler sees it: `idle|detecting|running|done`."
           },
           "world": {
             "type": [
