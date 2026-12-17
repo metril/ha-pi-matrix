@@ -59,7 +59,7 @@ class PowerLimiterSwitch(PiMatrixEntity, SwitchEntity):
         )
 
     async def _set(self, on: bool) -> None:
-        settings = dict(self.coordinator.data.get("power_settings") or {})
+        settings = await self._fresh("power_settings")
         settings["limiter_enabled"] = on
         await self._put_settings(
             "power_settings",
@@ -87,7 +87,7 @@ class PanelReinitSwitch(PiMatrixEntity, SwitchEntity):
         )
 
     async def _set(self, on: bool) -> None:
-        settings = dict(self.coordinator.data.get("power_settings") or {})
+        settings = await self._fresh("power_settings")
         settings["panel_reinit"] = on
         await self._put_settings(
             "power_settings",

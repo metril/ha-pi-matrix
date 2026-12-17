@@ -195,6 +195,7 @@ class LwFloor(TypedDict):
     chroma_boost: NotRequired[float]
     day: NotRequired[float]
     night: NotRequired[float]
+    spread: NotRequired[float]
 
 
 class LwGarage(TypedDict):

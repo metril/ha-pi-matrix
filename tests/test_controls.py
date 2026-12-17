@@ -326,3 +326,16 @@ async def test_select_refreshes_after_revision_reset(hass: HomeAssistant, fake_p
             or "Ride" in hass.states.get(ent).attributes["options"]
         ),
     )
+
+
+async def test_light_ignores_stale_cache(hass: HomeAssistant, fake_pi):
+    a = {"type": "page", "id": "a"}
+    b = {"type": "playlist", "id": "b"}
+    fake_pi.state["panel"] = {"on": False, "brightness": 50, "content": a}
+    await setup(hass, fake_pi)
+    fake_pi.state["panel"] = {**fake_pi.state["panel"], "content": b}
+    await svc(hass, "light", "turn_on", "light.matrix_panel")
+    assert calls(fake_pi, "PUT", "/panel")[-1]["content"] == b
+    fake_pi.state["panel"] = {**fake_pi.state["panel"], "content": a}
+    await svc(hass, "light", "turn_off", "light.matrix_panel")
+    assert calls(fake_pi, "PUT", "/panel")[-1]["content"] == a
