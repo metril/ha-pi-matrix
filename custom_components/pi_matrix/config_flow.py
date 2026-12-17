@@ -41,6 +41,7 @@ from .const import (
     CONF_LW_GARAGE,
     CONF_LW_HOUSE_W,
     CONF_LW_HVAC,
+    CONF_LW_LABELS,
     CONF_LW_LEAKS,
     CONF_LW_LIGHTS,
     CONF_LW_MEDIA_PLAYERS,
@@ -93,6 +94,8 @@ LW_ROLES: dict[str, tuple[list[str] | None, bool]] = {
     CONF_LW_HVAC: (["climate", "binary_sensor"], False),
     CONF_LW_CALENDARS: (["calendar"], True),
 }
+# role key -> max label length for the optional lw_labels step
+LABEL_ROLES = {CONF_LW_CIRCUITS: 5, CONF_LW_UPS: 5, CONF_LW_WINDOWS: 2}
 ROTATION_MODES = ["fixed", "daily_shuffle", "season", "random_loop"]
 SEASONS = ("winter", "spring", "summer", "autumn")
 CODE_RE = re.compile(r"\d{6}")
@@ -104,6 +107,7 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
 
     _pending: dict[str, Any]
     _edit_roles: bool = False
+    _label_max: dict[str, int]
 
     async def _finish(self) -> ConfigFlowResult:
         if self._edit_roles:
@@ -119,10 +123,23 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                 if multiple and len(user_input.get(key, [])) > MAX_ROLE_LIST:
                     errors[key] = "too_many_entities_role"
             if not errors:
-                data = {k: v for k, v in self._pending.items() if k not in LW_ROLES}
+                data = {
+                    k: v
+                    for k, v in self._pending.items()
+                    if k not in LW_ROLES and k != CONF_LW_LABELS
+                }
                 data.update(
                     {k: v for k, v in user_input.items() if v not in (None, [])}
                 )
+                self._label_max = {}
+                for key, limit in LABEL_ROLES.items():
+                    for eid in data.get(key) or []:
+                        self._label_max[eid] = min(
+                            limit, self._label_max.get(eid, limit)
+                        )
+                self._pending = data
+                if self._label_max:
+                    return await self.async_step_lw_labels()
                 return self.async_create_entry(data=data)
         cur = user_input or {k: v for k, v in self._pending.items() if k in LW_ROLES}
         fields: dict[Any, Any] = {}
@@ -138,6 +155,32 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                 ] = sel
         return self.async_show_form(
             step_id="lw_roles", data_schema=vol.Schema(fields), errors=errors
+        )
+
+    async def async_step_lw_labels(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            labels: dict[str, str] = {}
+            for eid, raw in user_input.items():
+                label = str(raw or "").strip().upper()
+                if len(label) > self._label_max[eid]:
+                    errors[eid] = "label_too_long"
+                elif label:
+                    labels[eid] = label
+            if not errors:
+                data = dict(self._pending)
+                if labels:
+                    data[CONF_LW_LABELS] = labels
+                return self.async_create_entry(data=data)
+        cur = user_input or self.config_entry.options.get(CONF_LW_LABELS) or {}
+        fields = {
+            vol.Optional(eid, description={"suggested_value": cur.get(eid)}): str
+            for eid in self._label_max
+        }
+        return self.async_show_form(
+            step_id="lw_labels", data_schema=vol.Schema(fields), errors=errors
         )
 
     def _lw(self):
@@ -167,7 +210,7 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                     {
                         k: v
                         for k, v in self.config_entry.options.items()
-                        if k in LW_ROLES
+                        if k in LW_ROLES or k == CONF_LW_LABELS
                     }
                 )
                 self._pending = keep
