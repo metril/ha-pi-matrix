@@ -17,6 +17,7 @@ from .info_pages import (
     async_load_created,
     async_remove_store,
 )
+from .living_window import LivingWindow, supported
 from .services import async_setup_services
 
 PLATFORMS: list[Platform] = [
@@ -69,6 +70,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
     entry.runtime_data.info_pages = info_pages
     info_pages.async_start()
     entry.async_on_unload(info_pages.async_stop)
+    if supported(coordinator):
+        lw = LivingWindow(hass, coordinator, dict(entry.options))
+        entry.runtime_data.living_window = lw
+        lw.async_start()
+        entry.async_on_unload(lw.async_stop)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 

@@ -19,13 +19,14 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data.coordinator
-    async_add_entities(
-        [
-            AutoUpdateSwitch(coordinator),
-            PowerLimiterSwitch(coordinator),
-            PanelReinitSwitch(coordinator),
-        ]
-    )
+    entities: list[SwitchEntity] = [
+        AutoUpdateSwitch(coordinator),
+        PowerLimiterSwitch(coordinator),
+        PanelReinitSwitch(coordinator),
+    ]
+    if entry.runtime_data.living_window is not None:
+        entities.append(LivingWindowSwitch(coordinator))
+    async_add_entities(entities)
 
 
 class AutoUpdateSwitch(PiMatrixEntity, SwitchEntity):
@@ -98,3 +99,25 @@ class PanelReinitSwitch(PiMatrixEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._set(False)
+
+
+class LivingWindowSwitch(PiMatrixEntity, SwitchEntity):
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:window-open-variant"
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "living_window")
+
+    @property
+    def _lw(self):
+        return self.coordinator.config_entry.runtime_data.living_window
+
+    @property
+    def is_on(self) -> bool | None:
+        return self._lw.enabled
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._send(self._lw.async_set_enabled(True))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._send(self._lw.async_set_enabled(False))

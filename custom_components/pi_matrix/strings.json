@@ -105,6 +105,9 @@
       },
       "panel_reinit": {
         "name": "Panel re-setup"
+      },
+      "living_window": {
+        "name": "Living Window"
       }
     },
     "button": {
@@ -183,18 +186,32 @@
   "options": {
     "step": {
       "init": {
-        "title": "Info pages",
-        "description": "Entities whose values are shown on the panel as pages in the Home Assistant playlist.",
+        "title": "Panel options",
+        "description": "Entities shown on the panel as pages, and Living Window settings.",
         "data": {
-          "info_entities": "Entities"
+          "info_entities": "Entities",
+          "lw_weather": "Weather entity",
+          "lw_lights": "Lights entity",
+          "lw_time_primary": "Primary time servers",
+          "lw_time_backup": "Backup time servers",
+          "lw_dhcp_backups": "Also use time servers from DHCP"
         },
         "data_description": {
-          "info_entities": "Up to 64 entities, shown in the order selected."
+          "info_entities": "Up to 64 entities, shown in the order selected.",
+          "lw_weather": "Weather shown by Living Window. Optional.",
+          "lw_lights": "Light or binary sensor telling Living Window when the lights are on. Optional.",
+          "lw_time_primary": "Up to 4 host names or addresses.",
+          "lw_time_backup": "Up to 8 host names or addresses.",
+          "lw_dhcp_backups": "Use servers offered by the network as extra backups."
         }
       }
     },
     "error": {
-      "too_many_entities": "Select at most 64 entities."
+      "too_many_entities": "Select at most 64 entities.",
+      "too_many_primary": "Enter at most 4 primary time servers.",
+      "too_many_backup": "Enter at most 8 backup time servers.",
+      "invalid_time_server": "A time server is not a valid host name or address.",
+      "cannot_connect": "Could not reach the pi-matrix."
     }
   },
   "services": {
