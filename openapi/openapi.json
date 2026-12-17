@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.20"
+    "version": "0.1.21"
   },
   "servers": [
     {
@@ -3294,6 +3294,46 @@
         "type": "object",
         "description": "Seconds since each block was received; `None` when absent.",
         "properties": {
+          "air": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "calendar": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "dryer": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "energy": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "house": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
           "lights_on": {
             "type": [
               "integer",
@@ -3318,6 +3358,14 @@
             "format": "int64",
             "minimum": 0
           },
+          "washer": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
           "weather": {
             "type": [
               "integer",
@@ -3325,6 +3373,86 @@
             ],
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "LwAir": {
+        "type": "object",
+        "properties": {
+          "fan_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Fan speed 0..100.",
+            "default": null
+          },
+          "filter_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "indoor_pm25": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "outdoor_pm25": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "preset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        }
+      },
+      "LwCalEvent": {
+        "type": "object",
+        "properties": {
+          "all_day": {
+            "type": "boolean",
+            "default": false
+          },
+          "end": {
+            "type": "string",
+            "default": ""
+          },
+          "start": {
+            "type": "string",
+            "description": "RFC 3339, or a date for all-day events.",
+            "default": ""
+          },
+          "title": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "LwCalendar": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwCalEvent"
+            },
+            "description": "Next events, soonest first (at most 8 accepted; scenes use 3).",
+            "default": []
           }
         }
       },
@@ -3375,6 +3503,27 @@
             "items": {
               "$ref": "#/components/schemas/LwWorldInfo"
             }
+          }
+        }
+      },
+      "LwCircuit": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "default": ""
+          },
+          "label": {
+            "type": "string",
+            "default": ""
+          },
+          "w": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
           }
         }
       },
@@ -3553,10 +3702,79 @@
         ],
         "description": "One-shot Living Window control."
       },
+      "LwDryer": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RFC 3339 `last_changed` of the running flag.",
+            "default": null
+          }
+        }
+      },
+      "LwEnergy": {
+        "type": "object",
+        "properties": {
+          "circuits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwCircuit"
+            },
+            "default": []
+          },
+          "history_48": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Optional seed for the sparkline: up to 48 half-hour means of `house_w`, oldest first.",
+            "default": []
+          },
+          "house_w": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "on_battery_any": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
+          },
+          "ups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwUps"
+            },
+            "default": []
+          }
+        }
+      },
       "LwFloor": {
         "type": "object",
         "description": "Perceptual floor per mode (0.0-0.8).",
         "properties": {
+          "chroma_boost": {
+            "type": "number",
+            "format": "double",
+            "description": "Chroma boost for lifted pixels (1.0-2.0, default 1.0).",
+            "default": 1.0
+          },
           "day": {
             "type": "number",
             "format": "double",
@@ -3566,6 +3784,30 @@
             "type": "number",
             "format": "double",
             "default": 0.22
+          }
+        }
+      },
+      "LwGarage": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "default": ""
+          },
+          "open": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RFC 3339 `last_changed`.",
+            "default": null
           }
         }
       },
@@ -3606,6 +3848,63 @@
               "null"
             ],
             "format": "double",
+            "default": null
+          }
+        }
+      },
+      "LwHouse": {
+        "type": "object",
+        "properties": {
+          "alarm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`disarmed|armed_*|pending|triggered`; free text is kept.",
+            "default": null
+          },
+          "garage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwGarage"
+            },
+            "default": []
+          },
+          "hvac_running": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
+          },
+          "leaks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwLeak"
+            },
+            "default": []
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwWindow"
+            },
+            "default": []
+          }
+        }
+      },
+      "LwLeak": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "default": ""
+          },
+          "wet": {
+            "type": [
+              "boolean",
+              "null"
+            ],
             "default": null
           }
         }
@@ -3818,6 +4117,13 @@
               "seconds": false
             }
           },
+          "dryer_typical_min": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Typical dryer run in minutes (1-600, default 60). Omitted from settings.json while default.",
+            "default": 60,
+            "minimum": 0
+          },
           "enabled": {
             "type": "boolean",
             "default": false
@@ -3826,6 +4132,7 @@
             "$ref": "#/components/schemas/LwFloor",
             "description": "Perceptual floor (OKLab L) for dark pixels. Omitted from settings.json while default.",
             "default": {
+              "chroma_boost": 1.0,
               "day": 0.22,
               "night": 0.22
             }
@@ -3951,6 +4258,61 @@
         "type": "object",
         "description": "Wire snapshot. Other blocks are accepted and ignored.\nPUT: absent blocks are cleared. PATCH: absent blocks are kept, `null` clears.",
         "properties": {
+          "air": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwAir"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "calendar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwCalendar"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "dryer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwDryer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "energy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwEnergy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "house": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwHouse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "lights_on": {
             "type": [
               "boolean",
@@ -3988,6 +4350,17 @@
             ],
             "default": null
           },
+          "washer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwWasher"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "weather": {
             "oneOf": [
               {
@@ -4013,11 +4386,61 @@
             "$ref": "#/components/schemas/LwAges",
             "description": "Seconds since each block was received."
           },
+          "air": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwAir"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "calendar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwCalendar"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "derived": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/WxDerived",
                 "description": "Null when the weather block is absent or expired (3 h)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dryer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwDryer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "energy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwEnergy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "house": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwHouse"
               },
               {
                 "type": "null"
@@ -4061,6 +4484,16 @@
               }
             ]
           },
+          "washer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwWasher"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "weather": {
             "oneOf": [
               {
@@ -4095,6 +4528,20 @@
             ],
             "description": "Running event of the world, if any."
           },
+          "p0": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Active P0 interrupts (`alarm|leak|battery`)."
+          },
+          "p1": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Active P1 interrupts (`garage|window|event|laundry`)."
+          },
           "playlist": {
             "type": "string"
           },
@@ -4110,6 +4557,13 @@
           },
           "scene": {
             "type": "string"
+          },
+          "washer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Washer as the scheduler sees it: `idle|detecting|running|done`."
           },
           "world": {
             "type": [
@@ -4214,6 +4668,92 @@
           }
         }
       },
+      "LwUps": {
+        "type": "object",
+        "properties": {
+          "charge_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "load_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "name": {
+            "type": "string",
+            "default": ""
+          },
+          "on_battery": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
+          },
+          "runtime_min": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          }
+        }
+      },
+      "LwWasher": {
+        "type": "object",
+        "description": "Washer raw values (HA enum state, program name, seconds and minutes). The washer state\nmachine (`WasherSm`) turns them into a view.",
+        "properties": {
+          "elapsed_s": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "program": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`detecting...`, `Autosoak 30`, ...",
+            "default": null
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`off|idle|starting|running|paused|user_paused|ending|finished`; free text is kept.",
+            "default": null
+          },
+          "time_remaining_min": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "total_min": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          }
+        }
+      },
       "LwWeather": {
         "type": "object",
         "properties": {
@@ -4276,6 +4816,27 @@
               "null"
             ],
             "format": "double",
+            "default": null
+          }
+        }
+      },
+      "LwWindow": {
+        "type": "object",
+        "properties": {
+          "initial": {
+            "type": "string",
+            "description": "Up to 2 characters shown on the digest card.",
+            "default": ""
+          },
+          "label": {
+            "type": "string",
+            "default": ""
+          },
+          "open": {
+            "type": [
+              "boolean",
+              "null"
+            ],
             "default": null
           }
         }

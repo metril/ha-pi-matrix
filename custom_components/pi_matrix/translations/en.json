@@ -210,7 +210,8 @@
           "lw_time_backup": "Backup time servers",
           "lw_dhcp_backups": "Also use time servers from DHCP",
           "lw_media_players": "Media players",
-          "lw_edit_rotation": "Edit Living Window world rotation"
+          "lw_edit_rotation": "Edit Living Window world rotation",
+          "lw_edit_roles": "Edit Living Window entities"
         },
         "data_description": {
           "info_entities": "Up to 64 entities, shown in the order selected.",
@@ -220,7 +221,8 @@
           "lw_time_backup": "Up to 8 host names or addresses.",
           "lw_dhcp_backups": "Use servers offered by the network as extra backups.",
           "lw_media_players": "Media players for Living Window, in priority order; the first one playing is shown. Optional.",
-          "lw_edit_rotation": "Continue to the rotation settings after saving."
+          "lw_edit_rotation": "Continue to the rotation settings after saving.",
+          "lw_edit_roles": "Continue to the laundry, air, energy, house and calendar entities after saving."
         }
       },
       "rotation": {
@@ -244,6 +246,42 @@
           "rotation_summer": "Used by By season. Must not be empty in that mode.",
           "rotation_autumn": "Used by By season. Must not be empty in that mode."
         }
+      },
+      "lw_roles": {
+        "title": "Living Window entities",
+        "description": "Entities Living Window shows. All are optional; leave empty to hide a card.",
+        "data": {
+          "lw_washer_state": "Washer state",
+          "lw_washer_program": "Washer program",
+          "lw_washer_elapsed": "Washer elapsed time",
+          "lw_washer_remaining": "Washer time remaining",
+          "lw_washer_total": "Washer total duration",
+          "lw_dryer": "Dryer running",
+          "lw_air_indoor": "Indoor PM2.5",
+          "lw_air_outdoor": "Outdoor PM2.5",
+          "lw_air_fan": "Air purifier fan",
+          "lw_house_w": "House power",
+          "lw_circuits": "Circuit power sensors",
+          "lw_ups": "UPS sensors",
+          "lw_on_battery": "Any UPS on battery",
+          "lw_alarm": "Alarm panel",
+          "lw_leaks": "Leak sensors",
+          "lw_garage": "Garage doors",
+          "lw_windows": "Window and opening sensors",
+          "lw_hvac": "HVAC",
+          "lw_calendars": "Calendars"
+        },
+        "data_description": {
+          "lw_washer_state": "Enum sensor: off, idle, starting, running, paused, user_paused, ending, finished.",
+          "lw_dryer": "On while the dryer runs.",
+          "lw_air_fan": "Fan with percentage and preset.",
+          "lw_circuits": "Up to 8 power sensors in W; shown by the first 5 letters of their name.",
+          "lw_ups": "Up to 8 UPS status sensors (OL or OB).",
+          "lw_leaks": "Up to 8.",
+          "lw_garage": "Up to 8.",
+          "lw_windows": "Up to 8; shown by the first letter of their name.",
+          "lw_calendars": "Up to 8. Events in the next 24 hours are shown."
+        }
       }
     },
     "error": {
@@ -253,7 +291,8 @@
       "invalid_time_server": "A time server is not a valid host name or address.",
       "cannot_connect": "Could not reach the pi-matrix.",
       "too_many_worlds": "Select at most 20 worlds.",
-      "invalid_rotation": "The rotation settings were rejected. A list used by the chosen mode must not be empty."
+      "invalid_rotation": "The rotation settings were rejected. A list used by the chosen mode must not be empty.",
+      "too_many_entities_role": "Select at most 8 entities."
     }
   },
   "services": {
