@@ -9,6 +9,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.pi_matrix.api import PiMatrixError
 from custom_components.pi_matrix.living_window import (
+    CALENDAR_EVERY,
     DEBOUNCE_S,
     FORECAST_EVERY,
     FULL_EVERY,
@@ -185,6 +186,7 @@ async def test_not_started_on_old_api(hass: HomeAssistant, fake_pi, forecasts):
 
 
 async def test_no_forwarder_without_entities(hass: HomeAssistant, fake_pi):
+    fake_pi.lw_settings["enabled"] = True
     await start(hass, fake_pi)
     await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
     put = calls(fake_pi, "PUT", "/lw/state")[0]
@@ -468,4 +470,188 @@ async def test_options_flow_rotation_fetch_error_keeps_init(
     )
     assert res["type"] == "create_entry"
     assert res["data"]["info_entities"] == ["sensor.x"]
+    await hass.async_block_till_done()
+
+
+ROLES = {
+    "lw_washer_state": "sensor.test_washer_state",
+    "lw_washer_program": "sensor.test_washer_program",
+    "lw_washer_elapsed": "sensor.test_washer_elapsed",
+    "lw_washer_remaining": "sensor.test_washer_remaining",
+    "lw_dryer": "input_boolean.test_dryer",
+    "lw_air_indoor": "sensor.test_pm_in",
+    "lw_air_outdoor": "sensor.test_pm_out",
+    "lw_air_fan": "fan.test_purifier",
+    "lw_house_w": "sensor.test_house_w",
+    "lw_circuits": ["sensor.test_circuit_a"],
+    "lw_ups": ["sensor.test_ups_a", "sensor.test_ups_b"],
+    "lw_leaks": ["binary_sensor.test_leak"],
+    "lw_garage": ["cover.test_garage"],
+    "lw_windows": ["binary_sensor.test_window"],
+    "lw_alarm": "alarm_control_panel.test_alarm",
+    "lw_calendars": ["calendar.test_cal"],
+}
+
+
+def set_role_states(hass):
+    s = hass.states.async_set
+    s("sensor.test_washer_state", "running")
+    s("sensor.test_washer_program", "off")
+    s("sensor.test_washer_elapsed", "7", {"unit_of_measurement": "min"})
+    s("sensor.test_washer_remaining", "unknown")
+    s("input_boolean.test_dryer", "on")
+    s("sensor.test_pm_in", "8")
+    s("sensor.test_pm_out", "unavailable")
+    s("fan.test_purifier", "on", {"percentage": 66, "preset_mode": "Auto"})
+    s("sensor.test_house_w", "1247")
+    s("sensor.test_circuit_a", "542", {"friendly_name": "Server rack"})
+    s("sensor.test_ups_a", "OL", {"friendly_name": "Alpha"})
+    s("sensor.test_ups_b", "OB DISCHRG", {"friendly_name": "Beta"})
+    s("binary_sensor.test_leak", "off", {"friendly_name": "Sink"})
+    s("cover.test_garage", "open", {"friendly_name": "Garage"})
+    s("binary_sensor.test_window", "on", {"friendly_name": "bedroom"})
+    s("alarm_control_panel.test_alarm", "disarmed")
+
+
+@pytest.fixture
+def calendar_events(hass):
+    seen = []
+
+    async def handler(call):
+        seen.append(call.data)
+        return {
+            "calendar.test_cal": {
+                "events": [
+                    {
+                        "summary": "Later",
+                        "start": "2030-06-16",
+                        "end": "2030-06-17",
+                    },
+                    {
+                        "summary": "Dentist",
+                        "start": "2030-06-15T09:00:00+00:00",
+                        "end": "2030-06-15T10:00:00+00:00",
+                    },
+                ]
+            }
+        }
+
+    hass.services.async_register(
+        "calendar", "get_events", handler, supports_response="only"
+    )
+    return seen
+
+
+async def test_role_blocks_full_put_and_patch(
+    hass: HomeAssistant, fake_pi, forecasts, calendar_events
+):
+    set_role_states(hass)
+    fake_pi.lw_settings["enabled"] = True
+    await start(hass, fake_pi, ROLES)
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    put = calls(fake_pi, "PUT", "/lw/state")[0]
+    assert put["washer"] == {
+        "state": "running",
+        "program": None,
+        "elapsed_s": 420.0,
+        "time_remaining_min": None,
+        "total_min": None,
+    }
+    assert put["dryer"]["running"] is True and put["dryer"]["since"]
+    assert put["air"]["fan_pct"] == 66 and put["air"]["preset"] == "Auto"
+    assert put["air"]["indoor_pm25"] == 8 and put["air"]["outdoor_pm25"] is None
+    e = put["energy"]
+    assert e["house_w"] == 1247 and e["circuits"][0]["label"] == "SERVE"
+    assert [u["on_battery"] for u in e["ups"]] == [False, True]
+    assert e["on_battery_any"] is True
+    h = put["house"]
+    assert h["alarm"] == "disarmed" and h["leaks"] == [{"label": "Sink", "wet": False}]
+    assert h["garage"][0]["open"] is True and h["garage"][0]["since"]
+    assert h["windows"] == [{"label": "bedroom", "initial": "B", "open": True}]
+    assert [ev["title"] for ev in put["calendar"]["events"]] == ["Dentist", "Later"]
+    assert put["calendar"]["events"][1]["all_day"] is True
+    assert calendar_events and calendar_events[0]["entity_id"] == ["calendar.test_cal"]
+
+    hass.states.async_set("input_boolean.test_dryer", "off")
+    hass.states.async_set("sensor.test_house_w", "9")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: calls(fake_pi, "PATCH", "/lw/state"))
+    patch = calls(fake_pi, "PATCH", "/lw/state")[-1]
+    assert set(patch) == {"dryer", "energy"}
+    assert patch["dryer"] == {"running": False, "since": None}
+
+    n = len(calendar_events)
+    fire(hass, CALENDAR_EVERY.total_seconds() + 1)
+    await until(hass, lambda: len(calendar_events) > n)
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: "calendar" in calls(fake_pi, "PATCH", "/lw/state")[-1])
+
+
+async def test_role_unknown_is_null_and_fan_off(hass: HomeAssistant, fake_pi):
+    set_role_states(hass)
+    hass.states.async_set("sensor.test_house_w", "unknown")
+    hass.states.async_set("fan.test_purifier", "off", {"percentage": 0})
+    hass.states.async_set("input_boolean.test_dryer", "unavailable")
+    fake_pi.lw_settings["enabled"] = True
+    await start(hass, fake_pi, ROLES)
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    put = calls(fake_pi, "PUT", "/lw/state")[0]
+    assert put["energy"]["house_w"] is None
+    assert put["air"]["fan_pct"] == 0
+    assert put["dryer"] == {"running": None, "since": None}
+
+
+async def test_disabled_forwards_nothing(
+    hass: HomeAssistant, fake_pi, forecasts, calendar_events
+):
+    set_role_states(hass)
+    fake_pi.lw_settings["enabled"] = False
+    await start(hass, fake_pi, {**ROLES, **OPTS})
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.test_house_w", "5")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await hass.async_block_till_done()
+    assert calls(fake_pi, "PUT", "/lw/state") == []
+    assert calls(fake_pi, "PATCH", "/lw/state") == []
+    assert [c for c in fake_pi.calls if c[0] == "PUT" and c[1] == "/lw/settings"] == []
+    assert calendar_events == []
+
+
+async def test_options_flow_roles(hass: HomeAssistant, fake_pi, forecasts):
+    entry = await start(hass, fake_pi, {"lw_alarm": "alarm_control_panel.test_old"})
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"], {"info_entities": [], "lw_edit_roles": True}
+    )
+    assert res["step_id"] == "lw_roles"
+    keys = {str(k) for k in res["data_schema"].schema}
+    assert {"lw_washer_state", "lw_circuits", "lw_calendars"} <= keys
+    res2 = await hass.config_entries.options.async_configure(
+        res["flow_id"], {"lw_circuits": ["sensor.x"] * 9}
+    )
+    assert res2["errors"] == {"lw_circuits": "too_many_entities_role"}
+    res2 = await hass.config_entries.options.async_configure(
+        res["flow_id"],
+        {
+            "lw_dryer": "input_boolean.test_dryer",
+            "lw_ups": ["sensor.test_ups_a"],
+            "lw_circuits": [],
+        },
+    )
+    assert res2["type"] == "create_entry", res2.get("errors")
+    assert res2["data"]["lw_dryer"] == "input_boolean.test_dryer"
+    assert res2["data"]["lw_ups"] == ["sensor.test_ups_a"]
+    assert "lw_alarm" not in res2["data"]  # cleared
+    await hass.async_block_till_done()
+
+
+async def test_options_flow_keeps_roles_without_edit(
+    hass: HomeAssistant, fake_pi, forecasts
+):
+    entry = await start(hass, fake_pi, {"lw_dryer": "input_boolean.test_dryer"})
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"], {"info_entities": []}
+    )
+    assert res["data"]["lw_dryer"] == "input_boolean.test_dryer"
     await hass.async_block_till_done()
