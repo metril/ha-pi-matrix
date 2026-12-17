@@ -96,15 +96,46 @@ class Limits(TypedDict):
 
 
 class LwAges(TypedDict):
+    air: NotRequired[int | None]
+    calendar: NotRequired[int | None]
+    dryer: NotRequired[int | None]
+    energy: NotRequired[int | None]
+    house: NotRequired[int | None]
     lights_on: NotRequired[int | None]
     night_force: NotRequired[int | None]
     site: NotRequired[int | None]
+    washer: NotRequired[int | None]
     weather: NotRequired[int | None]
+
+
+class LwAir(TypedDict):
+    fan_pct: NotRequired[float | None]
+    filter_pct: NotRequired[float | None]
+    indoor_pm25: NotRequired[float | None]
+    outdoor_pm25: NotRequired[float | None]
+    preset: NotRequired[str | None]
+
+
+class LwCalEvent(TypedDict):
+    all_day: NotRequired[bool]
+    end: NotRequired[str]
+    start: NotRequired[str]
+    title: NotRequired[str]
+
+
+class LwCalendar(TypedDict):
+    events: NotRequired[list[LwCalEvent]]
 
 
 class LwCardInfo(TypedDict):
     id: str
     title: str
+
+
+class LwCircuit(TypedDict):
+    key: NotRequired[str]
+    label: NotRequired[str]
+    w: NotRequired[float | None]
 
 
 type LwColon = Literal["steady", "blink"]
@@ -155,12 +186,28 @@ type LwControlReq = (
 )
 
 
+class LwDryer(TypedDict):
+    running: NotRequired[bool | None]
+    since: NotRequired[str | None]
+
+
+class LwGarage(TypedDict):
+    label: NotRequired[str]
+    open: NotRequired[bool | None]
+    since: NotRequired[str | None]
+
+
 class LwHourly(TypedDict):
     condition: NotRequired[str | None]
     precip_prob: NotRequired[float | None]
     t: NotRequired[str]
     temp_c: NotRequired[float | None]
     wind_mph: NotRequired[float | None]
+
+
+class LwLeak(TypedDict):
+    label: NotRequired[str]
+    wet: NotRequired[bool | None]
 
 
 class LwNight(TypedDict):
@@ -227,6 +274,22 @@ class LwUnits(TypedDict):
     temp: LwTempUnit
 
 
+class LwUps(TypedDict):
+    charge_pct: NotRequired[float | None]
+    load_pct: NotRequired[float | None]
+    name: NotRequired[str]
+    on_battery: NotRequired[bool | None]
+    runtime_min: NotRequired[float | None]
+
+
+class LwWasher(TypedDict):
+    elapsed_s: NotRequired[float | None]
+    program: NotRequired[str | None]
+    state: NotRequired[str | None]
+    time_remaining_min: NotRequired[float | None]
+    total_min: NotRequired[float | None]
+
+
 class LwWeather(TypedDict):
     condition: NotRequired[str | None]
     hourly: NotRequired[list[LwHourly]]
@@ -235,6 +298,12 @@ class LwWeather(TypedDict):
     tomorrow: NotRequired[LwTomorrow | None]
     wind_bearing: NotRequired[float | None]
     wind_mph: NotRequired[float | None]
+
+
+class LwWindow(TypedDict):
+    initial: NotRequired[str]
+    label: NotRequired[str]
+    open: NotRequired[bool | None]
 
 
 class LwWorldInfo(TypedDict):
@@ -523,6 +592,22 @@ class LwClock(TypedDict):
     seconds: NotRequired[bool]
 
 
+class LwEnergy(TypedDict):
+    circuits: NotRequired[list[LwCircuit]]
+    history_48: NotRequired[list[float]]
+    house_w: NotRequired[float | None]
+    on_battery_any: NotRequired[bool | None]
+    ups: NotRequired[list[LwUps]]
+
+
+class LwHouse(TypedDict):
+    alarm: NotRequired[str | None]
+    garage: NotRequired[list[LwGarage]]
+    hvac_running: NotRequired[bool | None]
+    leaks: NotRequired[list[LwLeak]]
+    windows: NotRequired[list[LwWindow]]
+
+
 class LwRotation(TypedDict):
     fixed_world: NotRequired[str]
     mode: NotRequired[LwRotationMode]
@@ -532,6 +617,7 @@ class LwRotation(TypedDict):
 
 class LwSettings(TypedDict):
     clock: NotRequired[LwClock]
+    dryer_typical_min: NotRequired[int]
     enabled: NotRequired[bool]
     night: NotRequired[LwNight]
     rotation: NotRequired[LwRotation]
@@ -541,21 +627,33 @@ class LwSettings(TypedDict):
 
 
 class LwSnapshot(TypedDict):
+    air: NotRequired[LwAir | None]
+    calendar: NotRequired[LwCalendar | None]
+    dryer: NotRequired[LwDryer | None]
+    energy: NotRequired[LwEnergy | None]
+    house: NotRequired[LwHouse | None]
     lights_on: NotRequired[bool | None]
     night_force: NotRequired[bool | None]
     site: NotRequired[LwSite | None]
     units: NotRequired[LwUnits | None]
+    washer: NotRequired[LwWasher | None]
     weather: NotRequired[LwWeather | None]
 
 
 class LwStateView(TypedDict):
     ages: LwAges
+    air: NotRequired[LwAir | None]
+    calendar: NotRequired[LwCalendar | None]
     derived: NotRequired[WxDerived | None]
+    dryer: NotRequired[LwDryer | None]
+    energy: NotRequired[LwEnergy | None]
+    house: NotRequired[LwHouse | None]
     lights_on: NotRequired[bool | None]
     night_force: NotRequired[bool | None]
     rev: int
     site: NotRequired[LwSite | None]
     status: NotRequired[LwStatus | None]
+    washer: NotRequired[LwWasher | None]
     weather: NotRequired[LwWeather | None]
 
 
