@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.15"
+    "version": "0.1.16"
   },
   "servers": [
     {
@@ -2912,6 +2912,123 @@
           }
         }
       },
+      "LwClock": {
+        "type": "object",
+        "properties": {
+          "colon": {
+            "$ref": "#/components/schemas/LwColon",
+            "default": "steady"
+          },
+          "h12": {
+            "type": "boolean",
+            "default": true
+          },
+          "lead0": {
+            "type": "boolean",
+            "default": false
+          },
+          "seconds": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "LwColon": {
+        "type": "string",
+        "enum": [
+          "steady",
+          "blink"
+        ]
+      },
+      "LwNight": {
+        "type": "object",
+        "properties": {
+          "brightness_pct": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-100",
+            "default": 15,
+            "minimum": 0
+          },
+          "end": {
+            "type": "string",
+            "description": "\"HH:MM\", local time.",
+            "default": "07:00"
+          },
+          "start": {
+            "type": "string",
+            "description": "\"HH:MM\", local time.",
+            "default": "21:30"
+          }
+        }
+      },
+      "LwSettings": {
+        "type": "object",
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/LwClock",
+            "default": {
+              "colon": "steady",
+              "h12": true,
+              "lead0": false,
+              "seconds": false
+            }
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "night": {
+            "$ref": "#/components/schemas/LwNight",
+            "default": {
+              "brightness_pct": 15,
+              "end": "07:00",
+              "start": "21:30"
+            }
+          },
+          "site": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwSite"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "temp_unit": {
+            "$ref": "#/components/schemas/LwTempUnit",
+            "default": "c"
+          }
+        }
+      },
+      "LwSite": {
+        "type": "object",
+        "required": [
+          "lat",
+          "lon"
+        ],
+        "properties": {
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "-90..90"
+          },
+          "lon": {
+            "type": "number",
+            "format": "double",
+            "description": "-180..180"
+          }
+        }
+      },
+      "LwTempUnit": {
+        "type": "string",
+        "enum": [
+          "c",
+          "f"
+        ]
+      },
       "MediaInfo": {
         "type": "object",
         "required": [
@@ -3797,6 +3914,25 @@
               }
             ]
           },
+          "living_window": {
+            "$ref": "#/components/schemas/LwSettings",
+            "default": {
+              "clock": {
+                "colon": "steady",
+                "h12": true,
+                "lead0": false,
+                "seconds": false
+              },
+              "enabled": false,
+              "night": {
+                "brightness_pct": 15,
+                "end": "07:00",
+                "start": "21:30"
+              },
+              "site": null,
+              "temp_unit": "c"
+            }
+          },
           "panel": {
             "$ref": "#/components/schemas/PanelSettings",
             "default": {
@@ -4057,7 +4193,8 @@
         "enum": [
           "solid",
           "rainbow",
-          "breathe"
+          "breathe",
+          "scene"
         ]
       },
       "StripSettings": {
