@@ -95,6 +95,23 @@ class Limits(TypedDict):
     upload_bytes: int
 
 
+type LwColon = Literal["steady", "blink"]
+
+
+class LwNight(TypedDict):
+    brightness_pct: NotRequired[int]
+    end: NotRequired[str]
+    start: NotRequired[str]
+
+
+class LwSite(TypedDict):
+    lat: float
+    lon: float
+
+
+type LwTempUnit = Literal["c", "f"]
+
+
 class MediaInfo(TypedDict):
     animated: bool
     bytes: int
@@ -225,7 +242,7 @@ class SshStatus(TypedDict):
     keys: list[SshKeyInfo]
 
 
-type StripEffect = Literal["solid", "rainbow", "breathe"]
+type StripEffect = Literal["solid", "rainbow", "breathe", "scene"]
 
 
 class StripSettings(TypedDict):
@@ -330,6 +347,21 @@ class Event8(TypedDict):
 
 class InstallRequest(TypedDict):
     target: UpdateTarget
+
+
+class LwClock(TypedDict):
+    colon: NotRequired[LwColon]
+    h12: NotRequired[bool]
+    lead0: NotRequired[bool]
+    seconds: NotRequired[bool]
+
+
+class LwSettings(TypedDict):
+    clock: NotRequired[LwClock]
+    enabled: NotRequired[bool]
+    night: NotRequired[LwNight]
+    site: NotRequired[LwSite | None]
+    temp_unit: NotRequired[LwTempUnit]
 
 
 class Notification(TypedDict):
@@ -503,6 +535,7 @@ class Playlist(TypedDict):
 
 class Settings(TypedDict):
     fans: NotRequired[list[FanSettings]]
+    living_window: NotRequired[LwSettings]
     panel: NotRequired[PanelSettings]
     power: NotRequired[PowerSettings]
     strip: NotRequired[StripSettings]
