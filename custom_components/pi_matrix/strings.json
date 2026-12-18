@@ -48,7 +48,8 @@
     "error": {
       "cannot_connect": "Cannot reach the pi-matrix.",
       "invalid_code": "Wrong, malformed or expired code. Enter the 6 digits shown on the panels.",
-      "too_many_attempts": "Too many attempts. Wait a while and try again."
+      "too_many_attempts": "Too many attempts. Wait a while and try again.",
+      "invalid_host": "Enter a host name or IP address only, without a path or credentials."
     },
     "abort": {
       "already_configured": "This pi-matrix is already configured.",
@@ -758,6 +759,93 @@
         "floyd_steinberg": "Floyd-Steinberg",
         "none": "None"
       }
+    }
+  },
+  "exceptions": {
+    "auth_rejected": {
+      "message": "pi-matrix rejected the token. Re-authenticate the integration."
+    },
+    "invalid_field": {
+      "message": "{field}: {message}"
+    },
+    "in_use": {
+      "message": "In use by: {referrers}"
+    },
+    "conflict": {
+      "message": "This conflicts with the current pi-matrix state."
+    },
+    "rate_limited": {
+      "message": "pi-matrix is rate limiting requests, try again."
+    },
+    "upload_too_large": {
+      "message": "The upload is too large (limit 4 MiB)."
+    },
+    "storage_full": {
+      "message": "pi-matrix storage is full."
+    },
+    "request_failed": {
+      "message": "pi-matrix request failed: {error}"
+    },
+    "update_refused": {
+      "message": "pi-matrix: {reason}"
+    },
+    "unknown_entry": {
+      "message": "Unknown pi-matrix config entry."
+    },
+    "entry_not_loaded": {
+      "message": "The pi-matrix config entry is not loaded."
+    },
+    "image_scheme": {
+      "message": "The image URL must be http or https."
+    },
+    "bad_redirect": {
+      "message": "The image URL redirected somewhere that is not allowed."
+    },
+    "image_download_failed": {
+      "message": "Image download failed: {error}"
+    },
+    "image_not_image": {
+      "message": "The URL did not return an image."
+    },
+    "image_too_large": {
+      "message": "The image is larger than 4 MiB."
+    },
+    "too_many_redirects": {
+      "message": "The image URL redirected too many times."
+    },
+    "text_or_image_required": {
+      "message": "Text or an image URL is required."
+    },
+    "notification_queue_full": {
+      "message": "The notification queue is full."
+    },
+    "unknown_playlist": {
+      "message": "Unknown playlist: {option}"
+    },
+    "unknown_world": {
+      "message": "Unknown world: {option}"
+    },
+    "unknown_look": {
+      "message": "Unknown look: {option}"
+    },
+    "unknown_media_player": {
+      "message": "Unknown media player: {option}"
+    },
+    "invalid_host": {
+      "message": "The configured host {host} is not a valid host name or address."
+    },
+    "no_state": {
+      "message": "The pi-matrix sent no state."
+    }
+  },
+  "issues": {
+    "storage_full": {
+      "title": "{name} storage is full",
+      "description": "The pi-matrix has no room for more pages, so some Home Assistant info pages were not added. Delete unused pages or media on the unit, or reduce the entities selected for info pages."
+    },
+    "lw_api_old": {
+      "title": "{name} needs an update for Living Window",
+      "description": "Living Window is configured, but this pi-matrix runs an API version that does not support it. Update the app on the unit."
     }
   }
 }

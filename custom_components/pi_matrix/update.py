@@ -4,13 +4,13 @@ from typing import Any
 
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .api import AuthError, Conflict, PiMatrixError
+from .api import Conflict, PiMatrixError
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
-from .entity import PiMatrixEntity, sw_version, update_channel
+from .entity import PiMatrixEntity, sw_version, to_ha_error, update_channel
+from .errors import ha_error
 
 PARALLEL_UPDATES = 1
 RELEASE_URL = "https://github.com/metril/pi-matrix/releases/tag/{}{}"
@@ -32,6 +32,7 @@ async def async_setup_entry(
 
 
 class ChannelUpdate(PiMatrixEntity, UpdateEntity):
+    _data_keys = frozenset({"update"})
     _attr_supported_features = (
         UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
     )
@@ -42,6 +43,7 @@ class ChannelUpdate(PiMatrixEntity, UpdateEntity):
         super().__init__(coordinator, key)
         self._target = target
         self._tag_prefix = tag_prefix
+        self._sw: str | None = None
 
     @property
     def _chan(self) -> dict[str, Any] | None:
@@ -93,10 +95,16 @@ class ChannelUpdate(PiMatrixEntity, UpdateEntity):
     def _handle_coordinator_update(self) -> None:
         # The device's sw_version is only set at registration; keep it current.
         version = sw_version(self.coordinator.data)
-        if version and self.registry_entry and self.registry_entry.device_id:
+        if (
+            version
+            and version != self._sw
+            and self.registry_entry
+            and self.registry_entry.device_id
+        ):
+            self._sw = version
             registry = dr.async_get(self.hass)
             device = registry.async_get(self.registry_entry.device_id)
-            if device and device.sw_version != version:
+            if isinstance(device, dr.DeviceEntry) and device.sw_version != version:
                 registry.async_update_device(device.id, sw_version=version)
         super()._handle_coordinator_update()
 
@@ -105,12 +113,10 @@ class ChannelUpdate(PiMatrixEntity, UpdateEntity):
     ) -> None:
         try:
             await self.coordinator.client.install_update(self._target)
-        except AuthError as err:
-            self.coordinator.request_reauth()
-            raise HomeAssistantError("pi-matrix rejected the token") from err
         except Conflict as err:
             body = err.body if isinstance(err.body, dict) else {}
-            msg = body.get("error") or "update refused"
-            raise HomeAssistantError(f"pi-matrix: {msg}") from err
+            raise ha_error(
+                "update_refused", reason=body.get("error") or "update refused"
+            ) from err
         except PiMatrixError as err:
-            raise HomeAssistantError(f"pi-matrix request failed: {err}") from err
+            raise to_ha_error(err, self.coordinator) from err
