@@ -67,6 +67,12 @@ def sw_version(data: dict[str, Any] | None) -> str | None:
     return chan.get("installed")
 
 
+def _device_kwargs(info: DeviceInfo) -> dict[str, Any]:
+    """Keyword arguments for async_get_or_create (HA 2026.12+ wants `as_dict()`)."""
+    as_dict = getattr(info, "as_dict", None)
+    return dict(as_dict() if callable(as_dict) else info)
+
+
 def main_device_info(c: PiMatrixCoordinator) -> DeviceInfo:
     """The unit's own device."""
     data = c.config_entry.data
@@ -123,7 +129,7 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
             main is None
         ):  # the unit's device is registered at setup, before any platform
             main = dr.async_get(self.hass).async_get_or_create(
-                config_entry_id=c.config_entry.entry_id, **info
+                config_entry_id=c.config_entry.entry_id, **_device_kwargs(info)
             )
         # A logical part of the same product: a child device (an older via_device sub-device
         # with this identifier is converted in place by the registry, keeping its id).
