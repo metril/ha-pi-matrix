@@ -27,6 +27,21 @@
       },
       "power_limiter": {
         "default": "mdi:flash-alert"
+      },
+      "panel_reinit": {
+        "default": "mdi:refresh-auto"
+      },
+      "living_window": {
+        "default": "mdi:window-open-variant"
+      },
+      "lw_adaptive_floor": {
+        "default": "mdi:brightness-auto"
+      },
+      "lw_ptp": {
+        "default": "mdi:clock-check-outline"
+      },
+      "lw_night_mode": {
+        "default": "mdi:weather-night"
       }
     },
     "image": {

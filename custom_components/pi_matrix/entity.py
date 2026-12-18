@@ -1,10 +1,10 @@
 """Base entity."""
 
 from collections.abc import Awaitable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import CONF_HOST, CONF_PORT
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -20,25 +20,34 @@ from .api import (
 )
 from .const import DEFAULT_PORT, DOMAIN
 from .coordinator import PiMatrixCoordinator
+from .errors import ha_error, invalid
+
+if TYPE_CHECKING:
+    from .living_window import LivingWindow
 
 
-def to_ha_error(err: PiMatrixError) -> HomeAssistantError:
-    """Map a client error to a clear Home Assistant error."""
+def to_ha_error(
+    err: PiMatrixError, coordinator: PiMatrixCoordinator | None = None
+) -> HomeAssistantError:
+    """Map a client error to a clear Home Assistant error (and start reauth on a 401)."""
+    if isinstance(err, AuthError):
+        if coordinator is not None:
+            coordinator.request_reauth()
+        return ha_error("auth_rejected")
     if isinstance(err, InvalidField):
-        return ServiceValidationError(f"{err.field}: {err.message}")
+        return invalid("invalid_field", field=err.field, message=err.message)
     if isinstance(err, Conflict):
         body = err.body if isinstance(err.body, dict) else {}
-        refs = body.get("referrers")
-        if refs:
-            return HomeAssistantError(f"in use by: {', '.join(map(str, refs))}")
-        return HomeAssistantError("conflict with the current pi-matrix state")
+        if refs := body.get("referrers"):
+            return ha_error("in_use", referrers=", ".join(map(str, refs)))
+        return ha_error("conflict")
     if isinstance(err, RateLimited):
-        return HomeAssistantError("pi-matrix is rate limiting requests, try again")
+        return ha_error("rate_limited")
     if isinstance(err, TooLarge):
-        return ServiceValidationError("upload is too large (limit 4 MiB)")
+        return invalid("upload_too_large")
     if isinstance(err, QuotaFull):
-        return HomeAssistantError("pi-matrix storage is full")
-    return HomeAssistantError(f"pi-matrix request failed: {err}")
+        return ha_error("storage_full")
+    return ha_error("request_failed", error=err)
 
 
 def update_channel(data: dict[str, Any] | None, target: str) -> dict[str, Any] | None:
@@ -78,14 +87,17 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
     _attr_has_entity_name = True
     # Living Window entities sit on their own sub-device under the unit.
     _lw_device = False
+    # State keys this entity reads; it is only refreshed when one of them changes.
+    # None means every update.
+    _data_keys: frozenset[str] | None = None
 
     def __init__(self, coordinator: PiMatrixCoordinator, key: str) -> None:
-        super().__init__(coordinator)
+        super().__init__(coordinator, self._data_keys)
         self._attr_unique_id = f"{coordinator.unit_id}_{key}"
         self._attr_translation_key = key
 
     @property
-    def internal_integration_suggested_object_id(self) -> str | None:
+    def internal_integration_suggested_object_id(self) -> str | None:  # type: ignore[override]
         """Full object id "<unit> living window <name>" for newly registered entities.
 
         The child device is named just "Living Window", so HA's own prefix would
@@ -126,34 +138,30 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
         """Await a client call, mapping client errors to HA errors."""
         try:
             return await coro
-        except AuthError as err:
-            self.coordinator.request_reauth()
-            raise HomeAssistantError("pi-matrix rejected the token") from err
         except PiMatrixError as err:
-            raise to_ha_error(err) from err
+            raise to_ha_error(err, self.coordinator) from err
 
-    async def _fresh(self, key: str) -> dict[str, Any]:
-        """Current settings object from the device, not the coordinator cache."""
-        state = await self._send(self.coordinator.client.state())
-        return dict((state or {}).get(key) or {})
-
-    async def _put_settings(self, key: str, coro: Awaitable[Any]) -> None:
-        """Send a panel/strip PUT and store the reply before the push arrives."""
-        result = await self._send(coro)
-        if isinstance(result, dict):
-            data = dict(self.coordinator.data)
-            data[key] = result
-            self.coordinator.async_set_updated_data(data)  # type: ignore[arg-type]
+    async def _patch(self, key: str, patch: dict[str, Any]) -> None:
+        """Change fields of a panel/strip/power setting and show the reply at once."""
+        result = await self._send(self.coordinator.client.patch_settings(key, patch))
+        self.coordinator.async_set_key(key, result)
 
 
-class PiMatrixLwEntity(PiMatrixEntity):
-    """Living Window sub-device entity; unavailable while Living Window is off."""
+class LwEntity(PiMatrixEntity):
+    """Living Window sub-device entity; its data changes with the LW settings."""
 
     _lw_device = True
+    _data_keys = frozenset({"lw"})
 
     @property
-    def _lw(self):
-        return self.coordinator.config_entry.runtime_data.living_window
+    def _lw(self) -> LivingWindow:
+        lw = self.coordinator.config_entry.runtime_data.living_window
+        assert lw is not None
+        return lw
+
+
+class PiMatrixLwEntity(LwEntity):
+    """Living Window entity that is unavailable while Living Window is off."""
 
     @property
     def available(self) -> bool:

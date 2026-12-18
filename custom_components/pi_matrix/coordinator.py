@@ -1,19 +1,24 @@
 """Push coordinator: one WebSocket listener, no polling."""
 
 import asyncio
+import contextlib
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import AuthError, PiMatrixClient, PiMatrixError
-from .api_models import Capabilities, Event, FullState
+from .api_models import Capabilities
 from .const import DOMAIN
+
+if TYPE_CHECKING:
+    from .info_pages import InfoPages
+    from .living_window import LivingWindow
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,6 +38,9 @@ _KEYED = {
     "power_settings",
     "display",
     "update",
+    "time",
+    "lw_settings",
+    "lw_ride",
 }
 
 
@@ -40,8 +48,8 @@ _KEYED = {
 class PiMatrixRuntime:
     coordinator: PiMatrixCoordinator
     client: PiMatrixClient
-    info_pages: Any = None
-    living_window: Any = None
+    info_pages: InfoPages | None = None
+    living_window: LivingWindow | None = None
 
 
 def _failed(err: Exception) -> UpdateFailed:
@@ -52,7 +60,7 @@ def _failed(err: Exception) -> UpdateFailed:
 type PiMatrixConfigEntry = ConfigEntry[PiMatrixRuntime]
 
 
-class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
+class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Holds the Pi state, fed by WebSocket events."""
 
     config_entry: PiMatrixConfigEntry
@@ -70,6 +78,11 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
         self.client = client
         self.capabilities = capabilities
         self.unit_id: str = capabilities["unit_id"]
+        # A current unit takes partial settings bodies and pushes `lw_settings`/`lw_ride`
+        # events; an older one needs read-modify-write and polling. One flag covers both.
+        self.settings_patch = bool(dict(capabilities).get("settings_patch"))
+        self.connected = False
+        self._changed: set[str] | None = None
         self.got_first_full = asyncio.Event()
         self.auth_failed = False
         self.setup_done = False
@@ -82,25 +95,57 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
         self._full_listeners.append(cb)
         return lambda: self._full_listeners.remove(cb)
 
-    def apply(self, event: Event) -> None:
-        """Merge one event into the state and notify listeners."""
+    @callback
+    def async_update_listeners(self) -> None:
+        """Notify the listeners whose keys changed (all of them after a `full` or an error)."""
+        changed, self._changed = self._changed, None
+        for update_callback, context in list(self._listeners.values()):
+            if (
+                changed is None
+                or not isinstance(context, frozenset)
+                or context & changed
+            ):
+                try:
+                    update_callback()
+                except Exception:
+                    self.logger.exception("Unexpected error notifying listener")
+
+    @callback
+    def _publish(self, data: dict[str, Any], changed: set[str] | None) -> None:
+        self._changed = changed
+        self.async_set_updated_data(data)
+
+    @callback
+    def async_notify(self, *keys: str) -> None:
+        """Wake the listeners of `keys` without changing the data."""
+        self._changed = set(keys)
+        self.async_update_listeners()
+
+    @callback
+    def async_set_key(self, key: str, value: Any) -> None:
+        """Store a reply (such as a PUT result) ahead of the push that follows it."""
+        if self.data is not None and self.data.get(key) != value:
+            self._publish({**self.data, key: value}, {key})
+
+    def apply(self, event: Mapping[str, Any]) -> None:
+        """Merge one event into the state and notify the listeners of what changed."""
         kind = event["type"]
         if kind == "full":
-            data: FullState = dict(event["data"])  # type: ignore[assignment]
-        elif self.data is None:
-            return
-        else:
-            data = dict(self.data)  # type: ignore[assignment]
-            if kind in _KEYED:
-                data[kind] = event["data"]  # type: ignore[literal-required]
-            elif kind == "library":
-                data["library_revision"] = event["data"]["revision"]  # type: ignore[typeddict-item]
-            else:
-                return
-        self.async_set_updated_data(data)
-        if kind == "full":
+            self._publish(dict(event["data"]), None)
             for cb in list(self._full_listeners):
                 cb()
+            return
+        if self.data is None:
+            return
+        if kind in _KEYED:
+            key, value = kind, event["data"]
+        elif kind == "library":
+            key, value = "library_revision", event["data"]["revision"]
+        else:
+            return
+        if self.last_update_success and self.data.get(key) == value:
+            return
+        self._publish({**self.data, key: value}, {key})
 
     @callback
     def request_reauth(self) -> None:
@@ -127,15 +172,18 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
         while True:
             err: Exception | None = None
             try:
-                async for event in self.client.events():
-                    if event["type"] == "full":
-                        step = 0
-                        outage_start = None
-                        reported = False
-                    self.apply(event)
-                    if event["type"] == "full":
-                        self.got_first_full.set()
+                async with contextlib.aclosing(self.client.events()) as stream:
+                    async for event in stream:
+                        if event["type"] == "full":
+                            step = 0
+                            outage_start = None
+                            reported = False
+                            self.connected = True
+                        self.apply(event)
+                        if event["type"] == "full":
+                            self.got_first_full.set()
             except AuthError as exc:
+                self.connected = False
                 self.auth_failed = True
                 self.got_first_full.set()
                 self.async_set_update_error(_failed(exc))
@@ -147,6 +195,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[FullState]):
             except Exception as exc:
                 _LOGGER.exception("Bad event from the Pi, reconnecting")
                 err = exc
+            self.connected = False
             err = err or PiMatrixError("event stream closed")
             now = time.monotonic()
             if outage_start is None:
