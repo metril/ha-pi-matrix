@@ -838,6 +838,24 @@ class LivingWindow:
             self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
         self._c.async_update_listeners()
 
+    async def async_update_gallery(self, **changes: Any) -> None:
+        """Read-modify-write gallery fields (GET first, so nothing else is clobbered)."""
+        async with self._lock:
+            cur = dict(await self._client.lw_settings())
+            cur["gallery"] = {**(cur.get("gallery") or {}), **changes}
+            self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
+        self._c.async_update_listeners()
+
+    async def async_reset_gallery(self) -> None:
+        """Put every gallery setting back to its default."""
+        async with self._lock:
+            self.settings = dict(await self._client.reset_lw_gallery())  # type: ignore[arg-type]
+        self._c.async_update_listeners()
+
+    @property
+    def gallery(self) -> dict[str, Any]:
+        return self.settings.get("gallery") or {}
+
     async def async_update_floor(self, **changes: Any) -> None:
         """Read-modify-write one or more floor fields (GET first, so nothing else is clobbered)."""
         async with self._lock:

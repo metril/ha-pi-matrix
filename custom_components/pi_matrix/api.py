@@ -242,6 +242,9 @@ class PiMatrixClient:
     async def put_lw_settings(self, s: LwSettings) -> LwSettings:
         return await self._req("PUT", "/lw/settings", json_body=s)
 
+    async def reset_lw_gallery(self) -> LwSettings:
+        return await self._req("POST", "/lw/gallery/reset")
+
     async def lw_catalog(self) -> LwCatalog:
         return await self._req("GET", "/lw/catalog")
 
