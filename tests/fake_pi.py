@@ -38,6 +38,7 @@ class FakePi:
         self.playlists: dict[str, dict] = {}
         self.api_version: int | None = None  # set to 2 for Living Window
         self.lw_settings: dict[str, Any] = {"enabled": False}
+        self.lw_key = ""
         self.lw_state: dict[str, Any] = {}
         self.lw_images: dict[str, bytes] = {}
         self.lw_image_rev = 0
@@ -248,6 +249,18 @@ class FakePi:
                             {"field": f"rotation.{f}", "message": "invalid list"},
                             status=422,
                         )
+                # Like the unit: the Mosaic key is write-only (a blank one keeps the stored key).
+                m = dict(body.get("mosaic") or {})
+                m.pop("has_api_key", None)
+                if m.get("api_key"):
+                    self.lw_key = m["api_key"]
+                if m.pop("clear_api_key", False):
+                    self.lw_key = ""
+                m.pop("api_key", None)
+                if self.lw_key:
+                    m["has_api_key"] = True
+                if "mosaic" in body or self.lw_key:
+                    body = {**body, "mosaic": m}
                 self.lw_settings = body
             return web.json_response(self.lw_settings)
         if path.startswith("/lw/images/") and method == "PUT":

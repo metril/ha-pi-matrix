@@ -868,6 +868,47 @@ class LivingWindow:
             "dhcp_backups": bool(t.get("dhcp_backups", True)),
         }
 
+    def mosaic_settings(self) -> dict[str, Any]:
+        """Mosaic, gallery and image-host settings as the unit holds them (the key is never returned)."""
+        m = self.settings.get("mosaic") or {}
+        g = self.settings.get("gallery") or {}
+        return {
+            "base_url": m.get("base_url") or "",
+            "group_id": m.get("group_id") or "",
+            "endpoint_id": m.get("endpoint_id") or "pi-matrix",
+            "has_api_key": bool(m.get("has_api_key")),
+            "palette": g.get("palette") or "fixed",
+            "dither": g.get("dither") or "bayer",
+            "hosts": list(
+                (self.settings.get("images") or {}).get("allowed_hosts") or []
+            ),
+        }
+
+    async def async_set_mosaic(
+        self,
+        mosaic: dict[str, Any],
+        gallery: dict[str, Any],
+        hosts: list[str],
+        api_key: str = "",
+    ) -> None:
+        """Write the Mosaic client and gallery settings. Sends nothing while Living Window is
+        disabled. A blank key keeps the stored one."""
+        async with self._lock:
+            cur = dict(await self._client.lw_settings())
+            if not cur.get("enabled"):
+                return
+            m = {
+                k: v for k, v in (cur.get("mosaic") or {}).items() if k != "has_api_key"
+            }
+            m.update(mosaic)
+            if api_key:
+                m["api_key"] = api_key
+            cur["mosaic"] = m
+            cur["gallery"] = {**(cur.get("gallery") or {}), **gallery}
+            cur["images"] = {**(cur.get("images") or {}), "allowed_hosts": hosts}
+            self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
+        self._c.async_update_listeners()
+
     async def async_set_time(
         self, primary: list[str], backup: list[str], dhcp_backups: bool
     ) -> None:
