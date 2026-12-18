@@ -1534,6 +1534,10 @@ def test_printer_block_conversions():
         ("running", "printing"),
         ("pause", "paused"),
         ("finish", "finish"),
+        ("printing", "printing"),
+        ("paused", "paused"),
+        ("finished", "finish"),
+        ("error", "failed"),
         ("failed", "failed"),
         ("idle", None),
         ("unknown", None),
@@ -1613,8 +1617,15 @@ def test_vacuum_block():
     assert blk["error"] == "water_empty"
     # The battery sensor missing: the vacuum's own attribute.
     assert vac_of(battery=None)["battery_pct"] == 55.0
-    # Unavailable blips and unknown states: no block.
-    assert vac_of(vacuum=S("vacuum.test_vac", "unavailable")) is None
+    # A vacuum blip falls back to the status sensor; both gone: no block.
+    assert vac_of(vacuum=S("vacuum.test_vac", "unavailable"))["state"] == "cleaning"
+    assert (
+        vac_of(
+            vacuum=S("vacuum.test_vac", "unavailable"),
+            status=S("sensor.test_vac_status", "unavailable"),
+        )
+        is None
+    )
     assert vac_of(vacuum=S("vacuum.test_vac", "mystery")) is None
     assert (
         vac_of(progress=S("sensor.test_vac_progress", "unknown"))["progress_pct"]
@@ -1670,8 +1681,9 @@ async def test_vacuum_forwards_and_clears(hass: HomeAssistant, fake_pi):
     await until(hass, lambda: patches(fake_pi, "vacuum"))
     assert patches(fake_pi, "vacuum")[-1]["activity"] == "emptying"
     hass.states.async_set("vacuum.test_vac", "unavailable")
+    hass.states.async_set("sensor.test_vac_status", "unavailable")
     fire(hass, DEBOUNCE_S + 0.1)
-    await until(hass, lambda: len(patches(fake_pi, "vacuum")) == 2)
+    await until(hass, lambda: patches(fake_pi, "vacuum")[-1] is None)
     assert patches(fake_pi, "vacuum")[-1] is None
 
 
