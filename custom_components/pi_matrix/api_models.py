@@ -694,13 +694,18 @@ class LwEnergy(TypedDict):
 
 class LwGallery(TypedDict):
     auto_levels: NotRequired[bool]
+    auto_levels_strength: NotRequired[float]
     bar_darken: NotRequired[int]
     bar_fill: NotRequired[LwBarFill]
+    brightness: NotRequired[float]
+    colors: NotRequired[int]
+    contrast: NotRequired[float]
     dither: NotRequired[LwDither]
     dither_strength: NotRequired[float]
     floor_day: NotRequired[float]
     floor_night: NotRequired[float]
     focus: NotRequired[LwFocus]
+    highlight_rolloff: NotRequired[float]
     landscape: NotRequired[LwLandscape]
     landscape_threshold: NotRequired[float]
     min_hold_s: NotRequired[int]
@@ -709,7 +714,11 @@ class LwGallery(TypedDict):
     palette: NotRequired[LwPalette]
     portrait: NotRequired[LwPortrait]
     portrait_crop_aspect: NotRequired[LwCropAspect]
+    saturation: NotRequired[float]
     shadow_gamma: NotRequired[float]
+    sharpen: NotRequired[float]
+    tint: NotRequired[float]
+    warmth: NotRequired[float]
 
 
 class LwHouse(TypedDict):

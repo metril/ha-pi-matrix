@@ -264,6 +264,33 @@
       },
       "lw_gallery_motion_speed": {
         "name": "Gallery motion speed"
+      },
+      "lw_gallery_brightness": {
+        "name": "Gallery photo brightness"
+      },
+      "lw_gallery_contrast": {
+        "name": "Gallery photo contrast"
+      },
+      "lw_gallery_saturation": {
+        "name": "Gallery photo saturation"
+      },
+      "lw_gallery_warmth": {
+        "name": "Gallery photo warmth"
+      },
+      "lw_gallery_tint": {
+        "name": "Gallery photo tint"
+      },
+      "lw_gallery_sharpen": {
+        "name": "Gallery photo sharpening"
+      },
+      "lw_gallery_colors": {
+        "name": "Gallery palette colours"
+      },
+      "lw_gallery_auto_levels_strength": {
+        "name": "Gallery auto contrast strength"
+      },
+      "lw_gallery_highlight_rolloff": {
+        "name": "Gallery highlight roll-off"
       }
     }
   },
