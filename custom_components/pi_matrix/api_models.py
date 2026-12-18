@@ -198,7 +198,10 @@ type LwControlReq = (
 type LwCropAspect = Literal["1:1", "4:5", "3:4"]
 
 
-type LwDither = Literal["bayer", "floyd_steinberg", "none"]
+type LwDither = Literal["bayer", "floyd_steinberg", "none", "blue_noise"]
+
+
+type LwDownscale = Literal["area", "feature"]
 
 
 class LwDryer(TypedDict):
@@ -343,6 +346,9 @@ class LwStatus(TypedDict):
     world: NotRequired[str | None]
 
 
+type LwStyle = Literal["pixel_art", "faithful"]
+
+
 type LwTempUnit = Literal["auto", "c", "f"]
 
 
@@ -360,6 +366,9 @@ class LwToday(TypedDict):
 class LwTomorrow(TypedDict):
     condition: NotRequired[str | None]
     hi_c: NotRequired[float | None]
+
+
+type LwToneMap = Literal["mantiuk_simple", "reinhard", "aces", "hable"]
 
 
 class LwUnits(TypedDict):
@@ -700,8 +709,10 @@ class LwGallery(TypedDict):
     brightness: NotRequired[float]
     colors: NotRequired[int]
     contrast: NotRequired[float]
+    display_black_l: NotRequired[float]
     dither: NotRequired[LwDither]
     dither_strength: NotRequired[float]
+    downscale: NotRequired[LwDownscale]
     floor_day: NotRequired[float]
     floor_night: NotRequired[float]
     focus: NotRequired[LwFocus]
@@ -712,12 +723,16 @@ class LwGallery(TypedDict):
     motion: NotRequired[LwMotion]
     motion_speed: NotRequired[float]
     palette: NotRequired[LwPalette]
+    peak: NotRequired[float]
     portrait: NotRequired[LwPortrait]
     portrait_crop_aspect: NotRequired[LwCropAspect]
+    reflectance: NotRequired[float]
     saturation: NotRequired[float]
     shadow_gamma: NotRequired[float]
     sharpen: NotRequired[float]
+    style: NotRequired[LwStyle]
     tint: NotRequired[float]
+    tone_map: NotRequired[LwToneMap]
     warmth: NotRequired[float]
 
 
