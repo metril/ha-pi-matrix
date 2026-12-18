@@ -187,7 +187,6 @@ async def test_via_device_sub_device_migrates_to_a_child_in_place(
 ):
     """An install from before child devices keeps its device id, entities, area and name."""
     from homeassistant.helpers import area_registry as ar
-    from homeassistant.helpers.device_registry import DeviceInfo
 
     from .test_coordinator import make_entry
 
@@ -202,13 +201,11 @@ async def test_via_device_sub_device_migrates_to_a_child_in_place(
     )
     old = devices.async_get_or_create(
         config_entry_id=entry.entry_id,
-        **DeviceInfo(
-            identifiers={("pi_matrix", f"{UNIT}_living_window")},
-            name="Matrix Living Window",
-            manufacturer="pi-matrix",
-            model="Living Window",
-            via_device_id=main.id,
-        ),
+        identifiers={("pi_matrix", f"{UNIT}_living_window")},
+        name="Matrix Living Window",
+        manufacturer="pi-matrix",
+        model="Living Window",
+        via_device_id=main.id,
     )
     area = ar.async_get(hass).async_create("Office")
     devices.async_update_device(old.id, area_id=area.id, name_by_user="My window")

@@ -12,7 +12,6 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.pi_matrix import coordinator as coord_mod
 from custom_components.pi_matrix import living_window as lwmod
@@ -21,6 +20,7 @@ from custom_components.pi_matrix.const import DOMAIN
 from custom_components.pi_matrix.diagnostics import async_get_config_entry_diagnostics
 from custom_components.pi_matrix.entity import to_ha_error
 
+from .ha import async_fire_time_changed
 from .test_controls import calls, svc
 from .test_coordinator import fast_backoff, setup, until  # noqa: F401
 from .test_info_pages import start as start_info
