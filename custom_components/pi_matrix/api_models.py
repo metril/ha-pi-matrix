@@ -341,6 +341,9 @@ class LwPrinter(TypedDict):
     thumb_rev: NotRequired[int | None]
 
 
+type LwPtpTransport = Literal["udpv4", "l2"]
+
+
 class LwRev(TypedDict):
     rev: int
 
@@ -394,12 +397,6 @@ type LwStyle = Literal["pixel_art", "faithful"]
 
 
 type LwTempUnit = Literal["auto", "c", "f"]
-
-
-class LwTime(TypedDict):
-    backup: NotRequired[list[str]]
-    dhcp_backups: NotRequired[bool]
-    primary: NotRequired[list[str]]
 
 
 class LwToday(TypedDict):
@@ -571,6 +568,20 @@ class PowerStatus(TypedDict):
     scale: float
 
 
+type PtpState = Literal[
+    "off", "unavailable", "wifi", "no_master", "acquiring", "locking", "ptp", "fallback"
+]
+
+
+class PtpStatus(TypedDict):
+    available: bool
+    enabled: bool
+    gm_identity: NotRequired[str | None]
+    offset_ns: NotRequired[int | None]
+    port_state: NotRequired[str | None]
+    state: PtpState
+
+
 class Queued(TypedDict):
     id: int
 
@@ -609,7 +620,7 @@ class StripSettings(TypedDict):
     on: NotRequired[bool]
 
 
-type TimeSource = Literal["ntp", "none"]
+type TimeSource = Literal["ntp", "ptp", "none"]
 
 
 type TimeState = Literal["ok", "unsynced", "unconfigured"]
@@ -618,6 +629,7 @@ type TimeState = Literal["ok", "unsynced", "unconfigured"]
 class TimeStatus(TypedDict):
     last_update_s: NotRequired[int | None]
     offset_ms: NotRequired[float | None]
+    ptp: NotRequired[PtpStatus]
     server: NotRequired[str | None]
     server_role: NotRequired[str | None]
     source: TimeSource
@@ -801,27 +813,18 @@ class LwHouse(TypedDict):
     windows: NotRequired[list[LwWindow]]
 
 
+class LwPtp(TypedDict):
+    domain: NotRequired[int]
+    enabled: NotRequired[bool]
+    interface: NotRequired[str]
+    transport: NotRequired[LwPtpTransport]
+
+
 class LwRotation(TypedDict):
     fixed_world: NotRequired[str]
     mode: NotRequired[LwRotationMode]
     pool: NotRequired[list[str]]
     seasons: NotRequired[LwSeasons]
-
-
-class LwSettings(TypedDict):
-    clock: NotRequired[LwClock]
-    dryer_typical_min: NotRequired[int]
-    enabled: NotRequired[bool]
-    floor: NotRequired[LwFloor]
-    gallery: NotRequired[LwGallery]
-    images: NotRequired[LwImages]
-    mosaic: NotRequired[LwMosaic]
-    night: NotRequired[LwNight]
-    ride: NotRequired[LwRideSettings]
-    rotation: NotRequired[LwRotation]
-    site: NotRequired[LwSite | None]
-    temp_unit: NotRequired[LwTempUnit]
-    time: NotRequired[LwTime]
 
 
 class LwSnapshot(TypedDict):
@@ -865,6 +868,13 @@ class LwStateView(TypedDict):
     vacuum: NotRequired[LwVacuum | None]
     washer: NotRequired[LwWasher | None]
     weather: NotRequired[LwWeather | None]
+
+
+class LwTime(TypedDict):
+    backup: NotRequired[list[str]]
+    dhcp_backups: NotRequired[bool]
+    primary: NotRequired[list[str]]
+    ptp: NotRequired[LwPtp]
 
 
 class Notification(TypedDict):
@@ -1036,15 +1046,6 @@ class Playlist(TypedDict):
     name: str
 
 
-class Settings(TypedDict):
-    fans: NotRequired[list[FanSettings]]
-    living_window: NotRequired[LwSettings]
-    panel: NotRequired[PanelSettings]
-    power: NotRequired[PowerSettings]
-    strip: NotRequired[StripSettings]
-    update: NotRequired[UpdateSettings]
-
-
 class SetupRequest(TypedDict):
     code: NotRequired[str | None]
     country: NotRequired[str | None]
@@ -1106,6 +1107,31 @@ class FullState(TypedDict):
 class Library(TypedDict):
     pages: NotRequired[list[Page]]
     playlists: NotRequired[list[Playlist]]
+
+
+class LwSettings(TypedDict):
+    clock: NotRequired[LwClock]
+    dryer_typical_min: NotRequired[int]
+    enabled: NotRequired[bool]
+    floor: NotRequired[LwFloor]
+    gallery: NotRequired[LwGallery]
+    images: NotRequired[LwImages]
+    mosaic: NotRequired[LwMosaic]
+    night: NotRequired[LwNight]
+    ride: NotRequired[LwRideSettings]
+    rotation: NotRequired[LwRotation]
+    site: NotRequired[LwSite | None]
+    temp_unit: NotRequired[LwTempUnit]
+    time: NotRequired[LwTime]
+
+
+class Settings(TypedDict):
+    fans: NotRequired[list[FanSettings]]
+    living_window: NotRequired[LwSettings]
+    panel: NotRequired[PanelSettings]
+    power: NotRequired[PowerSettings]
+    strip: NotRequired[StripSettings]
+    update: NotRequired[UpdateSettings]
 
 
 class Backup(TypedDict):

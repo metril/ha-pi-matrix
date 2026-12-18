@@ -14,6 +14,7 @@ UNIT = "unit-0001"
 LW_UNIQUE_IDS = {
     ("switch", "living_window"),
     ("switch", "lw_adaptive_floor"),
+    ("switch", "lw_ptp"),
     ("switch", "lw_night_mode"),
     ("select", "lw_world"),
     ("select", "lw_temp_unit"),

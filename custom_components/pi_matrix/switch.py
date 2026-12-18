@@ -28,6 +28,7 @@ async def async_setup_entry(
         entities += [
             LivingWindowSwitch(coordinator),
             LwAdaptiveFloorSwitch(coordinator),
+            LwPtpSwitch(coordinator),
             LwNightModeSwitch(coordinator),
             *(LwClockSwitch(coordinator, f, d) for f, d in CLOCK_SWITCHES),
         ]
@@ -153,6 +154,32 @@ class LwAdaptiveFloorSwitch(PiMatrixEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._send(self._lw.async_update_floor(adaptive=False))
+
+
+class LwPtpSwitch(PiMatrixEntity, SwitchEntity):
+    """Precision time (PTP) from a grandmaster on the wired network; NTP stays as the fallback."""
+
+    _lw_device = True
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:clock-check-outline"
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "lw_ptp")
+
+    @property
+    def _lw(self):
+        return self.coordinator.config_entry.runtime_data.living_window
+
+    @property
+    def is_on(self) -> bool | None:
+        return bool(self._lw.ptp.get("enabled", False))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._send(self._lw.async_set_ptp(True))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._send(self._lw.async_set_ptp(False))
 
 
 # field, default
