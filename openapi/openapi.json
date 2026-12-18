@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.30"
+    "version": "0.1.31"
   },
   "servers": [
     {
@@ -3830,6 +3830,13 @@
         ],
         "description": "One-shot Living Window control."
       },
+      "LwDither": {
+        "type": "string",
+        "enum": [
+          "bayer",
+          "fs"
+        ]
+      },
       "LwDryer": {
         "type": "object",
         "properties": {
@@ -3935,6 +3942,20 @@
             "format": "double",
             "description": "Spread dark pixels over `floor..floor+spread` instead of clamping (0-0.3, default 0).",
             "default": 0.0
+          }
+        }
+      },
+      "LwGallery": {
+        "type": "object",
+        "description": "Gallery treatment (captions are never drawn).",
+        "properties": {
+          "dither": {
+            "$ref": "#/components/schemas/LwDither",
+            "default": "bayer"
+          },
+          "palette": {
+            "$ref": "#/components/schemas/LwPalette",
+            "default": "fixed"
           }
         }
       },
@@ -4094,6 +4115,20 @@
           }
         }
       },
+      "LwImages": {
+        "type": "object",
+        "description": "Hosts the unit may fetch images from besides the Mosaic host.",
+        "properties": {
+          "allowed_hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "At most 8 host names or IP addresses.",
+            "default": []
+          }
+        }
+      },
       "LwImagesView": {
         "type": "object",
         "description": "What each image slot holds (null while empty).",
@@ -4211,6 +4246,72 @@
           }
         }
       },
+      "LwMosaic": {
+        "type": "object",
+        "description": "Mosaic display client. The unit connects only while Living Window is enabled and `base_url`,\n`group_id` and `api_key` are all set.",
+        "properties": {
+          "api_key": {
+            "type": "string",
+            "description": "Write-only. Never returned: see `has_api_key`. Empty or absent on a PUT keeps the stored key.",
+            "default": ""
+          },
+          "base_url": {
+            "type": "string",
+            "description": "`http(s)://host[:port]` of the Mosaic server; empty = off.",
+            "default": ""
+          },
+          "clear_api_key": {
+            "type": "boolean",
+            "description": "Write-only: forget the stored key.",
+            "default": false
+          },
+          "endpoint_id": {
+            "type": "string",
+            "description": "Stable display name in the group (`A-Za-z0-9_-`, 1-64).",
+            "default": "pi-matrix"
+          },
+          "group_id": {
+            "type": "string",
+            "default": ""
+          },
+          "has_api_key": {
+            "type": "boolean",
+            "description": "Read-only: whether a key is stored (ignored on a PUT).",
+            "default": false
+          }
+        }
+      },
+      "LwMosaicView": {
+        "type": "object",
+        "required": [
+          "connected",
+          "state"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "image_age_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds since the gallery photo changed; null while there is none.",
+            "minimum": 0
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "description": "`connecting|connected|backoff|auth_failed|group_not_found|group_full|origin_refused`."
+          }
+        }
+      },
       "LwNight": {
         "type": "object",
         "properties": {
@@ -4232,6 +4333,13 @@
             "default": "21:30"
           }
         }
+      },
+      "LwPalette": {
+        "type": "string",
+        "enum": [
+          "fixed",
+          "adaptive"
+        ]
       },
       "LwPlaylistInfo": {
         "type": "object",
@@ -4441,6 +4549,30 @@
               "lux_low": 3.0,
               "night": 0.22,
               "spread": 0.0
+            }
+          },
+          "gallery": {
+            "$ref": "#/components/schemas/LwGallery",
+            "description": "Gallery treatment. Omitted from settings.json while default.",
+            "default": {
+              "dither": "bayer",
+              "palette": "fixed"
+            }
+          },
+          "images": {
+            "$ref": "#/components/schemas/LwImages",
+            "description": "Image fetch policy. Omitted from settings.json while default.",
+            "default": {
+              "allowed_hosts": []
+            }
+          },
+          "mosaic": {
+            "$ref": "#/components/schemas/LwMosaic",
+            "description": "Mosaic group the Gallery scene joins as a display. Omitted from settings.json while default.",
+            "default": {
+              "base_url": "",
+              "endpoint_id": "pi-matrix",
+              "group_id": ""
             }
           },
           "night": {
@@ -4801,6 +4933,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/LwMedia"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mosaic": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwMosaicView",
+                "description": "Mosaic display client; null while none runs (disabled or not configured). Never holds the key."
               },
               {
                 "type": "null"
