@@ -1089,7 +1089,7 @@ class LivingWindow:
 
     async def _sync_art(self) -> None:
         """Upload the art of the picked player when it changed; sets the revision `art_rev` quotes."""
-        if not self._roles["media"] or self.enabled is False:
+        if not self._roles["media"] or self.enabled is not True:
             return
         async with self._art_lock:
             st = self._picked()
