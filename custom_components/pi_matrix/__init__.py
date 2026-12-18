@@ -18,7 +18,7 @@ from homeassistant.helpers.typing import ConfigType
 from .api import AuthError, CannotConnect, PiMatrixClient, PiMatrixError
 from .const import CONF_INFO_ENTITIES, DEFAULT_PORT, DOMAIN, SETUP_TIMEOUT
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator, PiMatrixRuntime
-from .entity import main_device_info
+from .entity import _device_kwargs, main_device_info
 from .info_pages import (
     InfoPages,
     async_cleanup,
@@ -103,7 +103,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
     _check_lw_api(hass, entry, coordinator)
     # The Living Window sub-device points at this one, so it must exist first.
     dr.async_get(hass).async_get_or_create(
-        config_entry_id=entry.entry_id, **main_device_info(coordinator)
+        config_entry_id=entry.entry_id, **_device_kwargs(main_device_info(coordinator))
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

@@ -319,6 +319,12 @@ class LivingWindow:
                 )
             )
         self._ride_sync()
+        # Entities read the settings right away; only forwarding waits for HA to start.
+        if self.push and "lw_settings" in (self._c.data or {}):
+            self._ingest()
+            _LOGGER.debug("Living Window settings seeded (enabled=%s)", self.enabled)
+        else:
+            self._spawn(self._background_refresh())
         # Source entities and the weather and calendar services may not exist yet at boot.
         self._unsubs.append(async_at_started(self.hass, self._started))
 
@@ -540,7 +546,20 @@ class LivingWindow:
         self._spawn(self._full_sync())
 
     async def _full_sync(self) -> None:
+        try:
+            await self._full_sync_inner()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            _LOGGER.exception("Living Window sync after connect failed")
+
+    async def _full_sync_inner(self) -> None:
         data = self._c.data or {}
+        _LOGGER.debug(
+            "Living Window sync: push=%s, settings in data=%s",
+            self.push,
+            "lw_settings" in data,
+        )
         boot = data.get("boot_id")
         changed = boot != self._boot_id
         self._boot_id = boot
