@@ -442,7 +442,26 @@
           "lw_windows": "Window and opening sensors",
           "lw_hvac": "HVAC",
           "lw_calendars": "Calendars",
-          "lw_lux_sensor": "Illuminance sensor"
+          "lw_lux_sensor": "Illuminance sensor",
+          "lw_printer_state": "Printer state",
+          "lw_printer_stage": "Printer stage",
+          "lw_printer_progress": "Printer progress",
+          "lw_printer_remaining": "Printer time remaining",
+          "lw_printer_layer": "Printer current layer",
+          "lw_printer_layers": "Printer total layers",
+          "lw_printer_nozzle": "Printer nozzle temperature",
+          "lw_printer_bed": "Printer bed temperature",
+          "lw_printer_error": "Printer error",
+          "lw_printer_thumbnail": "Printer job thumbnail",
+          "lw_vacuum": "Robot vacuum",
+          "lw_vacuum_status": "Vacuum status",
+          "lw_vacuum_battery": "Vacuum battery",
+          "lw_vacuum_area": "Vacuum cleaned area",
+          "lw_vacuum_time": "Vacuum cleaning time",
+          "lw_vacuum_progress": "Vacuum cleaning progress",
+          "lw_vacuum_room": "Vacuum current room",
+          "lw_vacuum_error": "Vacuum error",
+          "lw_vacuum_dock_error": "Vacuum dock error"
         },
         "data_description": {
           "lw_washer_state": "Enum sensor: off, idle, starting, running, paused, user_paused, ending, finished.",
@@ -454,7 +473,17 @@
           "lw_garage": "Up to 8.",
           "lw_windows": "Up to 8; shown by up to 2 letters from their name; rename on the next page.",
           "lw_calendars": "Up to 8. Events in the next 24 hours are shown.",
-          "lw_lux_sensor": "Optional. Lets the adaptive floor follow room brightness instead of the time of day."
+          "lw_lux_sensor": "Optional. Lets the adaptive floor follow room brightness instead of the time of day.",
+          "lw_printer_state": "Enum sensor: prepare, running, pause, finish, failed. Idle shows nothing.",
+          "lw_printer_stage": "Free text such as the current preparation step.",
+          "lw_printer_remaining": "Minutes left (the unit of the sensor is used).",
+          "lw_printer_nozzle": "Converted from the sensor's own unit.",
+          "lw_printer_bed": "Converted from the sensor's own unit.",
+          "lw_printer_thumbnail": "Image entity of the job preview; shown instead of the vase.",
+          "lw_vacuum": "Vacuum entity: docked, cleaning, returning, idle, paused, error.",
+          "lw_vacuum_status": "Enum sensor: cleaning, segment cleaning, returning, charging, emptying the bin, washing the mop, error, paused.",
+          "lw_vacuum_error": "Shown while it is not none or ok.",
+          "lw_vacuum_dock_error": "Shown while it is not none or ok."
         }
       },
       "pages": {
