@@ -14,6 +14,7 @@ from .api_models import (
     FullState,
     Health,
     LwCatalog,
+    LwControlAck,
     LwImageAck,
     LwRev,
     LwSettings,
@@ -244,6 +245,9 @@ class PiMatrixClient:
 
     async def reset_lw_gallery(self) -> LwSettings:
         return await self._req("POST", "/lw/gallery/reset")
+
+    async def lw_control(self, body: dict[str, Any]) -> LwControlAck:
+        return await self._req("POST", "/lw/control", json_body=body)
 
     async def lw_catalog(self) -> LwCatalog:
         return await self._req("GET", "/lw/catalog")

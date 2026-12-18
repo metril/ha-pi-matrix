@@ -32,6 +32,8 @@ async def async_setup_entry(
             LwWorldSelect(coordinator),
             LwTempUnitSelect(coordinator),
             LwMediaPlayerSelect(coordinator),
+            LwLookSelect(coordinator),
+            LwClockColonSelect(coordinator),
             *(LwGallerySelect(coordinator, *a) for a in GALLERY_SELECTS),
         ]
     async_add_entities(entities)
@@ -148,6 +150,7 @@ def _labels(playlists: list[Playlist]) -> dict[str, str]:
 ROTATION = "rotation"
 DEFAULT_ROTATION_MODE = "daily_shuffle"
 TEMP_UNITS = ["auto", "c", "f"]
+COLON_OPTIONS = ["steady", "blink"]
 
 
 class _LwSelect(PiMatrixEntity, SelectEntity):
@@ -326,3 +329,65 @@ class LwGallerySelect(_LwSelect):
 
     async def async_select_option(self, option: str) -> None:
         await self._send(self._lw.async_update_gallery(**{self._field: option}))
+
+
+class LwLookSelect(_LwSelect):
+    """Photo look preset; the presets themselves come from the unit."""
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "lw_gallery_look")
+        self._looks: list[str] = []
+        self._loading = False
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if self._lw.enabled:
+            await self._load()
+
+    async def _load(self) -> None:
+        self._loading = True
+        try:
+            cat = await self.coordinator.client.lw_catalog()
+            self._looks = [x["id"] for x in cat.get("looks", [])]
+        except PiMatrixError:
+            return
+        finally:
+            self._loading = False
+        self.async_write_ha_state()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        if self._lw.enabled and not self._looks and not self._loading:
+            self.coordinator.config_entry.async_create_background_task(
+                self.hass, self._load(), "pi_matrix lw looks"
+            )
+        super()._handle_coordinator_update()
+
+    @property
+    def options(self) -> list[str]:
+        return self._looks
+
+    @property
+    def current_option(self) -> str | None:
+        look = self._lw.gallery.get("look", "pixel_art")
+        return look if look in self._looks else None
+
+    async def async_select_option(self, option: str) -> None:
+        if option not in self._looks:
+            raise ServiceValidationError(f"Unknown look: {option}")
+        await self._send(self._lw.async_update_gallery(look=option))
+
+
+class LwClockColonSelect(_LwSelect):
+    _attr_options = COLON_OPTIONS
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "lw_clock_colon")
+
+    @property
+    def current_option(self) -> str:
+        return self._lw.block("clock").get("colon") or "steady"
+
+    async def async_select_option(self, option: str) -> None:
+        await self._send(self._lw.async_update_block("clock", colon=option))
