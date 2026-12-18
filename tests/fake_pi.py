@@ -47,6 +47,8 @@ class FakePi:
         self.challenge = True
         # The token the unit proves it holds when challenged (None: it holds `token`).
         self.proof_token: str | None = None
+        # The address the unit believes it was reached on (None: its real one).
+        self.proof_addr: str | None = None
         self.fan_settings: dict[int, dict[str, Any]] = {}
         self.lw_settings: dict[str, Any] = {"enabled": False}
         self.lw_control: list[dict[str, Any]] = []
@@ -185,7 +187,13 @@ class FakePi:
             return web.json_response(
                 {
                     "unit_id": self.unit_id,
-                    "proofs": [challenge_proof(self.proof_token or self.token, nonce)],
+                    "proofs": [
+                        challenge_proof(
+                            self.proof_token or self.token,
+                            nonce,
+                            self.proof_addr or f"{self.host}:{self.port}",
+                        )
+                    ],
                 }
             )
         if path == "/pair/start":

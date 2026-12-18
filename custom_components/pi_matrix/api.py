@@ -92,10 +92,15 @@ class InvalidHost(PiMatrixError):
     """The host is not a bare host name or address."""
 
 
-def challenge_proof(token: str, nonce: str) -> str:
-    """What a unit holding `token` answers to `challenge(nonce)`: keyed with SHA-256(token)."""
+def challenge_proof(token: str, nonce: str, addr: str) -> str:
+    """What a unit holding `token` answers to `challenge(nonce)` received on `addr`.
+
+    `addr` is `ip:port` of the unit's socket (IPv4; `[ip]:port` for IPv6). Keyed with
+    SHA-256(token). Binding the address defeats a relay: proofs the real unit gives for
+    its own address never match the address of the unit being challenged.
+    """
     key = hashlib.sha256(token.encode()).hexdigest().encode()
-    msg = f"pi-matrix-challenge:{nonce}".encode()
+    msg = f"pi-matrix-challenge:{nonce}|{addr}".encode()
     return hmac.new(key, msg, hashlib.sha256).hexdigest()
 
 

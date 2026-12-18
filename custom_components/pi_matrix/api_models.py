@@ -5,6 +5,7 @@ from typing import Any, Literal, NotRequired, TypedDict
 
 
 class ChallengeResponse(TypedDict):
+    addr: str
     proofs: list[str]
     unit_id: str
 
