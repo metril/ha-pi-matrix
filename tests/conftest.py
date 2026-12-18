@@ -16,12 +16,10 @@ def auto_enable(request, socket_enabled):
     pytest-homeassistant enables custom integrations by default; the older
     custom-component fork needs its `enable_custom_integrations` fixture.
     """
-    if "enable_custom_integrations" in request.fixturenames or (
-        request.session._fixturemanager.getfixturedefs(
-            "enable_custom_integrations", request.node
-        )
-    ):
+    try:
         request.getfixturevalue("enable_custom_integrations")
+    except pytest.FixtureLookupError:
+        pass
 
 
 @pytest_asyncio.fixture
