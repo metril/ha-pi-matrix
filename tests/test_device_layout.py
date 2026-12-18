@@ -240,3 +240,14 @@ async def test_via_device_sub_device_migrates_to_a_child_in_place(
     assert again.unique_id == pre.unique_id and again.device_id == old.id
     for domain, key in LW_UNIQUE_IDS:
         assert by_unique_id(hass, entry)[(domain, f"{UNIT}_{key}")].device_id == old.id
+
+
+async def test_lw_entity_ids_carry_unit_prefix(hass: HomeAssistant, fake_pi):
+    entry = await start(hass, fake_pi)
+    found = by_unique_id(hass, entry)
+    for domain, key in LW_UNIQUE_IDS:
+        eid = found[(domain, f"{UNIT}_{key}")].entity_id
+        assert eid.split(".", 1)[1].startswith("matrix_living_window_"), eid
+    for domain, key in MAIN_UNIQUE_IDS:
+        eid = found[(domain, f"{UNIT}_{key}")].entity_id
+        assert "living_window" not in eid, eid
