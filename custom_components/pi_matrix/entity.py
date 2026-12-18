@@ -6,7 +6,7 @@ from typing import Any
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import (
@@ -85,7 +85,7 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
         self._attr_translation_key = key
 
     @property
-    def device_info(self) -> DeviceInfo:
+    def device_info(self) -> DeviceInfo | ChildDeviceInfo:
         c = self.coordinator
         info = main_device_info(c)
         if not self._lw_device:
@@ -93,13 +93,19 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
         main = dr.async_get(self.hass).async_get_device_by_identifier(
             (DOMAIN, c.unit_id), c.config_entry.entry_id
         )
-        return DeviceInfo(
+        if (
+            main is None
+        ):  # the unit's device is registered at setup, before any platform
+            main = dr.async_get(self.hass).async_get_or_create(
+                config_entry_id=c.config_entry.entry_id, **info
+            )
+        # A logical part of the same product: a child device (an older via_device sub-device
+        # with this identifier is converted in place by the registry, keeping its id).
+        return ChildDeviceInfo(
             identifiers={(DOMAIN, f"{c.unit_id}_living_window")},
-            name=f"{c.config_entry.title} Living Window",
-            manufacturer="pi-matrix",
-            model="Living Window",
-            via_device_id=main.id if main else None,
-            configuration_url=info.get("configuration_url"),
+            # A child's name is a part name; HA shows and prefixes it with the parent's.
+            name="Living Window",
+            parent_device_id=main.id,
         )
 
     async def _send(self, coro: Awaitable[Any]) -> Any:
