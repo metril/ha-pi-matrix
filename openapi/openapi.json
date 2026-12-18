@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.33"
+    "version": "0.1.34"
   },
   "servers": [
     {
@@ -2090,6 +2090,41 @@
           },
           "429": {
             "description": "Another backup or restore is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/system/licenses": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Third-party notices (fonts, emoji) embedded in the binary so they travel with the device.",
+        "operationId": "licenses",
+        "responses": {
+          "200": {
+            "description": "THIRD_PARTY.md: licences and attributions of the bundled fonts and emoji",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
