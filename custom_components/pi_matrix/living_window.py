@@ -15,6 +15,7 @@ from homeassistant.const import (
     STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
+    UnitOfArea,
     UnitOfSpeed,
     UnitOfTemperature,
 )
@@ -34,6 +35,7 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import (
+    AreaConverter,
     DurationConverter,
     SpeedConverter,
     TemperatureConverter,
@@ -57,7 +59,26 @@ from .const import (
     CONF_LW_LUX,
     CONF_LW_MEDIA_PLAYERS,
     CONF_LW_ON_BATTERY,
+    CONF_LW_PRINTER_BED,
+    CONF_LW_PRINTER_ERROR,
+    CONF_LW_PRINTER_LAYER,
+    CONF_LW_PRINTER_LAYERS,
+    CONF_LW_PRINTER_NOZZLE,
+    CONF_LW_PRINTER_PROGRESS,
+    CONF_LW_PRINTER_REMAINING,
+    CONF_LW_PRINTER_STAGE,
+    CONF_LW_PRINTER_STATE,
+    CONF_LW_PRINTER_THUMB,
     CONF_LW_UPS,
+    CONF_LW_VACUUM,
+    CONF_LW_VACUUM_AREA,
+    CONF_LW_VACUUM_BATTERY,
+    CONF_LW_VACUUM_DOCK_ERROR,
+    CONF_LW_VACUUM_ERROR,
+    CONF_LW_VACUUM_PROGRESS,
+    CONF_LW_VACUUM_ROOM,
+    CONF_LW_VACUUM_STATUS,
+    CONF_LW_VACUUM_TIME,
     CONF_LW_WASHER_ELAPSED,
     CONF_LW_WASHER_PROGRAM,
     CONF_LW_WASHER_REMAINING,
@@ -415,6 +436,146 @@ def dryer_block(state: State | None) -> dict[str, Any]:
     return {"running": running, "since": since}
 
 
+_NO_ERROR = frozenset({"none", "ok", "normal", "no_error", "0"})
+PRINTER_STATES = {
+    "prepare": "prepare",
+    "slicing": "prepare",
+    "running": "printing",
+    "pause": "paused",
+    "finish": "finish",
+    "failed": "failed",
+}
+VACUUM_STATES = {"docked", "cleaning", "returning", "idle", "paused", "error"}
+# Status enum -> (activity, vacuum state used when the vacuum entity itself is not set).
+VACUUM_STATUS = {
+    "cleaning": (None, "cleaning"),
+    "segment_cleaning": ("segment", "cleaning"),
+    "zoned_cleaning": ("segment", "cleaning"),
+    "spot_cleaning": ("segment", "cleaning"),
+    "returning_home": (None, "returning"),
+    "going_to_wash_the_mop": ("going_wash", "returning"),
+    "charging": ("charging", "docked"),
+    "charging_complete": ("charging", "docked"),
+    "emptying_the_bin": ("emptying", "docked"),
+    "washing_the_mop": ("washing_mop", "docked"),
+    "paused": (None, "paused"),
+    "error": (None, "error"),
+}
+
+
+def _ok_text(state: State | None) -> str | None:
+    """Free text, or None while the sensor is unavailable or reads a no-error word."""
+    t = _text(state)
+    return None if t is None or t.strip().lower() in _NO_ERROR else t
+
+
+def _minutes_to(state: State | None, to: str) -> float | None:
+    """A duration whose unit defaults to minutes when the sensor has none."""
+    if state is None:
+        return None
+    return _conv(
+        DurationConverter,
+        state.state,
+        state.attributes.get("unit_of_measurement") or "min",
+        to,
+    )
+
+
+def _temp(state: State | None, default_unit: str) -> float | None:
+    """Celsius from the sensor's own unit (the unit system's when it has none)."""
+    if state is None:
+        return None
+    return _conv(
+        TemperatureConverter,
+        state.state,
+        state.attributes.get("unit_of_measurement") or default_unit,
+        UnitOfTemperature.CELSIUS,
+    )
+
+
+def printer_block(
+    state: State | None,
+    stage: State | None,
+    progress: State | None,
+    remaining: State | None,
+    layer: State | None,
+    layers: State | None,
+    nozzle: State | None,
+    bed: State | None,
+    error: State | None,
+    default_temp: str,
+    thumb_rev: int | None = None,
+) -> dict[str, Any] | None:
+    """`printer{}`; None while the state sensor is unavailable or has no job (idle)."""
+    if state is None or state.state in _BAD:
+        return None
+    st = PRINTER_STATES.get(state.state.lower())
+    if st is None:
+        return None
+    blk: dict[str, Any] = {
+        "state": st,
+        "progress_pct": _number(progress),
+        "eta_s": _minutes_to(remaining, "s"),
+        "layer": _number(layer),
+        "layers": _number(layers),
+        "nozzle_c": _temp(nozzle, default_temp),
+        "bed_c": _temp(bed, default_temp),
+        "stage": _text(stage),
+        "error": _ok_text(error),
+    }
+    if thumb_rev is not None:
+        blk["thumb_rev"] = thumb_rev
+    return blk
+
+
+def vacuum_block(
+    vacuum: State | None,
+    status: State | None,
+    battery: State | None,
+    area: State | None,
+    time: State | None,
+    progress: State | None,
+    room: State | None,
+    error: State | None,
+    dock_error: State | None,
+) -> dict[str, Any] | None:
+    """`vacuum{}`; None while neither the vacuum nor its status is available."""
+    stat = (
+        status.state.lower()
+        if status is not None and status.state not in _BAD
+        else None
+    )
+    activity, derived = VACUUM_STATUS.get(stat or "", (None, None))
+    state = None
+    if vacuum is not None and vacuum.state not in _BAD:
+        state = vacuum.state.lower() if vacuum.state.lower() in VACUUM_STATES else None
+    elif vacuum is None:
+        state = derived or ("idle" if stat else None)
+    if state is None:
+        return None
+    pct = _number(battery)
+    if pct is None and vacuum is not None:
+        pct = _num(vacuum.attributes.get("battery_level"))
+    sq_m = None
+    if area is not None:
+        sq_m = _conv(
+            AreaConverter,
+            area.state,
+            area.attributes.get("unit_of_measurement") or UnitOfArea.SQUARE_METERS,
+            UnitOfArea.SQUARE_METERS,
+        )
+    return {
+        "state": state,
+        "activity": activity,
+        "battery_pct": pct,
+        "area_m2": sq_m,
+        "clean_min": _minutes_to(time, "min"),
+        "progress_pct": _number(progress),
+        "room": _text(room),
+        "error": _ok_text(error) or _ok_text(dock_error),
+    }
+
+
 def air_block(
     indoor: State | None, outdoor: State | None, fan: State | None
 ) -> dict[str, Any]:
@@ -642,6 +803,10 @@ class LivingWindow:
         self._art_key: tuple[str, str] | None = None
         self._art_rev: int | None = None
         self._art_fail: tuple[tuple[str, str], float] | None = None
+        self._thumb_lock = asyncio.Lock()
+        self._thumb_key: tuple[str, str] | None = None
+        self._thumb_rev: int | None = None
+        self._thumb_fail: tuple[tuple[str, str], float] | None = None
         self._media_sig: tuple | None = None
         self._media_pos: tuple[float, datetime] | None = None
 
@@ -683,6 +848,29 @@ class LivingWindow:
             "calendar": many(CONF_LW_CALENDARS),
             "ambient": one(CONF_LW_LUX),
             "media": many(CONF_LW_MEDIA_PLAYERS),
+            "printer": [
+                *one(CONF_LW_PRINTER_STATE),
+                *one(CONF_LW_PRINTER_STAGE),
+                *one(CONF_LW_PRINTER_PROGRESS),
+                *one(CONF_LW_PRINTER_REMAINING),
+                *one(CONF_LW_PRINTER_LAYER),
+                *one(CONF_LW_PRINTER_LAYERS),
+                *one(CONF_LW_PRINTER_NOZZLE),
+                *one(CONF_LW_PRINTER_BED),
+                *one(CONF_LW_PRINTER_ERROR),
+                *one(CONF_LW_PRINTER_THUMB),
+            ],
+            "vacuum": [
+                *one(CONF_LW_VACUUM),
+                *one(CONF_LW_VACUUM_STATUS),
+                *one(CONF_LW_VACUUM_BATTERY),
+                *one(CONF_LW_VACUUM_AREA),
+                *one(CONF_LW_VACUUM_TIME),
+                *one(CONF_LW_VACUUM_PROGRESS),
+                *one(CONF_LW_VACUUM_ROOM),
+                *one(CONF_LW_VACUUM_ERROR),
+                *one(CONF_LW_VACUUM_DOCK_ERROR),
+            ],
         }
 
     def _find_ups_siblings(self) -> dict[str, dict[str, str]]:
@@ -883,6 +1071,7 @@ class LivingWindow:
     async def async_set_enabled(self, on: bool) -> None:
         # The unit drops its images when disabled; upload again after enabling.
         self._art_key = self._art_rev = self._art_fail = None
+        self._thumb_key = self._thumb_rev = self._thumb_fail = None
         changes: dict[str, Any] = {"enabled": on}
         if on:
             changes.update(self._site_want())
@@ -978,6 +1167,7 @@ class LivingWindow:
         self._boot_id = boot
         if changed:
             self._art_key = self._art_rev = self._art_fail = None
+            self._thumb_key = self._thumb_rev = self._thumb_fail = None
         try:
             await self.async_refresh_settings()
             if changed:
@@ -1127,6 +1317,33 @@ class LivingWindow:
             return calendar_block(self._cal_events)
         if block == "ambient":
             return lux_block(self._st(CONF_LW_LUX))
+        if block == "printer":
+            key = self._thumb_now()
+            return printer_block(
+                self._st(CONF_LW_PRINTER_STATE),
+                self._st(CONF_LW_PRINTER_STAGE),
+                self._st(CONF_LW_PRINTER_PROGRESS),
+                self._st(CONF_LW_PRINTER_REMAINING),
+                self._st(CONF_LW_PRINTER_LAYER),
+                self._st(CONF_LW_PRINTER_LAYERS),
+                self._st(CONF_LW_PRINTER_NOZZLE),
+                self._st(CONF_LW_PRINTER_BED),
+                self._st(CONF_LW_PRINTER_ERROR),
+                self.hass.config.units.temperature_unit,
+                self._thumb_rev if key is not None and key == self._thumb_key else None,
+            )
+        if block == "vacuum":
+            return vacuum_block(
+                self._st(CONF_LW_VACUUM),
+                self._st(CONF_LW_VACUUM_STATUS),
+                self._st(CONF_LW_VACUUM_BATTERY),
+                self._st(CONF_LW_VACUUM_AREA),
+                self._st(CONF_LW_VACUUM_TIME),
+                self._st(CONF_LW_VACUUM_PROGRESS),
+                self._st(CONF_LW_VACUUM_ROOM),
+                self._st(CONF_LW_VACUUM_ERROR),
+                self._st(CONF_LW_VACUUM_DOCK_ERROR),
+            )
         if block == "media":
             st = self._picked()
             same = art_key(st) == self._art_key
@@ -1188,6 +1405,63 @@ class LivingWindow:
             self._art_key, self._art_rev = key, None
             self._art_fail = (key, _mono())
 
+    def _thumb_now(self) -> tuple[str, str] | None:
+        """Identity of the job thumbnail to show; None without a job or an image."""
+        img = self._st(CONF_LW_PRINTER_THUMB)
+        job = self._st(CONF_LW_PRINTER_STATE)
+        if (
+            img is None
+            or img.state in _BAD
+            or job is None
+            or PRINTER_STATES.get(job.state.lower()) is None
+        ):
+            return None
+        return (img.entity_id, img.state)
+
+    def _image_entity(self, eid: str) -> Any:
+        comp = self.hass.data.get("image")
+        return comp.get_entity(eid) if comp is not None else None
+
+    async def _fetch_thumb(self, eid: str) -> bytes | None:
+        ent = self._image_entity(eid)
+        if ent is None:
+            return None
+        try:
+            data = await ent.async_image()
+        except (HomeAssistantError, OSError, TimeoutError) as err:
+            _LOGGER.debug("No thumbnail from %s: %s", eid, err)
+            return None
+        return bytes(data) if data and len(data) <= ART_MAX else None
+
+    async def _sync_thumb(self) -> None:
+        """Upload the job thumbnail when it changed; sets the revision `thumb_rev` quotes."""
+        if not self._roles["printer"] or self.enabled is not True:
+            return
+        if self.options.get(CONF_LW_PRINTER_THUMB) is None:
+            return
+        async with self._thumb_lock:
+            key = self._thumb_now()
+            if key is None:
+                self._thumb_key = self._thumb_rev = None
+                return
+            if key == self._thumb_key and self._thumb_rev is not None:
+                return
+            fail = self._thumb_fail
+            if fail and fail[0] == key and _mono() - fail[1] < ART_RETRY_S:
+                return
+            data = await self._fetch_thumb(key[0])
+            if data:
+                try:
+                    ack = await self._client.put_lw_image("printer", data)
+                except PiMatrixError as err:
+                    _LOGGER.debug("Thumbnail upload failed: %s", err)
+                else:
+                    self._thumb_key, self._thumb_rev = key, int(ack["rev"])
+                    self._thumb_fail = None
+                    return
+            self._thumb_key, self._thumb_rev = key, None
+            self._thumb_fail = (key, _mono())
+
     def _remember_media(self) -> None:
         st = self._picked()
         a = st.attributes if st else {}
@@ -1228,6 +1502,7 @@ class LivingWindow:
             await self._refresh_forecast(mark=False)
         await self._refresh_calendar(mark=False)
         await self._sync_art()
+        await self._sync_thumb()
         self._remember_media()
         try:
             await self._client.put_lw_state(self.snapshot())  # type: ignore[arg-type]
@@ -1299,6 +1574,8 @@ class LivingWindow:
     async def _send(self, blocks: set[str]) -> None:
         if "media" in blocks:
             await self._sync_art()
+        if "printer" in blocks:
+            await self._sync_thumb()
         patch = {b: self._block(b) for b in sorted(blocks) if self._has(b)}
         patch = {b: v for b, v in patch.items() if v is not None or b != "ambient"}
         if not patch:
