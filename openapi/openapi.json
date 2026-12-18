@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.29"
+    "version": "0.1.30"
   },
   "servers": [
     {
@@ -329,6 +329,104 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/lw/images/{slot}": {
+      "put": {
+        "tags": [
+          "living-window"
+        ],
+        "operationId": "put_image",
+        "parameters": [
+          {
+            "name": "slot",
+            "in": "path",
+            "description": "now_playing, gallery or printer",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "PNG, JPEG or GIF bytes, at most 4 MiB. Held in RAM only.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LwImageAck"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown slot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "lw_disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -3350,6 +3448,14 @@
             "format": "int64",
             "minimum": 0
           },
+          "media": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
           "night_force": {
             "type": [
               "integer",
@@ -3938,6 +4044,92 @@
           }
         }
       },
+      "LwImageAck": {
+        "type": "object",
+        "required": [
+          "slot",
+          "rev"
+        ],
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Revision the image gets once the unit has treated it.",
+            "minimum": 0
+          },
+          "slot": {
+            "type": "string"
+          }
+        }
+      },
+      "LwImageInfo": {
+        "type": "object",
+        "required": [
+          "rev",
+          "w",
+          "h",
+          "age_s"
+        ],
+        "properties": {
+          "age_s": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "h": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rev": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Revision to quote in `media.art_rev`.",
+            "minimum": 0
+          },
+          "w": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "LwImagesView": {
+        "type": "object",
+        "description": "What each image slot holds (null while empty).",
+        "properties": {
+          "gallery": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwImageInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "now_playing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwImageInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "printer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwImageInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "LwLeak": {
         "type": "object",
         "properties": {
@@ -3951,6 +4143,71 @@
               "null"
             ],
             "default": null
+          }
+        }
+      },
+      "LwMedia": {
+        "type": "object",
+        "description": "Now Playing. Art arrives separately (`PUT /lw/images/now_playing`); it is shown only while\nthat slot's revision equals `art_rev`.",
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "art_rev": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Revision of the `now_playing` image slot that holds this track's art.",
+            "default": null,
+            "minimum": 0
+          },
+          "artist": {
+            "type": "string",
+            "default": ""
+          },
+          "duration_s": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Track length in seconds; unknown or 0 hides the bar.",
+            "default": null
+          },
+          "position_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RFC 3339 time `position_s` was measured; the unit advances it while playing.",
+            "default": null
+          },
+          "position_s": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Position in seconds at `position_at`.",
+            "default": null
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`playing|paused|idle|off`; free text is kept. Only `playing` is scheduled.",
+            "default": null
+          },
+          "title": {
+            "type": "string",
+            "default": ""
           }
         }
       },
@@ -4380,6 +4637,18 @@
             ],
             "default": null
           },
+          "media": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwMedia",
+                "description": "The media player shown by Now Playing."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "night_force": {
             "type": [
               "boolean",
@@ -4439,6 +4708,7 @@
         "description": "`GET /lw/state`: the stored blocks plus what the unit derived from them.",
         "required": [
           "rev",
+          "images",
           "ages"
         ],
         "properties": {
@@ -4517,10 +4787,24 @@
               }
             ]
           },
+          "images": {
+            "$ref": "#/components/schemas/LwImagesView",
+            "description": "Treated images held in RAM, by slot."
+          },
           "lights_on": {
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "media": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwMedia"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "night_force": {
