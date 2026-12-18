@@ -220,7 +220,14 @@
           "lw_dhcp_backups": "Also use time servers from DHCP",
           "lw_media_players": "Media players",
           "lw_edit_rotation": "Edit Living Window world rotation",
-          "lw_edit_roles": "Edit Living Window entities"
+          "lw_edit_roles": "Edit Living Window entities",
+          "lw_mosaic_url": "Mosaic address",
+          "lw_mosaic_group": "Mosaic group",
+          "lw_mosaic_endpoint": "Display name in the group",
+          "lw_mosaic_key": "Mosaic API key",
+          "lw_gallery_palette": "Gallery palette",
+          "lw_gallery_dither": "Gallery dither",
+          "lw_image_hosts": "Other image hosts"
         },
         "data_description": {
           "info_entities": "Up to 64 entities, shown in the order selected.",
@@ -231,7 +238,14 @@
           "lw_dhcp_backups": "Use servers offered by the network as extra backups.",
           "lw_media_players": "Media players for Living Window, in priority order; the first one playing is shown. Optional.",
           "lw_edit_rotation": "Continue to the rotation settings after saving.",
-          "lw_edit_roles": "Continue to the laundry, air, energy, house and calendar entities after saving."
+          "lw_edit_roles": "Continue to the laundry, air, energy, house and calendar entities after saving.",
+          "lw_mosaic_url": "Base address of the Mosaic server, such as http://mosaic.local:8000. Leave empty to turn the gallery feed off. Plain http works only on your own network.",
+          "lw_mosaic_group": "The Mosaic group this panel joins as a display.",
+          "lw_mosaic_endpoint": "A stable name for this panel in the group (letters, digits, - and _).",
+          "lw_mosaic_key": "A Mosaic key for that group. Stored on the pi-matrix only, never shown again. Leave blank to keep the current one.",
+          "lw_gallery_palette": "Fixed uses one shared palette; adaptive picks 24 colours from each photo.",
+          "lw_gallery_dither": "Bayer is a regular pattern; Floyd-Steinberg diffuses the error.",
+          "lw_image_hosts": "Up to 8 more hosts the panel may fetch images from. The Mosaic host is always allowed."
         }
       },
       "rotation": {
@@ -308,7 +322,9 @@
       "too_many_worlds": "Select at most 20 worlds.",
       "invalid_rotation": "The rotation settings were rejected. A list used by the chosen mode must not be empty.",
       "too_many_entities_role": "Select at most 8 entities.",
-      "label_too_long": "Label is too long."
+      "label_too_long": "Label is too long.",
+      "too_many_hosts": "Enter at most 8 image hosts.",
+      "invalid_mosaic": "The pi-matrix did not accept the Mosaic settings."
     }
   },
   "services": {
@@ -420,6 +436,18 @@
         "daily_shuffle": "Different each day",
         "season": "By season",
         "random_loop": "Different each loop"
+      }
+    },
+    "gallery_palette": {
+      "options": {
+        "fixed": "Fixed",
+        "adaptive": "Adaptive"
+      }
+    },
+    "gallery_dither": {
+      "options": {
+        "bayer": "Bayer",
+        "fs": "Floyd-Steinberg"
       }
     }
   }

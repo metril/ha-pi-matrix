@@ -192,6 +192,9 @@ type LwControlReq = (
 )
 
 
+type LwDither = Literal["bayer", "fs"]
+
+
 class LwDryer(TypedDict):
     running: NotRequired[bool | None]
     since: NotRequired[str | None]
@@ -233,6 +236,10 @@ class LwImageInfo(TypedDict):
     w: int
 
 
+class LwImages(TypedDict):
+    allowed_hosts: NotRequired[list[str]]
+
+
 class LwImagesView(TypedDict):
     gallery: NotRequired[LwImageInfo | None]
     now_playing: NotRequired[LwImageInfo | None]
@@ -255,10 +262,29 @@ class LwMedia(TypedDict):
     title: NotRequired[str]
 
 
+class LwMosaic(TypedDict):
+    api_key: NotRequired[str]
+    base_url: NotRequired[str]
+    clear_api_key: NotRequired[bool]
+    endpoint_id: NotRequired[str]
+    group_id: NotRequired[str]
+    has_api_key: NotRequired[bool]
+
+
+class LwMosaicView(TypedDict):
+    connected: bool
+    image_age_s: NotRequired[int | None]
+    last_error: NotRequired[str | None]
+    state: str
+
+
 class LwNight(TypedDict):
     brightness_pct: NotRequired[int]
     end: NotRequired[str]
     start: NotRequired[str]
+
+
+type LwPalette = Literal["fixed", "adaptive"]
 
 
 class LwPlaylistInfo(TypedDict):
@@ -648,6 +674,11 @@ class LwEnergy(TypedDict):
     ups: NotRequired[list[LwUps]]
 
 
+class LwGallery(TypedDict):
+    dither: NotRequired[LwDither]
+    palette: NotRequired[LwPalette]
+
+
 class LwHouse(TypedDict):
     alarm: NotRequired[str | None]
     garage: NotRequired[list[LwGarage]]
@@ -668,6 +699,9 @@ class LwSettings(TypedDict):
     dryer_typical_min: NotRequired[int]
     enabled: NotRequired[bool]
     floor: NotRequired[LwFloor]
+    gallery: NotRequired[LwGallery]
+    images: NotRequired[LwImages]
+    mosaic: NotRequired[LwMosaic]
     night: NotRequired[LwNight]
     rotation: NotRequired[LwRotation]
     site: NotRequired[LwSite | None]
@@ -703,6 +737,7 @@ class LwStateView(TypedDict):
     images: LwImagesView
     lights_on: NotRequired[bool | None]
     media: NotRequired[LwMedia | None]
+    mosaic: NotRequired[LwMosaicView | None]
     night_force: NotRequired[bool | None]
     rev: int
     site: NotRequired[LwSite | None]
