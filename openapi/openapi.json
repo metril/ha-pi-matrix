@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.47"
+    "version": "0.1.48"
   },
   "servers": [
     {
@@ -4862,8 +4862,8 @@
           },
           "interface": {
             "type": "string",
-            "description": "Wired interface name; fixed to `eth0` by the UI.",
-            "default": "eth0"
+            "description": "Wired interface name, or `auto` to pick the first wired port.",
+            "default": "auto"
           },
           "transport": {
             "$ref": "#/components/schemas/LwPtpTransport",
@@ -5322,7 +5322,7 @@
               "ptp": {
                 "domain": 0,
                 "enabled": false,
-                "interface": "eth0",
+                "interface": "auto",
                 "transport": "udpv4"
               }
             }
@@ -5855,7 +5855,7 @@
             "default": {
               "domain": 0,
               "enabled": false,
-              "interface": "eth0",
+              "interface": "auto",
               "transport": "udpv4"
             }
           }
@@ -7025,6 +7025,13 @@
               "null"
             ]
           },
+          "interface": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Wired interface actually used (resolved from the setting), if any."
+          },
           "offset_ns": {
             "type": [
               "integer",
@@ -7162,7 +7169,7 @@
                 "ptp": {
                   "domain": 0,
                   "enabled": false,
-                  "interface": "eth0",
+                  "interface": "auto",
                   "transport": "udpv4"
                 }
               }
