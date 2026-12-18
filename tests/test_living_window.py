@@ -1151,6 +1151,30 @@ async def test_adaptive_floor_entities_get_before_put(
     await until(hass, lambda: float(hass.states.get(hi).state) == 800.0)
 
 
+async def test_ptp_switch_get_before_put(hass: HomeAssistant, fake_pi, forecasts):
+    fake_pi.lw_settings["time"] = {
+        "primary": ["ntp.example"],
+        "ptp": {"enabled": False, "domain": 4, "transport": "l2"},
+    }
+    await start(hass, fake_pi)
+    sw = "switch.matrix_living_window_precision_time_ptp"
+    assert hass.states.get(sw).state == "off"
+    fake_pi.lw_settings["extra"] = 1  # changed on the unit since the last read
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": sw}, blocking=True
+    )
+    t = fake_pi.lw_settings["time"]
+    assert t["ptp"] == {"enabled": True, "domain": 4, "transport": "l2"}
+    assert t["primary"] == ["ntp.example"]
+    assert fake_pi.lw_settings["extra"] == 1
+    await until(hass, lambda: hass.states.get(sw).state == "on")
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": sw}, blocking=True
+    )
+    assert fake_pi.lw_settings["time"]["ptp"]["enabled"] is False
+    await until(hass, lambda: hass.states.get(sw).state == "off")
+
+
 PA, PB = "media_player.test_a", "media_player.test_b"
 
 
