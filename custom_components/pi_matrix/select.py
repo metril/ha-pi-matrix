@@ -1,11 +1,11 @@
 """Playlist selector."""
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -14,7 +14,11 @@ from .api import PiMatrixError
 from .api_models import Playlist
 from .const import CONF_LW_MEDIA_PLAYERS
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
-from .entity import PiMatrixEntity
+from .entity import LwEntity, PiMatrixEntity, PiMatrixLwEntity
+from .errors import invalid
+
+if TYPE_CHECKING:
+    from .living_window import LivingWindow
 
 PARALLEL_UPDATES = 1
 DEBOUNCE_S = 2.0
@@ -40,6 +44,8 @@ async def async_setup_entry(
 
 
 class PlaylistSelect(PiMatrixEntity, SelectEntity):
+    _data_keys = frozenset({"panel", "library_revision", "lw"})
+
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
         super().__init__(coordinator, "playlist")
         self._labels: dict[str, str] = {}  # playlist id -> option label
@@ -49,7 +55,7 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
         self._lw_on: bool | None = None
 
     @property
-    def _lw(self):
+    def _lw(self) -> LivingWindow | None:
         return self.coordinator.config_entry.runtime_data.living_window
 
     async def async_added_to_hass(self) -> None:
@@ -131,10 +137,8 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         pid = next((i for i, label in self._labels.items() if label == option), None)
         if pid is None:
-            raise ServiceValidationError(f"Unknown playlist: {option}")
-        body = await self._fresh("panel")
-        body["content"] = {"type": "playlist", "id": pid}
-        await self._put_settings("panel", self.coordinator.client.put_panel(body))  # type: ignore[arg-type]
+            raise invalid("unknown_playlist", option=option)
+        await self._patch("panel", {"content": {"type": "playlist", "id": pid}})
 
 
 def _labels(playlists: list[Playlist]) -> dict[str, str]:
@@ -153,17 +157,8 @@ TEMP_UNITS = ["auto", "c", "f"]
 COLON_OPTIONS = ["steady", "blink"]
 
 
-class _LwSelect(PiMatrixEntity, SelectEntity):
-    _lw_device = True
+class _LwSelect(PiMatrixLwEntity, SelectEntity):
     _attr_entity_category = EntityCategory.CONFIG
-
-    @property
-    def _lw(self):
-        return self.coordinator.config_entry.runtime_data.living_window
-
-    @property
-    def available(self) -> bool:
-        return super().available and bool(self._lw.enabled)
 
 
 class LwWorldSelect(_LwSelect, RestoreEntity):
@@ -227,13 +222,13 @@ class LwWorldSelect(_LwSelect, RestoreEntity):
 
     async def async_select_option(self, option: str) -> None:
         if option not in self.options:
-            raise ServiceValidationError(f"Unknown world: {option}")
-        rot = dict(self._lw.settings.get("rotation") or {})
-        if option == ROTATION:
-            rot["mode"] = self._prev_mode
-        else:
-            rot.update(mode="fixed", fixed_world=option)
-        await self._send(self._lw.async_update_settings(rotation=rot))
+            raise invalid("unknown_world", option=option)
+        rot = (
+            {"mode": self._prev_mode}
+            if option == ROTATION
+            else {"mode": "fixed", "fixed_world": option}
+        )
+        await self._send(self._lw.async_patch_settings({"rotation": rot}))
 
 
 class LwTempUnitSelect(_LwSelect):
@@ -247,22 +242,16 @@ class LwTempUnitSelect(_LwSelect):
         return self._lw.settings.get("temp_unit") or "auto"
 
     async def async_select_option(self, option: str) -> None:
-        await self._send(self._lw.async_update_settings(temp_unit=option))
+        await self._send(self._lw.async_patch_settings({"temp_unit": option}))
 
 
-class LwMediaPlayerSelect(PiMatrixEntity, SelectEntity):
+class LwMediaPlayerSelect(LwEntity, SelectEntity):
     """Primary media player: moves it to the front of the configured list."""
-
-    _lw_device = True
 
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
         super().__init__(coordinator, "lw_media_player")
-
-    @property
-    def _lw(self):
-        return self.coordinator.config_entry.runtime_data.living_window
 
     @property
     def options(self) -> list[str]:
@@ -276,7 +265,7 @@ class LwMediaPlayerSelect(PiMatrixEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         players = self._lw.media_players
         if option not in players:
-            raise ServiceValidationError(f"Unknown media player: {option}")
+            raise invalid("unknown_media_player", option=option)
         entry = self.coordinator.config_entry
         self.hass.config_entries.async_update_entry(
             entry,
@@ -328,7 +317,9 @@ class LwGallerySelect(_LwSelect):
         return v if v in self._attr_options else self._default
 
     async def async_select_option(self, option: str) -> None:
-        await self._send(self._lw.async_update_gallery(**{self._field: option}))
+        await self._send(
+            self._lw.async_patch_settings({"gallery": {self._field: option}})
+        )
 
 
 class LwLookSelect(_LwSelect):
@@ -374,8 +365,8 @@ class LwLookSelect(_LwSelect):
 
     async def async_select_option(self, option: str) -> None:
         if option not in self._looks:
-            raise ServiceValidationError(f"Unknown look: {option}")
-        await self._send(self._lw.async_update_gallery(look=option))
+            raise invalid("unknown_look", option=option)
+        await self._send(self._lw.async_patch_settings({"gallery": {"look": option}}))
 
 
 class LwClockColonSelect(_LwSelect):
@@ -390,4 +381,4 @@ class LwClockColonSelect(_LwSelect):
         return self._lw.block("clock").get("colon") or "steady"
 
     async def async_select_option(self, option: str) -> None:
-        await self._send(self._lw.async_update_block("clock", colon=option))
+        await self._send(self._lw.async_patch_settings({"clock": {"colon": option}}))

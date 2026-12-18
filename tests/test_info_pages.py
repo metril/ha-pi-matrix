@@ -8,6 +8,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.pi_matrix.info_pages import (
+    SAVE_DELAY_S,
     async_load_created,
     format_value,
     page_id,
@@ -295,6 +296,10 @@ async def test_created_store_survives_reload(hass, fake_pi):
     hass.states.async_set("sensor.a", "1")
     entry = await start(hass, fake_pi, ["sensor.a"])
     await until(hass, lambda: "ha_sensor_a" in fake_pi.pages)
+    await hass.async_block_till_done()
+    async_fire_time_changed(
+        hass, dt_util.utcnow() + timedelta(seconds=SAVE_DELAY_S + 1)
+    )
     await hass.async_block_till_done()
     assert await async_load_created(hass, entry.entry_id) == {"ha_sensor_a"}
     await hass.config_entries.async_reload(entry.entry_id)

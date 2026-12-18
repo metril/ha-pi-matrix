@@ -37,16 +37,14 @@ async def test_panel_light(hass: HomeAssistant, fake_pi):
     st = hass.states.get("light.matrix_panel")
     assert st.state == "on" and st.attributes["brightness"] == 128
     await svc(hass, "light", "turn_on", "light.matrix_panel", brightness=255)
-    body = calls(fake_pi, "PUT", "/panel")[-1]
-    assert body["brightness"] == 100 and body["content"] == content
-    assert "brightness_cap" not in body
+    assert calls(fake_pi, "PUT", "/panel")[-1] == {"on": True, "brightness": 100}
+    assert fake_pi.state["panel"]["content"] == content
     await until(
         hass,
         lambda: hass.states.get("light.matrix_panel").attributes["brightness"] == 255,
     )
     await svc(hass, "light", "turn_off", "light.matrix_panel")
-    off = calls(fake_pi, "PUT", "/panel")[-1]
-    assert off["on"] is False and "brightness_cap" not in off
+    assert calls(fake_pi, "PUT", "/panel")[-1] == {"on": False}
     await until(hass, lambda: hass.states.get("light.matrix_panel").state == "off")
 
 
@@ -68,9 +66,12 @@ async def test_strip_light(hass: HomeAssistant, fake_pi):
         effect="rainbow",
         rgb_color=[9, 8, 7],
     )
-    body = calls(fake_pi, "PUT", "/strip")[-1]
-    assert body["effect"] == "rainbow" and body["color"] == {"r": 9, "g": 8, "b": 7}
-    assert body["brightness"] == 128
+    assert calls(fake_pi, "PUT", "/strip")[-1] == {
+        "on": True,
+        "effect": "rainbow",
+        "color": {"r": 9, "g": 8, "b": 7},
+    }
+    assert fake_pi.state["strip"]["brightness"] == 128
     await until(
         hass,
         lambda: hass.states.get("light.matrix_strip").attributes["effect"] == "rainbow",
@@ -82,26 +83,18 @@ async def test_fans(hass: HomeAssistant, fake_pi):
     st = hass.states.get("fan.matrix_fan_1")
     assert st.attributes["percentage"] == 30 and st.attributes["preset_mode"] == "auto"
     await svc(hass, "fan", "set_percentage", "fan.matrix_fan_1", percentage=33)
-    assert calls(fake_pi, "GET", "/fans/1")
     assert calls(fake_pi, "PUT", "/fans/1")[-1] == {
-        "mode": {"mode": "manual", "percent": 40},
-        "curve": fake_pi.curve,
+        "mode": {"mode": "manual", "percent": 40}
     }
     await svc(hass, "fan", "set_preset_mode", "fan.matrix_fan_2", preset_mode="auto")
-    assert calls(fake_pi, "PUT", "/fans/2")[-1] == {
-        "mode": {"mode": "auto"},
-        "curve": fake_pi.curve,
-    }
+    assert calls(fake_pi, "PUT", "/fans/2")[-1] == {"mode": {"mode": "auto"}}
     await svc(hass, "fan", "turn_off", "fan.matrix_fan_2")
     assert calls(fake_pi, "PUT", "/fans/2")[-1]["mode"] == {
         "mode": "manual",
         "percent": 0,
     }
     await svc(hass, "fan", "turn_on", "fan.matrix_fan_2")
-    assert calls(fake_pi, "PUT", "/fans/2")[-1] == {
-        "mode": {"mode": "auto"},
-        "curve": fake_pi.curve,
-    }
+    assert calls(fake_pi, "PUT", "/fans/2")[-1] == {"mode": {"mode": "auto"}}
 
 
 async def test_fans_null_unavailable(hass: HomeAssistant, fake_pi):
@@ -171,10 +164,8 @@ async def test_power_limiter_switch(hass: HomeAssistant, fake_pi):
     ent = "switch.matrix_power_limiter"
     assert hass.states.get(ent).state == "on"
     await svc(hass, "switch", "turn_off", ent)
-    assert calls(fake_pi, "PUT", "/power")[-1] == {
-        "j1_budget_a": 7.0,
-        "limiter_enabled": False,
-    }
+    assert calls(fake_pi, "PUT", "/power")[-1] == {"limiter_enabled": False}
+    assert fake_pi.state["power_settings"]["j1_budget_a"] == 7.0
     await until(hass, lambda: hass.states.get(ent).state == "off")
     await svc(hass, "switch", "turn_on", ent)
     assert calls(fake_pi, "PUT", "/power")[-1]["limiter_enabled"] is True
@@ -188,10 +179,7 @@ async def test_panel_reinit_switch(hass: HomeAssistant, fake_pi):
     ent = "switch.matrix_panel_re_setup"
     assert hass.states.get(ent).state == "on"
     await svc(hass, "switch", "turn_off", ent)
-    assert calls(fake_pi, "PUT", "/power")[-1] == {
-        "j1_budget_a": 7.0,
-        "panel_reinit": False,
-    }
+    assert calls(fake_pi, "PUT", "/power")[-1] == {"panel_reinit": False}
     await until(hass, lambda: hass.states.get(ent).state == "off")
     await svc(hass, "switch", "turn_on", ent)
     assert calls(fake_pi, "PUT", "/power")[-1]["panel_reinit"] is True
@@ -248,9 +236,11 @@ async def test_back_to_back_calls_both_stick(hass: HomeAssistant, fake_pi):
     fake_pi.push_delay = 0.1
     await svc(hass, "select", "select_option", "select.matrix_playlist", option="Day")
     await svc(hass, "light", "turn_on", "light.matrix_panel", brightness=255)
-    last = calls(fake_pi, "PUT", "/panel")[-1]
-    assert last["content"] == {"type": "playlist", "id": "a"}
-    assert last["brightness"] == 100
+    assert [b for b in calls(fake_pi, "PUT", "/panel")] == [
+        {"content": {"type": "playlist", "id": "a"}},
+        {"on": True, "brightness": 100},
+    ]
+    assert fake_pi.state["panel"]["content"] == {"type": "playlist", "id": "a"}
     await until(hass, lambda: not fake_pi._tasks)
 
 
@@ -297,8 +287,7 @@ async def test_brightness_cap_number(hass: HomeAssistant, fake_pi):
     assert hass.states.get(entity_id).state == "50"
     assert er.async_get(hass).async_get(entity_id).entity_category == "config"
     await svc(hass, "number", "set_value", entity_id, value=70)
-    body = calls(fake_pi, "PUT", "/panel")[-1]
-    assert body["brightness_cap"] == 70 and body["brightness"] == 50
+    assert calls(fake_pi, "PUT", "/panel")[-1] == {"brightness_cap": 70}
     await until(hass, lambda: hass.states.get(entity_id).state == "70")
 
 
@@ -328,7 +317,9 @@ async def test_select_refreshes_after_revision_reset(hass: HomeAssistant, fake_p
     )
 
 
-async def test_light_ignores_stale_cache(hass: HomeAssistant, fake_pi):
+async def test_light_ignores_stale_cache_on_a_legacy_unit(hass: HomeAssistant, fake_pi):
+    """Without `settings_patch` the current object is read fresh before the full PUT."""
+    fake_pi.settings_patch = False
     a = {"type": "page", "id": "a"}
     b = {"type": "playlist", "id": "b"}
     fake_pi.state["panel"] = {"on": False, "brightness": 50, "content": a}

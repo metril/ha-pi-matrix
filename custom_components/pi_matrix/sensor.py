@@ -66,6 +66,7 @@ def _power_limit(data: Any) -> StateType:
 @dataclass(frozen=True, kw_only=True)
 class PiMatrixSensorDescription(SensorEntityDescription):
     value_fn: Callable[[Any], StateType]
+    keys: frozenset[str] = frozenset({"stats"})
 
 
 SENSORS: tuple[PiMatrixSensorDescription, ...] = (
@@ -75,6 +76,7 @@ SENSORS: tuple[PiMatrixSensorDescription, ...] = (
         native_unit_of_measurement=REVOLUTIONS_PER_MINUTE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=_fan_rpm(0),
+        keys=frozenset({"fans"}),
     ),
     PiMatrixSensorDescription(
         key="fan_2_rpm",
@@ -82,6 +84,7 @@ SENSORS: tuple[PiMatrixSensorDescription, ...] = (
         native_unit_of_measurement=REVOLUTIONS_PER_MINUTE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=_fan_rpm(1),
+        keys=frozenset({"fans"}),
     ),
     PiMatrixSensorDescription(
         key="temperature",
@@ -137,6 +140,7 @@ SENSORS: tuple[PiMatrixSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=_power_limit,
+        keys=frozenset({"power"}),
     ),
 )
 
@@ -162,6 +166,7 @@ class PiMatrixSensor(PiMatrixEntity, SensorEntity):
     def __init__(
         self, coordinator: PiMatrixCoordinator, description: PiMatrixSensorDescription
     ) -> None:
+        self._data_keys = description.keys
         super().__init__(coordinator, description.key)
         self.entity_description = description
 
@@ -175,6 +180,7 @@ class TimeSourceSensor(PiMatrixEntity, SensorEntity):
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _data_keys = frozenset({"time"})
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
         super().__init__(coordinator, "time_source")

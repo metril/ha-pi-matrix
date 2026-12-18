@@ -1,9 +1,11 @@
 """Config flow tests."""
 
 from ipaddress import ip_address
+from types import SimpleNamespace
 
 import pytest
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
@@ -250,3 +252,60 @@ async def test_malformed_code_not_sent(hass: HomeAssistant, fake_pi):
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": "12ab"})
     assert r["errors"] == {"base": "invalid_code"}
     assert ("POST", "/pair") not in [(c[0], c[1]) for c in fake_pi.calls]
+
+
+def loaded_entry(hass, connected):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="unit-0001",
+        data={"host": "192.0.2.9", "port": 8080, "token": TOKEN},
+    )
+    entry.add_to_hass(hass)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    entry.runtime_data = SimpleNamespace(
+        coordinator=SimpleNamespace(connected=connected)
+    )
+    return entry
+
+
+async def test_zeroconf_does_not_repoint_a_connected_unit(hass: HomeAssistant, fake_pi):
+    entry = loaded_entry(hass, connected=True)
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_ZEROCONF},
+        data=zc(port=fake_pi.port),
+    )
+    assert r["type"] is FlowResultType.ABORT
+    assert r["reason"] == "already_configured"
+    assert entry.data["host"] == "192.0.2.9"
+    assert entry.data["port"] == 8080
+
+
+async def test_zeroconf_repoints_a_disconnected_unit(hass: HomeAssistant, fake_pi):
+    entry = loaded_entry(hass, connected=False)
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_ZEROCONF},
+        data=zc(port=fake_pi.port),
+    )
+    assert r["reason"] == "already_configured"
+    assert entry.data["host"] == "127.0.0.1"
+    assert entry.data["port"] == fake_pi.port
+
+
+async def test_malformed_health_reply_is_cannot_connect(hass: HomeAssistant, fake_pi):
+    fake_pi.fail_next("/health", 200, [])
+    r = await start_user(hass, fake_pi)
+    assert r["type"] is FlowResultType.FORM
+    assert r["errors"] == {"base": "cannot_connect"}
+
+
+async def test_host_with_a_path_is_rejected(hass: HomeAssistant, fake_pi):
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {"host": "127.0.0.1/api?x=", "port": fake_pi.port}
+    )
+    assert r["errors"] == {"base": "invalid_host"}
+    assert not fake_pi.calls

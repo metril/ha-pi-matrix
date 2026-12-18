@@ -24,6 +24,7 @@ PARALLEL_UPDATES = 0
 class PiMatrixBinaryDescription(BinarySensorEntityDescription):
     value_fn: Callable[[Any], bool | None]
     available_fn: Callable[[Any], bool] = lambda data: True
+    keys: frozenset[str] = frozenset({"stats"})
 
 
 def _stat(key: str) -> Callable[[Any], bool | None]:
@@ -79,6 +80,7 @@ BINARY_SENSORS: tuple[PiMatrixBinaryDescription, ...] = (
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=_fan_fault(0),
         available_fn=_fans_present,
+        keys=frozenset({"fans"}),
     ),
     PiMatrixBinaryDescription(
         key="fan_2_problem",
@@ -86,6 +88,7 @@ BINARY_SENSORS: tuple[PiMatrixBinaryDescription, ...] = (
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=_fan_fault(1),
         available_fn=_fans_present,
+        keys=frozenset({"fans"}),
     ),
 )
 
@@ -105,6 +108,7 @@ class PiMatrixBinarySensor(PiMatrixEntity, BinarySensorEntity):
     def __init__(
         self, coordinator: PiMatrixCoordinator, description: PiMatrixBinaryDescription
     ) -> None:
+        self._data_keys = description.keys
         super().__init__(coordinator, description.key)
         self.entity_description = description
 
