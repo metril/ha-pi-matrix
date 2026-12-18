@@ -2118,3 +2118,36 @@ async def test_existing_lw_entity_id_not_renamed(hass: HomeAssistant, fake_pi):
         ents.async_get_entity_id("switch", "pi_matrix", "unit-0001_living_window")
         == "switch.custom_name"
     )
+
+
+async def test_unit_side_settings_change_is_picked_up(
+    hass: HomeAssistant, fake_pi, monkeypatch
+):
+    from custom_components.pi_matrix import living_window as lwmod
+
+    now = [1000.0]
+    monkeypatch.setattr(lwmod, "_mono", lambda: now[0])
+    entry = await start(hass, fake_pi)
+    sw = "switch.matrix_living_window_enabled"
+    assert hass.states.get(sw).state == "off"
+    fake_pi.lw_settings["enabled"] = True  # changed on the unit
+    coord = entry.runtime_data.coordinator
+    # inside the throttle window: nothing is read
+    now[0] += lwmod.SETTINGS_REFRESH_S - 1
+    coord.async_update_listeners()
+    await hass.async_block_till_done()
+    assert hass.states.get(sw).state == "off"
+    now[0] += 2
+    coord.async_update_listeners()
+    await until(hass, lambda: hass.states.get(sw).state == "on")
+    # a failing read keeps the last value
+    fake_pi.lw_settings["enabled"] = False
+    now[0] += lwmod.SETTINGS_REFRESH_S + 1
+
+    async def boom():
+        raise PiMatrixError("down")
+
+    monkeypatch.setattr(entry.runtime_data.living_window._client, "lw_settings", boom)
+    coord.async_update_listeners()
+    await hass.async_block_till_done()
+    assert hass.states.get(sw).state == "on"
