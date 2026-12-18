@@ -106,6 +106,7 @@ class LwAges(TypedDict):
     media: NotRequired[int | None]
     night_force: NotRequired[int | None]
     printer: NotRequired[int | None]
+    ride: NotRequired[int | None]
     site: NotRequired[int | None]
     vacuum: NotRequired[int | None]
     washer: NotRequired[int | None]
@@ -343,6 +344,22 @@ class LwRev(TypedDict):
     rev: int
 
 
+class LwRide(TypedDict):
+    active: NotRequired[bool | None]
+    cadence_rpm: NotRequired[float | None]
+    distance_km: NotRequired[float | None]
+    est_ftp_w: NotRequired[int | None]
+    kcal: NotRequired[float | None]
+    peak_w: NotRequired[float | None]
+    speed_kph: NotRequired[float | None]
+    started: NotRequired[str | None]
+    watts: NotRequired[float | None]
+
+
+class LwRideSettings(TypedDict):
+    ftp_w: NotRequired[int]
+
+
 type LwRotationMode = Literal["fixed", "daily_shuffle", "season", "random_loop"]
 
 
@@ -360,6 +377,7 @@ class LwSite(TypedDict):
 
 class LwStatus(TypedDict):
     brightness_scale: float
+    est_ftp_w: NotRequired[int | None]
     event: NotRequired[str | None]
     p0: NotRequired[list[str]]
     p1: NotRequired[list[str]]
@@ -798,6 +816,7 @@ class LwSettings(TypedDict):
     images: NotRequired[LwImages]
     mosaic: NotRequired[LwMosaic]
     night: NotRequired[LwNight]
+    ride: NotRequired[LwRideSettings]
     rotation: NotRequired[LwRotation]
     site: NotRequired[LwSite | None]
     temp_unit: NotRequired[LwTempUnit]
@@ -815,6 +834,7 @@ class LwSnapshot(TypedDict):
     media: NotRequired[LwMedia | None]
     night_force: NotRequired[bool | None]
     printer: NotRequired[LwPrinter | None]
+    ride: NotRequired[LwRide | None]
     site: NotRequired[LwSite | None]
     units: NotRequired[LwUnits | None]
     vacuum: NotRequired[LwVacuum | None]
@@ -838,6 +858,7 @@ class LwStateView(TypedDict):
     night_force: NotRequired[bool | None]
     printer: NotRequired[LwPrinter | None]
     rev: int
+    ride: NotRequired[LwRide | None]
     site: NotRequired[LwSite | None]
     status: NotRequired[LwStatus | None]
     vacuum: NotRequired[LwVacuum | None]

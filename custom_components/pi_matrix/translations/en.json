@@ -269,6 +269,9 @@
       },
       "power_limit": {
         "name": "Brightness limit"
+      },
+      "lw_ride_est_ftp_w": {
+        "name": "Estimated FTP"
       }
     },
     "binary_sensor": {
@@ -370,6 +373,9 @@
       },
       "lw_pause_minutes": {
         "name": "Pause events length"
+      },
+      "lw_ride_ftp_w": {
+        "name": "Ride FTP"
       }
     },
     "time": {
@@ -461,7 +467,17 @@
           "lw_vacuum_progress": "Vacuum cleaning progress",
           "lw_vacuum_room": "Vacuum current room",
           "lw_vacuum_error": "Vacuum error",
-          "lw_vacuum_dock_error": "Vacuum dock error"
+          "lw_vacuum_dock_error": "Vacuum dock error",
+          "lw_ride_active": "Ride active",
+          "lw_ride_power": "Ride power",
+          "lw_ride_cadence": "Ride cadence",
+          "lw_ride_speed": "Ride speed",
+          "lw_ride_distance": "Ride distance",
+          "lw_ride_calories": "Ride calories",
+          "lw_ride_started": "Ride start time",
+          "lw_ride_peak": "Ride peak power",
+          "lw_ride_final_distance": "Ride final distance",
+          "lw_ride_final_calories": "Ride final calories"
         },
         "data_description": {
           "lw_washer_state": "Enum sensor: off, idle, starting, running, paused, user_paused, ending, finished.",
@@ -483,7 +499,14 @@
           "lw_vacuum": "Vacuum entity: docked, cleaning, returning, idle, paused, error.",
           "lw_vacuum_status": "Enum sensor: cleaning, segment cleaning, returning, charging, emptying the bin, washing the mop, error, paused.",
           "lw_vacuum_error": "Shown while it is not none or ok.",
-          "lw_vacuum_dock_error": "Shown while it is not none or ok."
+          "lw_vacuum_dock_error": "Shown while it is not none or ok.",
+          "lw_ride_active": "Boolean helper or binary sensor that is on while riding. Only this decides whether a ride is on.",
+          "lw_ride_speed": "Converted to km/h from the sensor's own unit (mph is fine).",
+          "lw_ride_distance": "Converted to km from the sensor's own unit (mi is fine).",
+          "lw_ride_started": "Date and time helper, read only while a ride is on (it need not be reset).",
+          "lw_ride_peak": "Optional. Used as the summary maximum when no power was sampled.",
+          "lw_ride_final_distance": "Optional number helper holding the total when the ride ends, because the live sensor reads unknown by then.",
+          "lw_ride_final_calories": "Optional number helper holding the total when the ride ends."
         }
       },
       "pages": {

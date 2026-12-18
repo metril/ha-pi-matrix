@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.44"
+    "version": "0.1.45"
   },
   "servers": [
     {
@@ -3549,6 +3549,14 @@
             "format": "int64",
             "minimum": 0
           },
+          "ride": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
           "site": {
             "type": [
               "integer",
@@ -4844,6 +4852,99 @@
           }
         }
       },
+      "LwRide": {
+        "type": "object",
+        "description": "Stationary bike. `active` alone decides whether a ride is on (idle sensors read unknown, which\nis null here, never 0). Speed and distance are metric; the unit converts for display. `started`\nis trusted only while `active`. On the falling edge `distance_km` and `kcal` carry the final\nvalues. The block expires after 10 s, so HA refreshes it every 4 s while a ride is on.",
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
+          },
+          "cadence_rpm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "distance_km": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "est_ftp_w": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Read only (ignored on input): estimated FTP of the current or last ride, the best 20\nminute average times 0.95; null until a ride has lasted 20 minutes.",
+            "default": null,
+            "minimum": 0
+          },
+          "kcal": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "peak_w": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Recent peak power; the summary's maximum when no samples were taken.",
+            "default": null
+          },
+          "speed_kph": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "started": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RFC 3339 start of the ride; read only while `active`.",
+            "default": null
+          },
+          "watts": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          }
+        }
+      },
+      "LwRideSettings": {
+        "type": "object",
+        "description": "Ride scene settings.",
+        "properties": {
+          "ftp_w": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Functional threshold power in watts (50-1000, default 200). Power zones are fractions of it.",
+            "default": 200,
+            "minimum": 0
+          }
+        }
+      },
       "LwRotation": {
         "type": "object",
         "properties": {
@@ -5085,6 +5186,13 @@
               "start": "21:30"
             }
           },
+          "ride": {
+            "$ref": "#/components/schemas/LwRideSettings",
+            "description": "Ride scene settings. Omitted from settings.json while default.",
+            "default": {
+              "ftp_w": 200
+            }
+          },
           "rotation": {
             "$ref": "#/components/schemas/LwRotation",
             "description": "Which world the weather scene shows. Omitted from settings.json while default.",
@@ -5302,6 +5410,18 @@
             ],
             "default": null
           },
+          "ride": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwRide",
+                "description": "The stationary bike shown by the Ride scene; `null` clears it. Expires after 10 s."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "site": {
             "oneOf": [
               {
@@ -5497,6 +5617,17 @@
             "format": "int64",
             "minimum": 0
           },
+          "ride": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwRide",
+                "description": "The stored ride block; `est_ftp_w` is the unit's estimate for the current or last ride\n(present even after the block has expired)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "site": {
             "oneOf": [
               {
@@ -5563,6 +5694,15 @@
           "brightness_scale": {
             "type": "number",
             "format": "float"
+          },
+          "est_ftp_w": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Estimated FTP of the current or last ride, watts: the best 20 minute average times 0.95.\nNull until a ride has lasted 20 minutes.",
+            "minimum": 0
           },
           "event": {
             "type": [

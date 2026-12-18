@@ -20,6 +20,8 @@ from custom_components.pi_matrix.living_window import (
     FORECAST_EVERY,
     FULL_EVERY,
     KEEPALIVE_EVERY,
+    RIDE_END_READ_S,
+    RIDE_KEEPALIVE_EVERY,
     art_key,
     assign_labels,
     calendar_block,
@@ -32,6 +34,7 @@ from custom_components.pi_matrix.living_window import (
     media_block,
     pick_player,
     printer_block,
+    ride_block,
     vacuum_block,
     washer_block,
     weather_block,
@@ -1787,4 +1790,223 @@ async def test_options_flow_printer_and_vacuum_roles(hass: HomeAssistant, fake_p
     res = await save(hass, res)
     assert res["data"]["lw_printer_thumbnail"] == "image.test_pr_thumb"
     assert res["data"]["lw_vacuum_dock_error"] == "sensor.test_vac_dock_error"
+    await hass.async_block_till_done()
+
+
+# M6: ride (generic ids) ---------------------------------------------------------
+
+R_ = {
+    "lw_ride_active": "input_boolean.test_riding",
+    "lw_ride_power": "sensor.test_bike_power",
+    "lw_ride_cadence": "sensor.test_bike_cadence",
+    "lw_ride_speed": "sensor.test_bike_speed",
+    "lw_ride_distance": "sensor.test_bike_distance",
+    "lw_ride_calories": "sensor.test_bike_calories",
+    "lw_ride_started": "input_datetime.test_ride_started",
+    "lw_ride_peak": "sensor.test_bike_peak",
+    "lw_ride_final_distance": "input_number.test_final_distance",
+    "lw_ride_final_calories": "input_number.test_final_calories",
+}
+
+
+def ride_states(active="on", **over):
+    cfg = {
+        "active": (active, {}),
+        "power": ("212", {"unit_of_measurement": "W"}),
+        "cadence": ("90", {"unit_of_measurement": "rpm"}),
+        "speed": ("20.1", {"unit_of_measurement": "mph"}),
+        "distance": ("13.2", {"unit_of_measurement": "mi"}),
+        "calories": ("340", {"unit_of_measurement": "kcal"}),
+        "started": ("2030-06-15 11:00:00", {}),
+        "peak": ("401", {"unit_of_measurement": "W"}),
+        "final_distance": ("0", {"unit_of_measurement": "mi"}),
+        "final_calories": ("0", {}),
+    }
+    cfg.update(over)
+    return {k: S(R_[f"lw_ride_{k}"], v[0], **v[1]) for k, v in cfg.items()}
+
+
+def ride_of(st):
+    return ride_block(
+        *(
+            st[k]
+            for k in (
+                "active",
+                "power",
+                "cadence",
+                "speed",
+                "distance",
+                "calories",
+                "started",
+                "peak",
+                "final_distance",
+                "final_calories",
+            )
+        )
+    )
+
+
+def test_ride_block_converts_units_and_reads_started_only_while_active():
+    blk = ride_of(ride_states())
+    assert blk["active"] is True
+    assert (blk["watts"], blk["cadence_rpm"], blk["kcal"], blk["peak_w"]) == (
+        212.0,
+        90.0,
+        340.0,
+        401.0,
+    )
+    # mph and mi are converted by the entity's unit, not assumed.
+    assert blk["speed_kph"] == 32.3 and blk["distance_km"] == 21.2
+    want = dt_util.as_utc(dt_util.parse_datetime("2030-06-15 11:00:00"))
+    assert blk["started"] == want.strftime("%Y-%m-%dT%H:%M:%SZ")
+    # Metric sensors pass through.
+    km = ride_states(
+        speed=("30", {"unit_of_measurement": "km/h"}),
+        distance=("5", {"unit_of_measurement": "km"}),
+    )
+    blk = ride_of(km)
+    assert (blk["speed_kph"], blk["distance_km"]) == (30.0, 5.0)
+    # Off: the never-reset start is not sent.
+    assert "started" not in ride_of(ride_states("off"))
+
+
+def test_ride_unknown_and_unavailable_become_null_not_zero():
+    idle = ride_states(
+        "off",
+        power=("unknown", {}),
+        cadence=("unavailable", {}),
+        speed=("unknown", {"unit_of_measurement": "mph"}),
+        distance=("unknown", {"unit_of_measurement": "mi"}),
+        calories=("unknown", {}),
+        peak=("unknown", {}),
+    )
+    blk = ride_of(idle)
+    assert blk == {
+        "active": False,
+        "watts": None,
+        "cadence_rpm": None,
+        "speed_kph": None,
+        "distance_km": None,
+        "kcal": None,
+        "peak_w": None,
+    }
+
+
+def test_ride_active_comes_only_from_the_flag():
+    # Power flowing while the flag is off is not a ride; the flag on with no power is.
+    assert ride_of(ride_states("off"))["active"] is False
+    assert ride_of(ride_states("on", power=("unknown", {})))["active"] is True
+    assert ride_of(ride_states("unavailable")) is None
+    assert ride_of(ride_states("unknown")) is None
+    none = {k: None for k in ride_states()}
+    assert ride_of(none) is None
+
+
+def test_ride_finals_replace_live_values_when_the_flag_goes_off():
+    st = ride_states(
+        "off",
+        distance=("unknown", {"unit_of_measurement": "mi"}),
+        calories=("unknown", {}),
+        final_distance=("13.2", {"unit_of_measurement": "mi"}),
+        final_calories=("612", {}),
+    )
+    blk = ride_of(st)
+    assert (blk["distance_km"], blk["kcal"]) == (21.2, 612.0)
+    # The final distance borrows the live sensor's unit when it has none.
+    st = ride_states("off", final_distance=("13.2", {}), final_calories=("0", {}))
+    assert ride_of(st)["distance_km"] == 21.2
+    # Zero means not set yet: the live values stay.
+    assert ride_of(ride_states("off"))["kcal"] == 340.0
+    # While riding the finals are ignored.
+    st = ride_states("on", final_calories=("612", {}))
+    assert ride_of(st)["kcal"] == 340.0
+
+
+def set_ride(hass, active="on", **over):
+    for st in ride_states(active, **over).values():
+        hass.states.async_set(st.entity_id, st.state, st.attributes)
+
+
+async def test_ride_keepalive_every_4_s_while_active_and_est_ftp_sensor(
+    hass: HomeAssistant, fake_pi
+):
+    fake_pi.lw_settings["enabled"] = True
+    set_ride(hass)
+    await start(hass, fake_pi, R_)
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    put = calls(fake_pi, "PUT", "/lw/state")[0]["ride"]
+    assert put["active"] is True and put["speed_kph"] == 32.3
+    n = len(patches(fake_pi, "ride"))
+    for i in range(1, 4):
+        fire(hass, RIDE_KEEPALIVE_EVERY.total_seconds() * i + 0.1)
+        await until(hass, lambda i=i: len(patches(fake_pi, "ride")) >= n + i)
+    assert all(b["active"] is True for b in patches(fake_pi, "ride")[n:])
+
+    # The estimate is read when the ride ends and shows on the sensor.
+    fake_pi.lw_est_ftp = 214
+    set_ride(
+        hass,
+        "off",
+        power=("unknown", {}),
+        distance=("unknown", {"unit_of_measurement": "mi"}),
+        final_distance=("13.2", {"unit_of_measurement": "mi"}),
+        final_calories=("612", {}),
+    )
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: patches(fake_pi, "ride")[-1]["active"] is False)
+    last = patches(fake_pi, "ride")[-1]
+    assert (last["distance_km"], last["kcal"]) == (21.2, 612.0)
+    fire(hass, DEBOUNCE_S + RIDE_END_READ_S + 0.5)
+    await until(hass, lambda: calls(fake_pi, "GET", "/lw/state"))
+    reg = er.async_get(hass)
+    eid = reg.async_get_entity_id("sensor", "pi_matrix", "unit-0001_lw_ride_est_ftp_w")
+    assert eid
+    await until(hass, lambda: hass.states.get(eid).state == "214")
+
+    # No more keepalives once the flag is off.
+    k = len(patches(fake_pi, "ride"))
+    fire(hass, 3 * RIDE_KEEPALIVE_EVERY.total_seconds())
+    await hass.async_block_till_done()
+    assert len(patches(fake_pi, "ride")) == k
+
+
+async def test_ride_nothing_while_disabled(hass: HomeAssistant, fake_pi):
+    fake_pi.lw_settings["enabled"] = False
+    set_ride(hass)
+    await start(hass, fake_pi, R_)
+    set_ride(hass, "off")
+    fire(hass, DEBOUNCE_S + 0.1)
+    fire(hass, RIDE_KEEPALIVE_EVERY.total_seconds() + 1)
+    await hass.async_block_till_done()
+    assert calls(fake_pi, "PUT", "/lw/state") == []
+    assert calls(fake_pi, "PATCH", "/lw/state") == []
+    assert calls(fake_pi, "GET", "/lw/state") == []
+
+
+async def test_ride_ftp_number_writes_the_ride_setting(hass: HomeAssistant, fake_pi):
+    fake_pi.lw_settings["enabled"] = True
+    entry = await start(hass, fake_pi, {})
+    reg = er.async_get(hass)
+    eid = reg.async_get_entity_id("number", "pi_matrix", "unit-0001_lw_ride_ftp_w")
+    assert eid and hass.states.get(eid).state == "200"
+    assert reg.async_get(eid).disabled_by is None
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": eid, "value": 245}, blocking=True
+    )
+    assert fake_pi.lw_settings["ride"] == {"ftp_w": 245}
+    assert entry.runtime_data.living_window.block("ride")["ftp_w"] == 245
+
+
+async def test_options_flow_ride_roles(hass: HomeAssistant, fake_pi):
+    entry = await start(hass, fake_pi, {})
+    res = await goto(hass, entry, "living_window", "lw_roles")
+    keys = {str(k): v for k, v in res["data_schema"].schema.items()}
+    assert set(R_) <= set(keys)
+    assert keys["lw_ride_active"].config["domain"] == ["input_boolean", "binary_sensor"]
+    assert keys["lw_ride_started"].config["domain"] == ["input_datetime"]
+    assert keys["lw_ride_final_distance"].config["domain"] == ["input_number"]
+    assert keys["lw_ride_power"].config["domain"] == ["sensor"]
+    res = await hass.config_entries.options.async_configure(res["flow_id"], R_)
+    res = await save(hass, res)
+    assert res["data"]["lw_ride_active"] == "input_boolean.test_riding"
     await hass.async_block_till_done()
