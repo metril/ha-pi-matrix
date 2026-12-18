@@ -166,13 +166,21 @@ async def test_options_flow(hass, fake_pi):
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     res = await hass.config_entries.options.async_init(entry.entry_id)
-    assert res["step_id"] == "init"
+    assert res["type"] == "menu" and res["step_id"] == "init"
+    assert res["menu_options"] == ["pages", "save"]  # no Living Window on this unit
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"], {"next_step_id": "pages"}
+    )
     res = await hass.config_entries.options.async_configure(
         res["flow_id"], {"info_entities": [f"sensor.s{i}" for i in range(65)]}
     )
     assert res["errors"] == {"info_entities": "too_many_entities"}
     res = await hass.config_entries.options.async_configure(
         res["flow_id"], {"info_entities": ["sensor.a"]}
+    )
+    assert res["type"] == "menu"
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"], {"next_step_id": "save"}
     )
     assert res["type"] == "create_entry"
     assert entry.options == {"info_entities": ["sensor.a"]}

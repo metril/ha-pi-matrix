@@ -79,22 +79,7 @@ from .const import (
 CONF_TOKEN = "token"
 CONF_CODE = "code"
 CLIENT_NAME = "Home Assistant"
-CONF_LW_EDIT_ROTATION = "lw_edit_rotation"
-TIME_KEYS = (CONF_LW_TIME_PRIMARY, CONF_LW_TIME_BACKUP, CONF_LW_DHCP_BACKUPS)
-CONF_LW_EDIT_ROLES = "lw_edit_roles"
-# Settings that live on the unit: never stored in the entry options (the key above all).
-MOSAIC_KEYS = (
-    CONF_LW_MOSAIC_URL,
-    CONF_LW_MOSAIC_GROUP,
-    CONF_LW_MOSAIC_ENDPOINT,
-    CONF_LW_MOSAIC_KEY,
-    CONF_LW_GAL_PALETTE,
-    CONF_LW_GAL_DITHER,
-    CONF_LW_GAL_AUTO_LEVELS,
-    CONF_LW_GAL_PORTRAIT,
-    CONF_LW_IMAGE_HOSTS,
-)
-INIT_ONLY_KEYS = (*TIME_KEYS, *MOSAIC_KEYS, CONF_LW_EDIT_ROTATION, CONF_LW_EDIT_ROLES)
+
 MAX_ROLE_LIST = 8
 # role key -> (entity domains or None for any, multiple)
 LW_ROLES: dict[str, tuple[list[str] | None, bool]] = {
@@ -133,20 +118,209 @@ CODE_SCHEMA = vol.Schema({vol.Required(CONF_CODE): str})
 
 
 class PiMatrixOptionsFlow(OptionsFlowWithReload):
-    """Info pages entities and Living Window settings."""
+    """Menu: page data, Living Window, System.
+
+    Each step merges into `_pending`; "Save and close" stores it. Settings that
+    live on the unit (Mosaic, gallery, time servers) are written to it directly.
+    """
 
     _pending: dict[str, Any]
-    _edit_roles: bool = False
     _label_max: dict[str, int]
 
-    async def _finish(self) -> ConfigFlowResult:
-        if self._edit_roles:
-            return await self.async_step_lw_roles()
-        return self.async_create_entry(data=self._pending)
+    def _lw(self):
+        if self.config_entry.state is not ConfigEntryState.LOADED:
+            return None
+        return self.config_entry.runtime_data.living_window
+
+    def _ensure_pending(self) -> dict[str, Any]:
+        if not hasattr(self, "_pending"):
+            self._pending = dict(self.config_entry.options)
+        return self._pending
+
+    async def _refresh(self, lw: Any) -> dict[str, str]:
+        try:
+            await lw.async_refresh_settings()
+        except PiMatrixError:
+            return {"base": "cannot_connect"}
+        return {}
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        self._ensure_pending()
+        options = ["pages"]
+        if self._lw() is not None:
+            options += ["living_window", "system"]
+        options.append("save")
+        return self.async_show_menu(step_id="init", menu_options=options)
+
+    async def async_step_save(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return self.async_create_entry(data=self._ensure_pending())
+
+    async def async_step_pages(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        pending = self._ensure_pending()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if len(user_input[CONF_INFO_ENTITIES]) > MAX_INFO_ENTITIES:
+                errors[CONF_INFO_ENTITIES] = "too_many_entities"
+            else:
+                pending[CONF_INFO_ENTITIES] = user_input[CONF_INFO_ENTITIES]
+                return await self.async_step_init()
+        cur = user_input or pending
+        return self.async_show_form(
+            step_id="pages",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        CONF_INFO_ENTITIES, default=cur.get(CONF_INFO_ENTITIES, [])
+                    ): EntitySelector(EntitySelectorConfig(multiple=True))
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_living_window(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        lw = self._lw()
+        if lw is None:
+            return await self.async_step_init()
+        options = ["lw_basics"]
+        if lw.enabled:
+            options.append("lw_mosaic")
+        options += ["rotation", "lw_roles", "init"]
+        return self.async_show_menu(step_id="living_window", menu_options=options)
+
+    async def async_step_lw_basics(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        pending = self._ensure_pending()
+        if user_input is not None:
+            for key in (CONF_LW_WEATHER, CONF_LW_LIGHTS, CONF_LW_MEDIA_PLAYERS):
+                if key in user_input:
+                    pending[key] = user_input[key]
+                else:
+                    pending.pop(key, None)
+            return await self.async_step_living_window()
+        cur = pending
+        return self.async_show_form(
+            step_id="lw_basics",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        CONF_LW_WEATHER,
+                        description={"suggested_value": cur.get(CONF_LW_WEATHER)},
+                    ): EntitySelector(EntitySelectorConfig(domain="weather")),
+                    vol.Optional(
+                        CONF_LW_LIGHTS,
+                        description={"suggested_value": cur.get(CONF_LW_LIGHTS)},
+                    ): EntitySelector(
+                        EntitySelectorConfig(domain=["light", "binary_sensor"])
+                    ),
+                    vol.Optional(
+                        CONF_LW_MEDIA_PLAYERS,
+                        default=cur.get(CONF_LW_MEDIA_PLAYERS, []),
+                    ): EntitySelector(
+                        EntitySelectorConfig(domain="media_player", multiple=True)
+                    ),
+                }
+            ),
+        )
+
+    async def async_step_lw_mosaic(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        lw = self._lw()
+        if lw is None or not lw.enabled:
+            return await self.async_step_init()
+        errors: dict[str, str] = {}
+        if user_input is None:
+            errors = await self._refresh(lw)
+        else:
+            errors = await self._save_mosaic(lw, user_input)
+            if not errors:
+                return await self.async_step_living_window()
+        mo = lw.mosaic_settings()
+        text = TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT))
+        multi = TextSelector(TextSelectorConfig(multiple=True))
+        fields: dict[Any, Any] = {
+            vol.Optional(CONF_LW_MOSAIC_URL, default=mo["base_url"]): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.URL)
+            ),
+            vol.Optional(CONF_LW_MOSAIC_GROUP, default=mo["group_id"]): text,
+            vol.Optional(CONF_LW_MOSAIC_ENDPOINT, default=mo["endpoint_id"]): text,
+            vol.Optional(CONF_LW_MOSAIC_KEY): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.PASSWORD)
+            ),
+            vol.Optional(CONF_LW_GAL_PALETTE, default=mo["palette"]): SelectSelector(
+                SelectSelectorConfig(
+                    options=GALLERY_PALETTES,
+                    translation_key="gallery_palette",
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Optional(CONF_LW_GAL_DITHER, default=mo["dither"]): SelectSelector(
+                SelectSelectorConfig(
+                    options=GALLERY_DITHERS,
+                    translation_key="gallery_dither",
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Optional(CONF_LW_GAL_PORTRAIT, default=mo["portrait"]): SelectSelector(
+                SelectSelectorConfig(
+                    options=GALLERY_PORTRAITS,
+                    translation_key="gallery_portrait",
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Optional(CONF_LW_GAL_AUTO_LEVELS, default=mo["auto_levels"]): bool,
+            vol.Optional(CONF_LW_IMAGE_HOSTS, default=mo["hosts"]): multi,
+        }
+        return self.async_show_form(
+            step_id="lw_mosaic", data_schema=vol.Schema(fields), errors=errors
+        )
+
+    async def async_step_system(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        lw = self._lw()
+        if lw is None:
+            return await self.async_step_init()
+        errors: dict[str, str] = {}
+        if user_input is None:
+            errors = await self._refresh(lw)
+        else:
+            errors = await self._save_time(lw, user_input)
+            if not errors:
+                return await self.async_step_init()
+        t = lw.time_settings()
+        cur = user_input or {}
+        multi = TextSelector(TextSelectorConfig(multiple=True))
+        fields: dict[Any, Any] = {
+            vol.Optional(
+                CONF_LW_TIME_PRIMARY,
+                default=cur.get(CONF_LW_TIME_PRIMARY, t["primary"]),
+            ): multi,
+            vol.Optional(
+                CONF_LW_TIME_BACKUP, default=cur.get(CONF_LW_TIME_BACKUP, t["backup"])
+            ): multi,
+            vol.Optional(
+                CONF_LW_DHCP_BACKUPS,
+                default=cur.get(CONF_LW_DHCP_BACKUPS, t["dhcp_backups"]),
+            ): bool,
+        }
+        return self.async_show_form(
+            step_id="system", data_schema=vol.Schema(fields), errors=errors
+        )
 
     async def async_step_lw_roles(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        pending = self._ensure_pending()
         errors: dict[str, str] = {}
         if user_input is not None:
             for key, (_, multiple) in LW_ROLES.items():
@@ -155,7 +329,7 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
             if not errors:
                 data = {
                     k: v
-                    for k, v in self._pending.items()
+                    for k, v in pending.items()
                     if k not in LW_ROLES and k != CONF_LW_LABELS
                 }
                 data.update(
@@ -170,8 +344,8 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                 self._pending = data
                 if self._label_max:
                     return await self.async_step_lw_labels()
-                return self.async_create_entry(data=data)
-        cur = user_input or {k: v for k, v in self._pending.items() if k in LW_ROLES}
+                return await self.async_step_living_window()
+        cur = user_input or {k: v for k, v in pending.items() if k in LW_ROLES}
         fields: dict[Any, Any] = {}
         for key, (domains, multiple) in LW_ROLES.items():
             sel = EntitySelector(
@@ -204,11 +378,10 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                 elif label:
                     labels[eid] = label
             if not errors:
-                data = dict(self._pending)
                 if labels:
-                    data[CONF_LW_LABELS] = labels
-                return self.async_create_entry(data=data)
-        cur = user_input or self.config_entry.options.get(CONF_LW_LABELS) or {}
+                    self._pending[CONF_LW_LABELS] = labels
+                return await self.async_step_living_window()
+        cur = user_input or self._pending.get(CONF_LW_LABELS) or {}
         fields = {
             vol.Optional(eid, description={"suggested_value": cur.get(eid)}): str
             for eid in self._label_max
@@ -217,155 +390,19 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
             step_id="lw_labels", data_schema=vol.Schema(fields), errors=errors
         )
 
-    def _lw(self):
-        if self.config_entry.state is not ConfigEntryState.LOADED:
-            return None
-        return self.config_entry.runtime_data.living_window
-
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
-        lw = self._lw()
-        if lw is not None:
-            try:
-                await lw.async_refresh_settings()
-            except PiMatrixError:
-                errors["base"] = "cannot_connect"
-        if user_input is not None:
-            errors = {}
-            if len(user_input[CONF_INFO_ENTITIES]) > MAX_INFO_ENTITIES:
-                errors[CONF_INFO_ENTITIES] = "too_many_entities"
-            if lw is not None:
-                errors.update(await self._save_time(lw, user_input))
-                if not errors:
-                    errors.update(await self._save_mosaic(lw, user_input))
-            if not errors:
-                keep = {k: v for k, v in user_input.items() if k not in INIT_ONLY_KEYS}
-                keep.update(
-                    {
-                        k: v
-                        for k, v in self.config_entry.options.items()
-                        if k in LW_ROLES or k == CONF_LW_LABELS
-                    }
-                )
-                self._pending = keep
-                self._edit_roles = bool(
-                    lw is not None and user_input.get(CONF_LW_EDIT_ROLES)
-                )
-                if lw is not None and user_input.get(CONF_LW_EDIT_ROTATION):
-                    return await self.async_step_rotation()
-                return await self._finish()
-        cur = {**self.config_entry.options, **(user_input or {})}
-        fields: dict[Any, Any] = {
-            vol.Optional(
-                CONF_INFO_ENTITIES, default=cur.get(CONF_INFO_ENTITIES, [])
-            ): EntitySelector(EntitySelectorConfig(multiple=True))
-        }
-        if lw is not None:
-            t = lw.time_settings()
-            multi = TextSelector(TextSelectorConfig(multiple=True))
-            fields.update(
-                {
-                    vol.Optional(
-                        CONF_LW_WEATHER,
-                        description={"suggested_value": cur.get(CONF_LW_WEATHER)},
-                    ): EntitySelector(EntitySelectorConfig(domain="weather")),
-                    vol.Optional(
-                        CONF_LW_LIGHTS,
-                        description={"suggested_value": cur.get(CONF_LW_LIGHTS)},
-                    ): EntitySelector(
-                        EntitySelectorConfig(domain=["light", "binary_sensor"])
-                    ),
-                    vol.Optional(
-                        CONF_LW_MEDIA_PLAYERS,
-                        default=cur.get(CONF_LW_MEDIA_PLAYERS, []),
-                    ): EntitySelector(
-                        EntitySelectorConfig(domain="media_player", multiple=True)
-                    ),
-                    vol.Optional(
-                        CONF_LW_TIME_PRIMARY,
-                        default=cur.get(CONF_LW_TIME_PRIMARY, t["primary"]),
-                    ): multi,
-                    vol.Optional(
-                        CONF_LW_TIME_BACKUP,
-                        default=cur.get(CONF_LW_TIME_BACKUP, t["backup"]),
-                    ): multi,
-                    vol.Optional(
-                        CONF_LW_DHCP_BACKUPS,
-                        default=cur.get(CONF_LW_DHCP_BACKUPS, t["dhcp_backups"]),
-                    ): bool,
-                    vol.Optional(CONF_LW_EDIT_ROTATION, default=False): bool,
-                    vol.Optional(CONF_LW_EDIT_ROLES, default=False): bool,
-                }
-            )
-            if lw.enabled:
-                mo = lw.mosaic_settings()
-                text = TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT))
-                fields.update(
-                    {
-                        vol.Optional(
-                            CONF_LW_MOSAIC_URL, default=mo["base_url"]
-                        ): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
-                        vol.Optional(
-                            CONF_LW_MOSAIC_GROUP, default=mo["group_id"]
-                        ): text,
-                        vol.Optional(
-                            CONF_LW_MOSAIC_ENDPOINT, default=mo["endpoint_id"]
-                        ): text,
-                        vol.Optional(CONF_LW_MOSAIC_KEY): TextSelector(
-                            TextSelectorConfig(type=TextSelectorType.PASSWORD)
-                        ),
-                        vol.Optional(
-                            CONF_LW_GAL_PALETTE, default=mo["palette"]
-                        ): SelectSelector(
-                            SelectSelectorConfig(
-                                options=GALLERY_PALETTES,
-                                translation_key="gallery_palette",
-                                mode=SelectSelectorMode.DROPDOWN,
-                            )
-                        ),
-                        vol.Optional(
-                            CONF_LW_GAL_DITHER, default=mo["dither"]
-                        ): SelectSelector(
-                            SelectSelectorConfig(
-                                options=GALLERY_DITHERS,
-                                translation_key="gallery_dither",
-                                mode=SelectSelectorMode.DROPDOWN,
-                            )
-                        ),
-                        vol.Optional(
-                            CONF_LW_GAL_PORTRAIT, default=mo["portrait"]
-                        ): SelectSelector(
-                            SelectSelectorConfig(
-                                options=GALLERY_PORTRAITS,
-                                translation_key="gallery_portrait",
-                                mode=SelectSelectorMode.DROPDOWN,
-                            )
-                        ),
-                        vol.Optional(
-                            CONF_LW_GAL_AUTO_LEVELS, default=mo["auto_levels"]
-                        ): bool,
-                        vol.Optional(CONF_LW_IMAGE_HOSTS, default=mo["hosts"]): multi,
-                    }
-                )
-        return self.async_show_form(
-            step_id="init", data_schema=vol.Schema(fields), errors=errors
-        )
-
     async def async_step_rotation(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         lw = self._lw()
         if lw is None:
-            return await self._finish()
+            return await self.async_step_living_window()
         errors: dict[str, str] = {}
         try:
             cat = await self.config_entry.runtime_data.client.lw_catalog()
             await lw.async_refresh_settings()
         except PiMatrixError:
             # Keep the init-step options even when the unit is unreachable.
-            return await self._finish()
+            return await self.async_step_living_window()
         worlds = [(w["id"], w.get("name") or w["id"]) for w in cat.get("worlds", [])]
         ids = [w for w, _ in worlds]
         cur = lw.settings.get("rotation") or {}
@@ -392,7 +429,7 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                     except PiMatrixError:
                         errors["base"] = "cannot_connect"
                 if not errors:
-                    return await self._finish()
+                    return await self.async_step_living_window()
         src = user_input or {}
 
         def pick(multiple: bool = True) -> SelectSelector:

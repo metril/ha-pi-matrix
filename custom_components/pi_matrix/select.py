@@ -151,6 +151,7 @@ TEMP_UNITS = ["auto", "c", "f"]
 
 
 class _LwSelect(PiMatrixEntity, SelectEntity):
+    _lw_device = True
     _attr_entity_category = EntityCategory.CONFIG
 
     @property
@@ -249,6 +250,8 @@ class LwTempUnitSelect(_LwSelect):
 class LwMediaPlayerSelect(PiMatrixEntity, SelectEntity):
     """Primary media player: moves it to the front of the configured list."""
 
+    _lw_device = True
+
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
@@ -295,6 +298,10 @@ GALLERY_SELECTS = [
 ]
 
 
+# Niche photo controls: off by default on new installs (web has them under folds).
+DISABLED_SELECTS = {"downscale", "tone_map", "dither", "portrait_crop_aspect"}
+
+
 class LwGallerySelect(_LwSelect):
     """One choice in the gallery settings group."""
 
@@ -310,6 +317,7 @@ class LwGallerySelect(_LwSelect):
         self._field = field
         self._default = default
         self._attr_options = options
+        self._attr_entity_registry_enabled_default = field not in DISABLED_SELECTS
 
     @property
     def current_option(self) -> str:

@@ -5,6 +5,7 @@ from typing import Any
 
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -57,10 +58,26 @@ def sw_version(data: dict[str, Any] | None) -> str | None:
     return chan.get("installed")
 
 
+def main_device_info(c: PiMatrixCoordinator) -> DeviceInfo:
+    """The unit's own device."""
+    data = c.config_entry.data
+    host, port = data.get(CONF_HOST), data.get(CONF_PORT, DEFAULT_PORT)
+    return DeviceInfo(
+        identifiers={(DOMAIN, c.unit_id)},
+        name=c.config_entry.title,
+        manufacturer="pi-matrix",
+        model="HUB75 controller",
+        sw_version=sw_version(c.data),
+        configuration_url=f"http://{host}:{port}/",
+    )
+
+
 class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
     """Entity bound to the coordinator; unavailable while the socket is down."""
 
     _attr_has_entity_name = True
+    # Living Window entities sit on their own sub-device under the unit.
+    _lw_device = False
 
     def __init__(self, coordinator: PiMatrixCoordinator, key: str) -> None:
         super().__init__(coordinator)
@@ -70,15 +87,19 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
     @property
     def device_info(self) -> DeviceInfo:
         c = self.coordinator
-        data = c.config_entry.data
-        host, port = data.get(CONF_HOST), data.get(CONF_PORT, DEFAULT_PORT)
+        info = main_device_info(c)
+        if not self._lw_device:
+            return info
+        main = dr.async_get(self.hass).async_get_device_by_identifier(
+            (DOMAIN, c.unit_id), c.config_entry.entry_id
+        )
         return DeviceInfo(
-            identifiers={(DOMAIN, c.unit_id)},
-            name=c.config_entry.title,
+            identifiers={(DOMAIN, f"{c.unit_id}_living_window")},
+            name=f"{c.config_entry.title} Living Window",
             manufacturer="pi-matrix",
-            model="HUB75 controller",
-            sw_version=sw_version(c.data),
-            configuration_url=f"http://{host}:{port}/",
+            model="Living Window",
+            via_device_id=main.id if main else None,
+            configuration_url=info.get("configuration_url"),
         )
 
     async def _send(self, coro: Awaitable[Any]) -> Any:

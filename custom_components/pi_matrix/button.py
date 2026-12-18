@@ -50,6 +50,8 @@ class ShutdownButton(PiMatrixEntity, ButtonEntity):
 class GalleryResetButton(PiMatrixEntity, ButtonEntity):
     """Put every gallery setting back to its default."""
 
+    _lw_device = True
+
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:

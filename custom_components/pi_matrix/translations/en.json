@@ -96,10 +96,10 @@
         "name": "Playlist"
       },
       "lw_world": {
-        "name": "Living Window world"
+        "name": "World"
       },
       "lw_temp_unit": {
-        "name": "Living Window temperature unit",
+        "name": "Temperature unit",
         "state": {
           "auto": "Auto (follow Home Assistant)",
           "c": "Celsius",
@@ -107,17 +107,17 @@
         }
       },
       "lw_media_player": {
-        "name": "Living Window media player"
+        "name": "Media player"
       },
       "lw_gallery_landscape": {
-        "name": "Gallery landscape photos",
+        "name": "Landscape photos",
         "state": {
           "crop": "Crop to 2:1",
           "fit": "Fit whole photo"
         }
       },
       "lw_gallery_bar_fill": {
-        "name": "Gallery bar fill",
+        "name": "Bar fill",
         "state": {
           "blur": "Blurred copy",
           "solid_dominant": "Dominant colour",
@@ -125,7 +125,7 @@
         }
       },
       "lw_gallery_focus": {
-        "name": "Gallery crop focus",
+        "name": "Crop focus",
         "state": {
           "auto": "Auto",
           "center": "Centre",
@@ -134,7 +134,7 @@
         }
       },
       "lw_gallery_dither": {
-        "name": "Gallery dither",
+        "name": "Dither",
         "state": {
           "bayer": "Bayer",
           "floyd_steinberg": "Floyd-Steinberg",
@@ -143,7 +143,7 @@
         }
       },
       "lw_gallery_motion": {
-        "name": "Gallery photo motion",
+        "name": "Photo motion",
         "state": {
           "off": "Off",
           "ken_burns": "Ken Burns",
@@ -151,24 +151,24 @@
         }
       },
       "lw_gallery_crop_aspect": {
-        "name": "Gallery portrait crop shape"
+        "name": "Portrait crop shape"
       },
       "lw_gallery_style": {
-        "name": "Gallery photo style",
+        "name": "Photo style",
         "state": {
           "pixel_art": "Pixel art",
           "faithful": "Faithful"
         }
       },
       "lw_gallery_downscale": {
-        "name": "Gallery pixel-art downscale",
+        "name": "Pixel-art downscale",
         "state": {
           "area": "Area",
           "feature": "Keep thin features"
         }
       },
       "lw_gallery_tone_map": {
-        "name": "Gallery tone curve",
+        "name": "Tone curve",
         "state": {
           "mantiuk_simple": "Display-adaptive",
           "reinhard": "Reinhard",
@@ -188,10 +188,10 @@
         "name": "Panel re-setup"
       },
       "living_window": {
-        "name": "Living Window"
+        "name": "Enabled"
       },
       "lw_adaptive_floor": {
-        "name": "LW adaptive floor"
+        "name": "Adaptive floor"
       }
     },
     "button": {
@@ -202,7 +202,7 @@
         "name": "Shut down"
       },
       "lw_gallery_reset": {
-        "name": "Reset gallery defaults"
+        "name": "Reset photo settings"
       }
     },
     "sensor": {
@@ -269,108 +269,74 @@
         "name": "Panel brightness cap"
       },
       "lw_lux_low": {
-        "name": "LW floor night lux"
+        "name": "Night floor lux"
       },
       "lw_lux_high": {
-        "name": "LW floor day lux"
+        "name": "Day floor lux"
       },
       "lw_gallery_landscape_threshold": {
-        "name": "Gallery landscape threshold"
+        "name": "Landscape threshold"
       },
       "lw_gallery_bar_darken": {
-        "name": "Gallery bar darkening"
+        "name": "Bar darkening"
       },
       "lw_gallery_dither_strength": {
-        "name": "Gallery dither strength"
+        "name": "Dither strength"
       },
       "lw_gallery_min_hold_s": {
-        "name": "Gallery minimum hold"
+        "name": "Minimum hold"
       },
       "lw_gallery_motion_speed": {
-        "name": "Gallery motion speed"
+        "name": "Motion speed"
       },
       "lw_gallery_brightness": {
-        "name": "Gallery photo brightness"
+        "name": "Photo brightness"
       },
       "lw_gallery_contrast": {
-        "name": "Gallery photo contrast"
+        "name": "Photo contrast"
       },
       "lw_gallery_saturation": {
-        "name": "Gallery photo saturation"
+        "name": "Photo saturation"
       },
       "lw_gallery_warmth": {
-        "name": "Gallery photo warmth"
+        "name": "Photo warmth"
       },
       "lw_gallery_tint": {
-        "name": "Gallery photo tint"
+        "name": "Photo tint"
       },
       "lw_gallery_sharpen": {
-        "name": "Gallery photo sharpening"
+        "name": "Photo sharpening"
       },
       "lw_gallery_colors": {
-        "name": "Gallery palette colours"
+        "name": "Palette colours"
       },
       "lw_gallery_auto_levels_strength": {
-        "name": "Gallery auto contrast strength"
+        "name": "Auto contrast strength"
       },
       "lw_gallery_highlight_rolloff": {
-        "name": "Gallery highlight roll-off"
+        "name": "Highlight roll-off"
       },
       "lw_gallery_display_black_l": {
-        "name": "Gallery panel black level"
+        "name": "Panel black level"
       },
       "lw_gallery_reflectance": {
-        "name": "Gallery panel reflectance"
+        "name": "Panel reflectance"
       },
       "lw_gallery_peak": {
-        "name": "Gallery panel peak"
+        "name": "Panel peak"
       }
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Panel options",
-        "description": "Entities shown on the panel as pages, and Living Window settings.",
-        "data": {
-          "info_entities": "Entities",
-          "lw_weather": "Weather entity",
-          "lw_lights": "Lights entity",
-          "lw_time_primary": "Primary time servers",
-          "lw_time_backup": "Backup time servers",
-          "lw_dhcp_backups": "Also use time servers from DHCP",
-          "lw_media_players": "Media players",
-          "lw_edit_rotation": "Edit Living Window world rotation",
-          "lw_edit_roles": "Edit Living Window entities",
-          "lw_mosaic_url": "Mosaic address",
-          "lw_mosaic_group": "Mosaic group",
-          "lw_mosaic_endpoint": "Display name in the group",
-          "lw_mosaic_key": "Mosaic API key",
-          "lw_gallery_palette": "Gallery palette",
-          "lw_gallery_dither": "Gallery dither",
-          "lw_gallery_portrait": "Portrait photos",
-          "lw_gallery_auto_levels": "Photo auto contrast",
-          "lw_image_hosts": "Other image hosts"
-        },
-        "data_description": {
-          "info_entities": "Up to 64 entities, shown in the order selected.",
-          "lw_weather": "Weather shown by Living Window. Optional.",
-          "lw_lights": "Light or binary sensor telling Living Window when the lights are on. Optional.",
-          "lw_time_primary": "Up to 4 host names or addresses.",
-          "lw_time_backup": "Up to 8 host names or addresses.",
-          "lw_dhcp_backups": "Use servers offered by the network as extra backups.",
-          "lw_media_players": "Media players for Living Window, in priority order; the first one playing is shown. Optional.",
-          "lw_edit_rotation": "Continue to the rotation settings after saving.",
-          "lw_edit_roles": "Continue to the laundry, air, energy, house and calendar entities after saving.",
-          "lw_mosaic_url": "Base address of the Mosaic server: scheme, host and port. Leave empty to turn the gallery feed off. Plain http works only on your own network.",
-          "lw_mosaic_group": "The Mosaic group this panel joins as a display.",
-          "lw_mosaic_endpoint": "A stable name for this panel in the group (letters, digits, - and _).",
-          "lw_mosaic_key": "A Mosaic key for that group. Stored on the pi-matrix only, never shown again. Leave blank to keep the current one.",
-          "lw_gallery_palette": "Fixed uses one shared palette; adaptive picks 24 colours from each photo.",
-          "lw_gallery_dither": "Bayer is a regular pattern; Floyd-Steinberg diffuses the error.",
-          "lw_gallery_auto_levels": "Stretches each photo's brightness range so flat photos get contrast.",
-          "lw_gallery_portrait": "Crop and fit shows a square crop over a blurred copy of itself; skip keeps the last landscape photo; fit adds black bars; crop takes a wide band.",
-          "lw_image_hosts": "Up to 8 more hosts the panel may fetch images from. The Mosaic host is always allowed."
+        "title": "Pi-matrix options",
+        "description": "Choose what to change. Mosaic, rotation and time servers apply as soon as you submit them; the other choices are stored when you pick Save and close.",
+        "menu_options": {
+          "pages": "Data for pages",
+          "living_window": "Living Window",
+          "system": "System",
+          "save": "Save and close"
         }
       },
       "rotation": {
@@ -435,6 +401,81 @@
           "lw_windows": "Up to 8; shown by up to 2 letters from their name; rename on the next page.",
           "lw_calendars": "Up to 8. Events in the next 24 hours are shown.",
           "lw_lux_sensor": "Optional. Lets the adaptive floor follow room brightness instead of the time of day."
+        }
+      },
+      "pages": {
+        "title": "Data for pages",
+        "description": "Entities shown on the panel as pages.",
+        "data": {
+          "info_entities": "Entities"
+        },
+        "data_description": {
+          "info_entities": "Up to 64 entities, shown in the order selected."
+        }
+      },
+      "living_window": {
+        "title": "Living Window",
+        "description": "Settings for the Living Window display.",
+        "menu_options": {
+          "lw_basics": "Basics",
+          "lw_mosaic": "Mosaic connection and gallery",
+          "rotation": "World rotation",
+          "lw_roles": "Home entities",
+          "init": "Back"
+        }
+      },
+      "lw_basics": {
+        "title": "Living Window basics",
+        "description": "Home Assistant entities used by Living Window.",
+        "data": {
+          "lw_weather": "Weather entity",
+          "lw_lights": "Lights entity",
+          "lw_media_players": "Media players"
+        },
+        "data_description": {
+          "lw_weather": "Weather shown by Living Window. Optional.",
+          "lw_lights": "Light or binary sensor telling Living Window when the lights are on. Optional.",
+          "lw_media_players": "Media players for Living Window, in priority order; the first one playing is shown. Optional."
+        }
+      },
+      "lw_mosaic": {
+        "title": "Mosaic connection and gallery",
+        "description": "Where the photos come from, and how they are shown. Saved on the unit.",
+        "data": {
+          "lw_mosaic_url": "Mosaic address",
+          "lw_mosaic_group": "Mosaic group",
+          "lw_mosaic_endpoint": "Display name in the group",
+          "lw_mosaic_key": "Mosaic API key",
+          "lw_gallery_palette": "Gallery palette",
+          "lw_gallery_dither": "Gallery dither",
+          "lw_gallery_portrait": "Portrait photos",
+          "lw_gallery_auto_levels": "Photo auto contrast",
+          "lw_image_hosts": "Other image hosts"
+        },
+        "data_description": {
+          "lw_mosaic_url": "Base address of the Mosaic server: scheme, host and port. Leave empty to turn the gallery feed off. Plain http works only on your own network.",
+          "lw_mosaic_group": "The Mosaic group this panel joins as a display.",
+          "lw_mosaic_endpoint": "A stable name for this panel in the group (letters, digits, - and _).",
+          "lw_mosaic_key": "A Mosaic key for that group. Stored on the pi-matrix only, never shown again. Leave blank to keep the current one.",
+          "lw_gallery_palette": "Fixed uses one shared palette; adaptive picks 24 colours from each photo.",
+          "lw_gallery_dither": "Bayer is a regular pattern; Floyd-Steinberg diffuses the error.",
+          "lw_gallery_portrait": "Crop and fit shows a square crop over a blurred copy of itself; skip keeps the last landscape photo; fit adds black bars; crop takes a wide band.",
+          "lw_gallery_auto_levels": "Stretches each photo's brightness range so flat photos get contrast.",
+          "lw_image_hosts": "Up to 8 more hosts the panel may fetch images from. The Mosaic host is always allowed."
+        }
+      },
+      "system": {
+        "title": "System",
+        "description": "Time servers used by the unit. Saved on the unit.",
+        "data": {
+          "lw_time_primary": "Primary time servers",
+          "lw_time_backup": "Backup time servers",
+          "lw_dhcp_backups": "Also use time servers from DHCP"
+        },
+        "data_description": {
+          "lw_time_primary": "Up to 4 host names or addresses.",
+          "lw_time_backup": "Up to 8 host names or addresses.",
+          "lw_dhcp_backups": "Use servers offered by the network as extra backups."
         }
       }
     },
