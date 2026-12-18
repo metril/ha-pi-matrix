@@ -1,7 +1,13 @@
 """Panel brightness cap."""
 
 from homeassistant.components.number import NumberEntity, NumberMode, RestoreNumber
-from homeassistant.const import LIGHT_LUX, PERCENTAGE, EntityCategory, UnitOfTime
+from homeassistant.const import (
+    LIGHT_LUX,
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfPower,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -22,6 +28,7 @@ async def async_setup_entry(
         entities += [
             LwNightBrightnessNumber(coordinator),
             LwDryerTypicalNumber(coordinator),
+            LwFtpNumber(coordinator),
             LwPauseMinutesNumber(coordinator),
             LwLuxNumber(coordinator, "lux_low", 3.0),
             LwLuxNumber(coordinator, "lux_high", 25.0),
@@ -194,6 +201,27 @@ class LwDryerTypicalNumber(PiMatrixLwEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         await self._send(self._lw.async_update_settings(dryer_typical_min=int(value)))
+
+
+class LwFtpNumber(PiMatrixLwEntity, NumberEntity):
+    """Functional threshold power: the Ride scene's power zones are fractions of it."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_min_value = 50
+    _attr_native_max_value = 1000
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "lw_ride_ftp_w")
+
+    @property
+    def native_value(self) -> float | None:
+        return self._lw.block("ride").get("ftp_w", 200)
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self._send(self._lw.async_update_block("ride", ftp_w=int(value)))
 
 
 class LwPauseMinutesNumber(PiMatrixLwEntity, RestoreNumber):

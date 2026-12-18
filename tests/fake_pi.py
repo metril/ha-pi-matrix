@@ -41,6 +41,7 @@ class FakePi:
         self.lw_control: list[dict[str, Any]] = []
         self.lw_key = ""
         self.lw_state: dict[str, Any] = {}
+        self.lw_est_ftp: int | None = None  # the unit's ride.est_ftp_w
         self.lw_images: dict[str, bytes] = {}
         self.lw_image_rev = 0
         self.lw_catalog: dict[str, Any] = {
@@ -291,6 +292,12 @@ class FakePi:
             return web.json_response({"seq": len(self.lw_control)})
         if path == "/lw/catalog":
             return web.json_response(self.lw_catalog)
+        if path == "/lw/state" and method == "GET":
+            return web.json_response(
+                {"ride": {"est_ftp_w": self.lw_est_ftp}}
+                if self.lw_est_ftp is not None
+                else {}
+            )
         if path == "/lw/state" and method in ("PUT", "PATCH"):
             if method == "PUT":
                 self.lw_state = {k: v for k, v in body.items() if v is not None}

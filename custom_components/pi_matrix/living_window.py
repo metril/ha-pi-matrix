@@ -16,6 +16,7 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
     UnitOfArea,
+    UnitOfLength,
     UnitOfSpeed,
     UnitOfTemperature,
 )
@@ -36,6 +37,7 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import (
     AreaConverter,
+    DistanceConverter,
     DurationConverter,
     SpeedConverter,
     TemperatureConverter,
@@ -69,6 +71,16 @@ from .const import (
     CONF_LW_PRINTER_STAGE,
     CONF_LW_PRINTER_STATE,
     CONF_LW_PRINTER_THUMB,
+    CONF_LW_RIDE_ACTIVE,
+    CONF_LW_RIDE_CADENCE,
+    CONF_LW_RIDE_CALORIES,
+    CONF_LW_RIDE_DISTANCE,
+    CONF_LW_RIDE_FINAL_CALORIES,
+    CONF_LW_RIDE_FINAL_DISTANCE,
+    CONF_LW_RIDE_PEAK,
+    CONF_LW_RIDE_POWER,
+    CONF_LW_RIDE_SPEED,
+    CONF_LW_RIDE_STARTED,
     CONF_LW_UPS,
     CONF_LW_VACUUM,
     CONF_LW_VACUUM_AREA,
@@ -98,6 +110,11 @@ DEBOUNCE_S = 1.0
 FULL_EVERY = timedelta(minutes=15)
 KEEPALIVE_EVERY = timedelta(seconds=60)
 KEEPALIVE_BLOCKS = ("energy", "house", "ambient")
+# The unit drops the ride block after 10 s, so it is refreshed every 4 s while a ride is on.
+RIDE_KEEPALIVE_EVERY = timedelta(seconds=4)
+# The FTP estimate is read back every 15th keepalive (a minute) during a ride, and 2 s after it ends.
+RIDE_EST_EVERY = 15
+RIDE_END_READ_S = 2.0
 LUX_MIN_GAP_S = 30.0
 FORECAST_EVERY = timedelta(minutes=30)
 CALENDAR_EVERY = timedelta(minutes=5)
@@ -581,6 +598,77 @@ def vacuum_block(
     }
 
 
+def _unit_conv(state: State | None, conv: Any, to: str) -> float | None:
+    """A reading converted to `to` from the entity's own unit (taken as `to` when it has none)."""
+    if state is None or state.state in _BAD:
+        return None
+    return _conv(conv, state.state, state.attributes.get("unit_of_measurement"), to)
+
+
+def _started_iso(state: State | None) -> str | None:
+    """RFC 3339 UTC from an input_datetime (date and time in the HA time zone, or time only)."""
+    if state is None or state.state in _BAD:
+        return None
+    if (dt := dt_util.parse_datetime(state.state)) is not None:
+        return _iso(dt_util.as_utc(dt))
+    if (t := dt_util.parse_time(state.state)) is not None:
+        now = dt_util.now()
+        dt = now.replace(hour=t.hour, minute=t.minute, second=t.second, microsecond=0)
+        return _iso(dt - timedelta(days=1) if dt > now else dt)
+    return None
+
+
+def ride_block(
+    active: State | None,
+    power: State | None,
+    cadence: State | None,
+    speed: State | None,
+    distance: State | None,
+    calories: State | None,
+    started: State | None,
+    peak: State | None,
+    final_distance: State | None,
+    final_calories: State | None,
+) -> dict[str, Any] | None:
+    """`ride{}`; None while the active flag is not set or unavailable.
+
+    `active` comes only from that flag. Idle bike sensors read unknown, which stays null (never 0).
+    Speed and distance are converted to km/h and km from the entity's unit. `started` is read only
+    while active (it is never reset). When the flag is off, the final distance and calories (a value
+    above 0) replace the live ones, because the live sensors have gone unknown by then.
+    """
+    if active is None or active.state in _BAD:
+        return None
+    on = active.state == STATE_ON
+    blk: dict[str, Any] = {
+        "active": on,
+        "watts": _number(power),
+        "cadence_rpm": _number(cadence),
+        "speed_kph": _unit_conv(speed, SpeedConverter, UnitOfSpeed.KILOMETERS_PER_HOUR),
+        "distance_km": _unit_conv(distance, DistanceConverter, UnitOfLength.KILOMETERS),
+        "kcal": _number(calories),
+        "peak_w": _number(peak),
+    }
+    if on:
+        if (iso := _started_iso(started)) is not None:
+            blk["started"] = iso
+        return blk
+    # The final distance shares the live sensor's unit when it has none of its own.
+    fd = None
+    if final_distance is not None and final_distance.state not in _BAD:
+        unit = final_distance.attributes.get("unit_of_measurement") or (
+            distance.attributes.get("unit_of_measurement") if distance else None
+        )
+        fd = _conv(
+            DistanceConverter, final_distance.state, unit, UnitOfLength.KILOMETERS
+        )
+    if fd:
+        blk["distance_km"] = fd
+    if (fc := _number(final_calories)) and fc > 0:
+        blk["kcal"] = fc
+    return blk
+
+
 def air_block(
     indoor: State | None, outdoor: State | None, fan: State | None
 ) -> dict[str, Any]:
@@ -812,6 +900,10 @@ class LivingWindow:
         self._thumb_key: tuple[str, str] | None = None
         self._thumb_rev: int | None = None
         self._thumb_fail: tuple[tuple[str, str], float] | None = None
+        self._ride_ticks = 0
+        self._ride_read: Callable[[], None] | None = None
+        # The unit's estimated FTP (W) of the current or last ride, read from /lw/state.
+        self.est_ftp_w: int | None = None
         self._media_sig: tuple | None = None
         self._media_pos: tuple[float, datetime] | None = None
 
@@ -875,6 +967,18 @@ class LivingWindow:
                 *one(CONF_LW_VACUUM_ROOM),
                 *one(CONF_LW_VACUUM_ERROR),
                 *one(CONF_LW_VACUUM_DOCK_ERROR),
+            ],
+            "ride": [
+                *one(CONF_LW_RIDE_ACTIVE),
+                *one(CONF_LW_RIDE_POWER),
+                *one(CONF_LW_RIDE_CADENCE),
+                *one(CONF_LW_RIDE_SPEED),
+                *one(CONF_LW_RIDE_DISTANCE),
+                *one(CONF_LW_RIDE_CALORIES),
+                *one(CONF_LW_RIDE_STARTED),
+                *one(CONF_LW_RIDE_PEAK),
+                *one(CONF_LW_RIDE_FINAL_DISTANCE),
+                *one(CONF_LW_RIDE_FINAL_CALORIES),
             ],
         }
 
@@ -977,6 +1081,12 @@ class LivingWindow:
                     self.hass, self._tick_keepalive, KEEPALIVE_EVERY
                 )
             )
+        if self._roles["ride"]:
+            self._unsubs.append(
+                async_track_time_interval(
+                    self.hass, self._tick_ride, RIDE_KEEPALIVE_EVERY
+                )
+            )
         self._ups_sib = self._find_ups_siblings()
         self._roles["energy"].extend(
             sid for sib in self._ups_sib.values() for sid in sib.values()
@@ -1011,6 +1121,9 @@ class LivingWindow:
         if self._lux_timer:
             self._lux_timer()
             self._lux_timer = None
+        if self._ride_read:
+            self._ride_read()
+            self._ride_read = None
         self._dirty.clear()
         tasks = list(self._tasks)
         for task in tasks:
@@ -1194,6 +1307,40 @@ class LivingWindow:
             return
         self._spawn(self._send({b for b in KEEPALIVE_BLOCKS if self._has(b)}))
 
+    def _ride_on(self) -> bool:
+        st = self._st(CONF_LW_RIDE_ACTIVE)
+        return st is not None and st.state == STATE_ON
+
+    @callback
+    def _tick_ride(self, _now: datetime) -> None:
+        """While a ride is on, refresh the block every 4 s (it expires on the unit after 10 s)."""
+        if self.enabled is not True or not self._ride_on():
+            self._ride_ticks = 0
+            return
+        self._ride_ticks += 1
+        self._spawn(self._send({"ride"}))
+        if self._ride_ticks % RIDE_EST_EVERY == 0:
+            self._spawn(self._refresh_est())
+
+    async def _refresh_est(self) -> None:
+        """Reads the unit's FTP estimate (`ride.est_ftp_w` of /lw/state) for the sensor."""
+        if self.enabled is not True or not self._roles["ride"]:
+            return
+        try:
+            state = await self._client.lw_state()
+        except PiMatrixError as err:
+            _LOGGER.debug("Reading the FTP estimate failed: %s", err)
+            return
+        est = (state.get("ride") or {}).get("est_ftp_w")
+        if est != self.est_ftp_w:
+            self.est_ftp_w = est
+            self._c.async_update_listeners()
+
+    @callback
+    def _ride_ended(self, _now: datetime) -> None:
+        self._ride_read = None
+        self._spawn(self._refresh_est())
+
     @callback
     def _tick_calendar(self, _now: datetime) -> None:
         if self.enabled is False:
@@ -1348,6 +1495,19 @@ class LivingWindow:
                 self._st(CONF_LW_VACUUM_ROOM),
                 self._st(CONF_LW_VACUUM_ERROR),
                 self._st(CONF_LW_VACUUM_DOCK_ERROR),
+            )
+        if block == "ride":
+            return ride_block(
+                self._st(CONF_LW_RIDE_ACTIVE),
+                self._st(CONF_LW_RIDE_POWER),
+                self._st(CONF_LW_RIDE_CADENCE),
+                self._st(CONF_LW_RIDE_SPEED),
+                self._st(CONF_LW_RIDE_DISTANCE),
+                self._st(CONF_LW_RIDE_CALORIES),
+                self._st(CONF_LW_RIDE_STARTED),
+                self._st(CONF_LW_RIDE_PEAK),
+                self._st(CONF_LW_RIDE_FINAL_DISTANCE),
+                self._st(CONF_LW_RIDE_FINAL_CALORIES),
             )
         if block == "media":
             st = self._picked()
@@ -1513,6 +1673,9 @@ class LivingWindow:
             await self._client.put_lw_state(self.snapshot())  # type: ignore[arg-type]
         except PiMatrixError as err:
             _LOGGER.debug("Living Window full push failed: %s", err)
+            return
+        if self._roles["ride"]:
+            await self._refresh_est()
 
     @callback
     def _on_core_config(self, _event: Event) -> None:
@@ -1583,9 +1746,18 @@ class LivingWindow:
             await self._sync_thumb()
         patch = {b: self._block(b) for b in sorted(blocks) if self._has(b)}
         patch = {b: v for b, v in patch.items() if v is not None or b != "ambient"}
+        if self.enabled is not True:
+            patch.pop("ride", None)
         if not patch:
             return
         try:
             await self._client.patch_lw_state(patch)  # type: ignore[arg-type]
         except PiMatrixError as err:
             _LOGGER.debug("Living Window update failed: %s", err)
+            return
+        ride = patch.get("ride")
+        if ride is not None and ride.get("active") is False and self._ride_read is None:
+            # The unit has just closed the ride: read its FTP estimate once it has.
+            self._ride_read = async_call_later(
+                self.hass, RIDE_END_READ_S, self._ride_ended
+            )

@@ -16,14 +16,16 @@ from homeassistant.const import (
     EntityCategory,
     UnitOfElectricPotential,
     UnitOfFrequency,
+    UnitOfPower,
     UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
+from .const import CONF_LW_RIDE_ACTIVE
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
-from .entity import PiMatrixEntity
+from .entity import PiMatrixEntity, PiMatrixLwEntity
 
 PARALLEL_UPDATES = 0
 
@@ -145,7 +147,12 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     c = entry.runtime_data.coordinator
-    async_add_entities(PiMatrixSensor(c, d) for d in SENSORS)
+    entities: list[SensorEntity] = [PiMatrixSensor(c, d) for d in SENSORS]
+    if entry.runtime_data.living_window is not None and entry.options.get(
+        CONF_LW_RIDE_ACTIVE
+    ):
+        entities.append(LwEstFtpSensor(c))
+    async_add_entities(entities)
 
 
 class PiMatrixSensor(PiMatrixEntity, SensorEntity):
@@ -160,3 +167,18 @@ class PiMatrixSensor(PiMatrixEntity, SensorEntity):
     @property
     def native_value(self) -> StateType:
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class LwEstFtpSensor(PiMatrixLwEntity, SensorEntity):
+    """Estimated FTP of the current or last ride (best 20 minutes times 0.95), from the unit."""
+
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "lw_ride_est_ftp_w")
+
+    @property
+    def native_value(self) -> StateType:
+        return self._lw.est_ftp_w
