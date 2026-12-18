@@ -323,7 +323,7 @@ async def test_options_flow_mosaic_gallery_round_trip(
             "lw_mosaic_endpoint": "pi-matrix",
             "lw_mosaic_key": "sk_secret_value",
             "lw_gallery_palette": "fixed",
-            "lw_gallery_dither": "fs",
+            "lw_gallery_dither": "floyd_steinberg",
             "lw_gallery_portrait": "skip",
             "lw_gallery_auto_levels": False,
             "lw_image_hosts": ["cdn.invalid"],
@@ -344,7 +344,7 @@ async def test_options_flow_mosaic_gallery_round_trip(
     assert fake_pi.lw_key == "sk_secret_value"
     assert s["gallery"] == {
         "palette": "fixed",
-        "dither": "fs",
+        "dither": "floyd_steinberg",
         "portrait": "skip",
         "auto_levels": False,
     }
@@ -1259,3 +1259,36 @@ async def test_media_nothing_while_disabled(hass: HomeAssistant, fake_pi, monkey
     assert calls(fake_pi, "PUT", "/lw/state") == []
     assert calls(fake_pi, "PATCH", "/lw/state") == []
     assert [c for c in fake_pi.calls if c[1].startswith("/lw/images")] == []
+
+
+async def test_gallery_selects_numbers_and_reset(hass: HomeAssistant, fake_pi):
+    fake_pi.lw_settings = {"enabled": True}
+    await start(hass, fake_pi)
+    motion = "select.matrix_gallery_photo_motion"
+    speed = "number.matrix_gallery_motion_speed"
+    hold = "number.matrix_gallery_minimum_hold"
+    assert hass.states.get(motion).state == "off"
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": motion, "option": "ken_burns"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": speed, "value": 2.0}, blocking=True
+    )
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": hold, "value": 30}, blocking=True
+    )
+    g = fake_pi.lw_settings["gallery"]
+    assert (g["motion"], g["motion_speed"], g["min_hold_s"]) == ("ken_burns", 2.0, 30)
+    assert isinstance(g["min_hold_s"], int)
+    assert hass.states.get(motion).state == "ken_burns"
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.matrix_reset_gallery_defaults"},
+        blocking=True,
+    )
+    assert "gallery" not in fake_pi.lw_settings
+    assert hass.states.get(motion).state == "off"
