@@ -1,6 +1,7 @@
 """Live preview of the panel."""
 
 from datetime import datetime
+from typing import Any
 
 from homeassistant.components.image import Image, ImageEntity
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -28,11 +29,12 @@ class PreviewImage(PiMatrixEntity, ImageEntity):
     """PNG of the panel; refetched only after a display or panel change."""
 
     _attr_content_type = "image/png"
+    _data_keys = frozenset({"display", "panel", "library_revision"})
 
     def __init__(self, hass: HomeAssistant, coordinator: PiMatrixCoordinator) -> None:
         PiMatrixEntity.__init__(self, coordinator, "preview")
         ImageEntity.__init__(self, hass)
-        self._seen = self._signature()
+        self._seen: tuple[Any, Any] = self._signature()
         self._library = (self.coordinator.data or {}).get("library_revision")
         self._timer: CALLBACK_TYPE | None = None
         self._attr_image_last_updated: datetime | None = dt_util.utcnow()
@@ -54,12 +56,9 @@ class PreviewImage(PiMatrixEntity, ImageEntity):
         self._invalidate()
         self.async_write_ha_state()
 
-    def _signature(self) -> tuple:
+    def _signature(self) -> tuple[Any, Any]:
         data = self.coordinator.data or {}
-        return (
-            repr(data.get("display")),
-            repr(data.get("panel")),
-        )
+        return (data.get("display"), data.get("panel"))
 
     @callback
     def _handle_coordinator_update(self) -> None:
