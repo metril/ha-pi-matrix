@@ -39,6 +39,8 @@ class FakePi:
         self.api_version: int | None = None  # set to 2 for Living Window
         self.lw_settings: dict[str, Any] = {"enabled": False}
         self.lw_state: dict[str, Any] = {}
+        self.lw_images: dict[str, bytes] = {}
+        self.lw_image_rev = 0
         self.lw_catalog: dict[str, Any] = {
             "playlists": [{"id": "lw-auto", "name": "Living Window", "builtin": True}],
             "scenes": [],
@@ -248,6 +250,15 @@ class FakePi:
                         )
                 self.lw_settings = body
             return web.json_response(self.lw_settings)
+        if path.startswith("/lw/images/") and method == "PUT":
+            slot = path.rsplit("/", 1)[1]
+            if not self.lw_settings.get("enabled"):
+                return web.json_response({"error": "lw_disabled"}, status=409)
+            self.lw_images[slot] = body
+            self.lw_image_rev += 1
+            return web.json_response(
+                {"slot": slot, "rev": self.lw_image_rev}, status=202
+            )
         if path == "/lw/catalog":
             return web.json_response(self.lw_catalog)
         if path == "/lw/state" and method in ("PUT", "PATCH"):

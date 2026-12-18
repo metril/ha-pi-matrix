@@ -14,6 +14,7 @@ from .api_models import (
     FullState,
     Health,
     LwCatalog,
+    LwImageAck,
     LwRev,
     LwSettings,
     LwSnapshot,
@@ -249,6 +250,9 @@ class PiMatrixClient:
 
     async def patch_lw_state(self, s: LwSnapshot) -> LwRev:
         return await self._req("PATCH", "/lw/state", json_body=s)
+
+    async def put_lw_image(self, slot: str, data: bytes) -> LwImageAck:
+        return await self._req("PUT", f"/lw/images/{slot}", data=data)
 
     async def events(self) -> AsyncIterator[Event]:
         """Yield events until the socket closes; raises AuthError on a 401."""

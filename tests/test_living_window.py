@@ -19,6 +19,7 @@ from custom_components.pi_matrix.living_window import (
     FORECAST_EVERY,
     FULL_EVERY,
     KEEPALIVE_EVERY,
+    art_key,
     assign_labels,
     calendar_block,
     default_initials,
@@ -27,6 +28,8 @@ from custom_components.pi_matrix.living_window import (
     house_block,
     lights_value,
     lux_block,
+    media_block,
+    pick_player,
     washer_block,
     weather_block,
 )
@@ -997,3 +1000,140 @@ async def test_adaptive_floor_entities_get_before_put(
     assert fake_pi.lw_settings["floor"]["adaptive"] is True
     await until(hass, lambda: hass.states.get(sw).state == "on")
     await until(hass, lambda: float(hass.states.get(hi).state) == 800.0)
+
+
+PA, PB = "media_player.test_a", "media_player.test_b"
+
+
+def player(state="playing", title="Song", pic="h1", **attrs):
+    base = {
+        "media_title": title,
+        "media_artist": "Artist",
+        "media_album_name": "Album",
+        "media_duration": 200,
+        "media_position": 30,
+        "media_position_updated_at": dt_util.utcnow(),
+        "media_image_hash": pic,
+        "volume_level": 0.5,
+    }
+    return state, {**base, **attrs}
+
+
+class StubEntity:
+    def __init__(self, data=b"ART"):
+        self.data, self.calls = data, 0
+
+    async def async_get_media_image(self):
+        self.calls += 1
+        return self.data, "image/png"
+
+
+def media_calls(fake_pi):
+    return [c for c in calls(fake_pi, "PATCH", "/lw/state") if "media" in c]
+
+
+def test_pick_player_and_media_block():
+    a, b = State(PA, "paused", {}), State(PB, "playing", {})
+    assert pick_player([a, b]) is b
+    assert pick_player([State(PA, "unavailable"), a]) is a
+    assert pick_player([State(PA, "unknown"), None]) is None
+    blk = media_block(
+        State(PB, "playing", player()[1] | {"media_title": "x" * 80}), art_rev=3
+    )
+    assert blk["state"] == "playing" and len(blk["title"]) == 64
+    assert blk["artist"] == "Artist" and blk["album"] == "Album"
+    assert blk["duration_s"] == 200 and blk["position_s"] == 30 and blk["art_rev"] == 3
+    assert blk["position_at"].endswith("Z")
+    assert "art_rev" not in media_block(a, None) and media_block(None, 1) is None
+    assert art_key(a) is None and art_key(State(PB, "playing", {})) is None
+
+
+async def test_media_priority_art_and_debounced_patch(
+    hass: HomeAssistant, fake_pi, monkeypatch
+):
+    ent = StubEntity()
+    monkeypatch.setattr(
+        "custom_components.pi_matrix.living_window.LivingWindow._player_entity",
+        lambda self, eid: ent if eid == PB else None,
+    )
+    hass.states.async_set(PA, "paused", player("paused")[1])
+    hass.states.async_set(PB, *player())
+    fake_pi.lw_settings["enabled"] = True
+    await start(hass, fake_pi, {"lw_media_players": [PA, PB]})
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    put = calls(fake_pi, "PUT", "/lw/state")[0]["media"]
+    assert put["state"] == "playing" and put["title"] == "Song" and put["art_rev"] == 1
+    assert fake_pi.lw_images == {"now_playing": b"ART"} and ent.calls == 1
+
+    # Attributes that are not shown change nothing.
+    hass.states.async_set(PB, *player(volume_level=0.9))
+    fire(hass, DEBOUNCE_S + 0.1)
+    await hass.async_block_till_done()
+    assert media_calls(fake_pi) == []
+
+    # A new track with new art: one upload, one patch.
+    hass.states.async_set(PB, *player(title="Next", pic="h2"))
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: media_calls(fake_pi))
+    m = media_calls(fake_pi)[0]["media"]
+    assert m["title"] == "Next" and m["art_rev"] == 2 and ent.calls == 2
+
+    # A seek is forwarded.
+    hass.states.async_set(PB, *player(title="Next", pic="h2", media_position=150))
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: len(media_calls(fake_pi)) == 2)
+    assert media_calls(fake_pi)[1]["media"]["position_s"] == 150
+    assert ent.calls == 2, "same art is not uploaded again"
+
+    # The higher-priority player starts playing and wins; it has no art.
+    hass.states.async_set(PA, *player(title="Mine", pic=None, entity_picture=None))
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: len(media_calls(fake_pi)) == 3)
+    m = media_calls(fake_pi)[2]["media"]
+    assert m["title"] == "Mine" and "art_rev" not in m
+
+    # Everything stops being available: the block is cleared.
+    hass.states.async_set(PA, "unavailable")
+    hass.states.async_set(PB, "unavailable")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: len(media_calls(fake_pi)) == 4)
+    assert media_calls(fake_pi)[3]["media"] is None
+
+
+async def test_media_art_url_fallback_and_failed_upload(
+    hass: HomeAssistant, fake_pi, monkeypatch
+):
+    urls = []
+
+    async def fetch(_hass, url):
+        urls.append(url)
+        return b"URLART"
+
+    monkeypatch.setattr("custom_components.pi_matrix.living_window._fetch_image", fetch)
+    hass.states.async_set(
+        PA, *player(pic=None, entity_picture="http://art.invalid/a.png")
+    )
+    fake_pi.lw_settings["enabled"] = True
+    fake_pi._fail["/lw/images/now_playing"] = [(500, {"error": "boom"})]
+    await start(hass, fake_pi, {"lw_media_players": [PA]})
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    # The upload failed: the block carries no art_rev (placeholder on the panel).
+    assert "art_rev" not in calls(fake_pi, "PUT", "/lw/state")[0]["media"]
+    assert urls == ["http://art.invalid/a.png"] and fake_pi.lw_images == {}
+
+
+async def test_media_nothing_while_disabled(hass: HomeAssistant, fake_pi, monkeypatch):
+    monkeypatch.setattr(
+        "custom_components.pi_matrix.living_window.LivingWindow._player_entity",
+        lambda self, eid: StubEntity(),
+    )
+    hass.states.async_set(PA, *player())
+    fake_pi.lw_settings["enabled"] = False
+    await start(hass, fake_pi, {"lw_media_players": [PA]})
+    hass.states.async_set(PA, *player(title="Other", pic="h9"))
+    fire(hass, DEBOUNCE_S + 0.1)
+    fire(hass, KEEPALIVE_EVERY.total_seconds() + 1)
+    await hass.async_block_till_done()
+    assert calls(fake_pi, "PUT", "/lw/state") == []
+    assert calls(fake_pi, "PATCH", "/lw/state") == []
+    assert [c for c in fake_pi.calls if c[1].startswith("/lw/images")] == []
