@@ -82,6 +82,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # events; an older one needs read-modify-write and polling. One flag covers both.
         self.settings_patch = bool(dict(capabilities).get("settings_patch"))
         self.connected = False
+        self._boot_id: str | None = None
         self._changed: set[str] | None = None
         self.got_first_full = asyncio.Event()
         self.auth_failed = False
@@ -165,6 +166,22 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
+    async def _check_restart(self, event: Mapping[str, Any]) -> None:
+        """A new boot id means the unit restarted, maybe with a new software version: read
+        its capabilities again and reload the entry if the settings protocol changed."""
+        boot_id = event["data"].get("boot_id")
+        previous, self._boot_id = self._boot_id, boot_id
+        if previous is None or boot_id is None or boot_id == previous:
+            return
+        try:
+            caps = await self.client.capabilities()
+        except PiMatrixError as err:
+            _LOGGER.debug("Capabilities after restart unreadable: %s", err)
+            return
+        if bool(dict(caps).get("settings_patch")) != self.settings_patch:
+            _LOGGER.info("Unit capabilities changed after a restart, reloading")
+            self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
+
     async def _listen(self) -> None:
         step = 0
         outage_start: float | None = None
@@ -181,6 +198,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             self.connected = True
                         self.apply(event)
                         if event["type"] == "full":
+                            await self._check_restart(event)
                             self.got_first_full.set()
             except AuthError as exc:
                 self.connected = False

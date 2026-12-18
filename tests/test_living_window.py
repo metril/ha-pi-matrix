@@ -2191,3 +2191,20 @@ async def test_unit_side_settings_change_is_picked_up(
     coord.async_update_listeners()
     await hass.async_block_till_done()
     assert hass.states.get(sw).state == "on"
+
+
+async def test_enabled_from_elsewhere_resets_slots_and_pushes(
+    hass: HomeAssistant, fake_pi
+):
+    entry = await start(hass, fake_pi)
+    lw = entry.runtime_data.living_window
+    await until(hass, lambda: lw.enabled is False)
+    n = len(calls(fake_pi, "PUT", "/lw/state"))
+    lw._last_sent = {"stale": 1}
+    lw._art.key, lw._art.rev = ("k", "v"), 3
+    lw._thumb.key, lw._thumb.rev = ("k", "v"), 4
+    fake_pi.lw_settings["enabled"] = True
+    await fake_pi.push({"type": "lw_settings", "data": dict(fake_pi.lw_settings)})
+    await until(hass, lambda: len(calls(fake_pi, "PUT", "/lw/state")) > n)
+    assert "stale" not in lw._last_sent
+    assert lw._art.rev is None and lw._thumb.rev is None

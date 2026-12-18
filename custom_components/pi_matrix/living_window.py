@@ -357,13 +357,24 @@ class LivingWindow:
             self._settings_at = _mono()
             self._spawn(self._background_refresh())
 
+    def _set_settings(self, new: dict[str, Any]) -> None:
+        """Store the settings. Turned on from elsewhere (False to True): the unit dropped its
+        images and forgot the blocks, so re-upload and send everything again."""
+        turned_on = self.enabled is False and new.get("enabled") is True
+        self.settings = new
+        if turned_on:
+            self._art.reset()
+            self._thumb.reset()
+            self._last_sent.clear()
+            self._spawn(self._push_full())
+
     def _ingest(self) -> None:
         """Take the settings and the FTP estimate from the coordinator's pushed data."""
         data = self._c.data or {}
         changed = False
         new = data.get("lw_settings")
         if isinstance(new, dict) and new != self.settings:
-            self.settings = dict(new)
+            self._set_settings(dict(new))
             changed = True
         ride = data.get("lw_ride")
         if isinstance(ride, dict) and ride.get("est_ftp_w") != self.est_ftp_w:
@@ -387,7 +398,7 @@ class LivingWindow:
         new = dict(await self._client.lw_settings())
         self._settings_at = _mono()
         if new != self.settings:
-            self.settings = new
+            self._set_settings(new)
             self._c.async_notify("lw")
         return self.settings
 
@@ -413,14 +424,14 @@ class LivingWindow:
                 if isinstance(body.get("mosaic"), dict):
                     body["mosaic"].pop("has_api_key", None)
                 reply = await self._client.put_lw_settings(body)
-            self.settings = dict(reply)
+            self._set_settings(dict(reply))
         self._c.async_notify("lw")
         return True
 
     async def async_reset_gallery(self) -> None:
         """Put every gallery setting back to its default."""
         async with self._lock:
-            self.settings = dict(await self._client.reset_lw_gallery())
+            self._set_settings(dict(await self._client.reset_lw_gallery()))
         self._c.async_notify("lw")
 
     def block(self, name: str) -> dict[str, Any]:
@@ -438,11 +449,12 @@ class LivingWindow:
         # The unit drops its images when disabled; upload again after enabling.
         self._art.reset()
         self._thumb.reset()
+        was = self.enabled
         changes: dict[str, Any] = {"enabled": on}
         if on:
             changes.update(self._site_want())
         await self.async_patch_settings(changes)
-        if on:
+        if on and was is not False:  # False to True is handled when the settings land
             self._spawn(self._push_full())
 
     def time_settings(self) -> dict[str, Any]:
