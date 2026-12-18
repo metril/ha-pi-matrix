@@ -2,15 +2,18 @@
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+import re
+from collections import defaultdict
+from collections.abc import AsyncGenerator, Mapping
 from typing import Any
+from urllib.parse import quote
 
 import aiohttp
+from yarl import URL
 
 from .api_models import (
     Capabilities,
     Event,
-    FanSettings,
     FullState,
     Health,
     LwCatalog,
@@ -18,21 +21,20 @@ from .api_models import (
     LwImageAck,
     LwRev,
     LwSettings,
-    LwSnapshot,
     LwStateView,
     MediaInfo,
     Notification,
-    Page,
     PageData,
-    PanelSettings,
     Playlist,
-    PowerSettings,
-    StripSettings,
     UpdateStatus,
 )
 from .const import API_BASE, DEFAULT_PORT, REQUEST_TIMEOUT, WS_IDLE_TIMEOUT
 
 AUTH_CLOSE = {1008, 4401}
+MAX_BODY = 8 << 20  # cap on any response read from the unit
+_BAD_HOST = re.compile(r"[\s/@?#\\]")
+# Settings resource (state key) -> endpoint. `fan:N` maps to /fans/N.
+_SETTINGS_PATHS = {"panel": "/panel", "strip": "/strip", "power_settings": "/power"}
 
 
 class PiMatrixError(Exception):
@@ -80,9 +82,64 @@ class QuotaFull(PiMatrixError):
     """507: storage quota exhausted."""
 
 
+class BadResponse(PiMatrixError):
+    """The unit answered with a body of the wrong shape."""
+
+
+class InvalidHost(PiMatrixError):
+    """The host is not a bare host name or address."""
+
+
+def seg(value: str) -> str:
+    """One URL path segment, so an id can never change the request target."""
+    return quote(value, safe="")
+
+
+def merge_patch(target: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str, Any]:
+    """RFC 7396 JSON merge patch: objects merge, null deletes, anything else replaces.
+
+    Like the unit, a tagged object whose `type` changes replaces the old one whole.
+    """
+    out = dict(target)
+    if "type" in patch and "type" in out and patch["type"] != out["type"]:
+        out = {}
+    for k, v in patch.items():
+        if v is None:
+            out.pop(k, None)
+        elif isinstance(v, Mapping) and isinstance(out.get(k), Mapping):
+            out[k] = merge_patch(out[k], v)
+        elif isinstance(v, Mapping):
+            out[k] = merge_patch({}, v)
+        else:
+            out[k] = v
+    return out
+
+
+def build_base(host: str, port: int) -> str:
+    """`http://host:port/api/v1`, refusing hosts that would alter the request target."""
+    host = host.strip().strip("[]")
+    if not host or _BAD_HOST.search(host):
+        raise InvalidHost(host)
+    try:
+        return str(URL.build(scheme="http", host=host, port=port, path=API_BASE))
+    except ValueError as err:
+        raise InvalidHost(host) from err
+
+
+async def _read(resp: aiohttp.ClientResponse) -> bytes:
+    if (resp.content_length or 0) > MAX_BODY:
+        raise BadResponse("response too large")
+    buf = bytearray()
+    async for chunk in resp.content.iter_chunked(64 * 1024):
+        buf += chunk
+        if len(buf) > MAX_BODY:
+            raise BadResponse("response too large")
+    return bytes(buf)
+
+
 async def _body(resp: aiohttp.ClientResponse) -> Any:
     try:
-        return await resp.json(content_type=None)
+        return json.loads(await _read(resp))
     except aiohttp.ClientError, ValueError:
         return None
 
@@ -98,8 +155,11 @@ class PiMatrixClient:
         token: str | None = None,
     ) -> None:
         self._session = session
-        self._base = f"http://{host}:{port}{API_BASE}"
+        self._base = build_base(host, port)
         self._token = token
+        # Set from /capabilities: the unit takes partial settings bodies (merge patch).
+        self.settings_patch = False
+        self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     @property
     def _headers(self) -> dict[str, str]:
@@ -137,6 +197,9 @@ class PiMatrixClient:
         params: dict[str, Any] | None = None,
         raw: bool = False,
         allow: tuple[int, ...] = (),
+        expect: type | None = None,
+        require: tuple[str, ...] = (),
+        timeout: float = REQUEST_TIMEOUT,
     ) -> Any:
         try:
             async with self._session.request(
@@ -146,19 +209,28 @@ class PiMatrixClient:
                 data=data,
                 params=params,
                 headers=self._headers,
-                timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
+                timeout=aiohttp.ClientTimeout(total=timeout),
             ) as resp:
                 if resp.status in allow:
                     return None
                 await self._raise(resp)
                 if raw:
-                    return await resp.read()
-                return await _body(resp)
+                    return await _read(resp)
+                res = await _body(resp)
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CannotConnect(str(err)) from err
+        if expect is not None and not (
+            isinstance(res, expect)
+            and (
+                not require
+                or (isinstance(res, dict) and all(k in res for k in require))
+            )
+        ):
+            raise BadResponse(f"unexpected response from {path}")
+        return res
 
     async def health(self) -> Health:
-        return await self._req("GET", "/health")
+        return await self._req("GET", "/health", expect=dict, require=("unit_id",))
 
     async def pair_start(self) -> None:
         await self._req("POST", "/pair/start", allow=(409,))
@@ -171,46 +243,67 @@ class PiMatrixClient:
         return res["token"]
 
     async def capabilities(self) -> Capabilities:
-        return await self._req("GET", "/capabilities")
+        caps = await self._req(
+            "GET", "/capabilities", expect=dict, require=("unit_id",)
+        )
+        self.settings_patch = caps.get("settings_patch") is True
+        return caps
 
     async def state(self) -> FullState:
-        return await self._req("GET", "/state")
+        return await self._req("GET", "/state", expect=dict)
 
-    async def put_panel(self, p: PanelSettings) -> PanelSettings:
-        return await self._req("PUT", "/panel", json_body=p)
+    async def patch_settings(
+        self, key: str, patch: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Change some fields of `panel`, `strip`, `power_settings` or `fan:N`.
 
-    async def put_strip(self, s: StripSettings) -> StripSettings:
-        return await self._req("PUT", "/strip", json_body=s)
+        A unit that takes merge patches gets just `patch` (null deletes a key). An older
+        unit replaces the whole object on PUT, so its current object is read, patched and
+        written back, one writer at a time per resource.
+        """
+        if key.startswith("fan:"):
+            path = f"/fans/{int(key[4:])}"
+        else:
+            path = _SETTINGS_PATHS[key]
+        if self.settings_patch:
+            return await self._req("PUT", path, json_body=dict(patch), expect=dict)
+        async with self._locks[key]:
+            if key.startswith("fan:"):
+                cur = await self._req("GET", path, expect=dict)
+            else:
+                cur = (await self.state()).get(key) or {}
+            body = merge_patch(cur, patch)
+            if key == "panel" and "brightness_cap" not in patch:
+                body.pop("brightness_cap", None)
+            return await self._req("PUT", path, json_body=body, expect=dict)
 
-    async def put_power(self, p: PowerSettings) -> PowerSettings:
-        return await self._req("PUT", "/power", json_body=p)
+    async def pages(self) -> list[dict[str, Any]]:
+        return await self._req("GET", "/pages", expect=list)
 
-    async def get_fan(self, n: int) -> FanSettings:
-        return await self._req("GET", f"/fans/{n}")
+    async def put_page(self, p: Mapping[str, Any]) -> dict[str, Any]:
+        return await self._req("PUT", f"/pages/{seg(p['id'])}", json_body=p)
 
-    async def put_fan(self, n: int, f: FanSettings) -> FanSettings:
-        return await self._req("PUT", f"/fans/{n}", json_body=f)
-
-    async def pages(self) -> list[Page]:
-        return await self._req("GET", "/pages")
-
-    async def put_page(self, p: Page) -> Page:
-        return await self._req("PUT", f"/pages/{p['id']}", json_body=p)
-
-    async def patch_page_data(self, id: str, d: PageData) -> Page:
-        return await self._req("PATCH", f"/pages/{id}/data", json_body=d)
+    async def patch_page_data(self, id: str, d: PageData) -> dict[str, Any]:
+        return await self._req("PATCH", f"/pages/{seg(id)}/data", json_body=d)
 
     async def delete_page(self, id: str) -> None:
-        await self._req("DELETE", f"/pages/{id}", allow=(404,))
+        await self._req("DELETE", f"/pages/{seg(id)}", allow=(404,))
 
     async def playlists(self) -> list[Playlist]:
-        return await self._req("GET", "/playlists")
+        return await self._req("GET", "/playlists", expect=list)
 
     async def put_playlist(self, p: Playlist) -> Playlist:
-        return await self._req("PUT", f"/playlists/{p['id']}", json_body=p)
+        return await self._req("PUT", f"/playlists/{seg(p['id'])}", json_body=p)
 
     async def delete_playlist(self, id: str) -> None:
-        await self._req("DELETE", f"/playlists/{id}", allow=(404,))
+        await self._req("DELETE", f"/playlists/{seg(id)}", allow=(404,))
+
+    async def revoke_token(self) -> None:
+        """Best effort: invalidate this client's token on the unit."""
+        try:
+            await self._req("DELETE", "/auth/token", allow=(401, 404), timeout=3)
+        except PiMatrixError:
+            pass
 
     async def upload_media(self, data: bytes, name: str, temporary: bool) -> MediaInfo:
         return await self._req(
@@ -218,6 +311,8 @@ class PiMatrixClient:
             "/media",
             data=data,
             params={"name": name, "temporary": "true" if temporary else "false"},
+            expect=dict,
+            require=("id",),
         )
 
     async def notify(self, n: Notification) -> dict:
@@ -239,33 +334,35 @@ class PiMatrixClient:
         return await self._req("PUT", "/system/update", json_body={"auto": auto})
 
     async def lw_settings(self) -> LwSettings:
-        return await self._req("GET", "/lw/settings")
+        return await self._req("GET", "/lw/settings", expect=dict)
 
-    async def put_lw_settings(self, s: LwSettings) -> LwSettings:
-        return await self._req("PUT", "/lw/settings", json_body=s)
+    async def put_lw_settings(self, s: Mapping[str, Any]) -> LwSettings:
+        return await self._req("PUT", "/lw/settings", json_body=dict(s), expect=dict)
 
     async def reset_lw_gallery(self) -> LwSettings:
-        return await self._req("POST", "/lw/gallery/reset")
+        return await self._req("POST", "/lw/gallery/reset", expect=dict)
 
     async def lw_control(self, body: dict[str, Any]) -> LwControlAck:
         return await self._req("POST", "/lw/control", json_body=body)
 
     async def lw_catalog(self) -> LwCatalog:
-        return await self._req("GET", "/lw/catalog")
+        return await self._req("GET", "/lw/catalog", expect=dict)
 
     async def lw_state(self) -> LwStateView:
-        return await self._req("GET", "/lw/state")
+        return await self._req("GET", "/lw/state", expect=dict)
 
-    async def put_lw_state(self, s: LwSnapshot) -> LwRev:
-        return await self._req("PUT", "/lw/state", json_body=s)
+    async def put_lw_state(self, s: Mapping[str, Any]) -> LwRev:
+        return await self._req("PUT", "/lw/state", json_body=dict(s))
 
-    async def patch_lw_state(self, s: LwSnapshot) -> LwRev:
+    async def patch_lw_state(self, s: Mapping[str, Any]) -> LwRev:
         return await self._req("PATCH", "/lw/state", json_body=s)
 
     async def put_lw_image(self, slot: str, data: bytes) -> LwImageAck:
-        return await self._req("PUT", f"/lw/images/{slot}", data=data)
+        return await self._req(
+            "PUT", f"/lw/images/{seg(slot)}", data=data, expect=dict, require=("rev",)
+        )
 
-    async def events(self) -> AsyncIterator[Event]:
+    async def events(self) -> AsyncGenerator[Event]:
         """Yield events until the socket closes; raises AuthError on a 401."""
         try:
             async with asyncio.timeout(REQUEST_TIMEOUT):
