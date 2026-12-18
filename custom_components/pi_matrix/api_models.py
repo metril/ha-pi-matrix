@@ -577,6 +577,7 @@ class PtpStatus(TypedDict):
     available: bool
     enabled: bool
     gm_identity: NotRequired[str | None]
+    interface: NotRequired[str | None]
     offset_ns: NotRequired[int | None]
     port_state: NotRequired[str | None]
     state: PtpState
