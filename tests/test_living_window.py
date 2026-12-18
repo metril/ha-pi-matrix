@@ -2063,3 +2063,34 @@ async def test_night_mode_switch(hass: HomeAssistant, fake_pi):
         "switch", "turn_on", {"entity_id": eid}, blocking=True
     )
     assert fake_pi.lw_settings["night"]["enabled"] is True
+
+
+async def test_new_lw_entity_ids_include_unit_name(hass: HomeAssistant, fake_pi):
+    entry = await start(hass, fake_pi)
+    ents = er.async_get(hass)
+    ids = [
+        e.entity_id
+        for e in er.async_entries_for_config_entry(ents, entry.entry_id)
+        if "living_window" in e.entity_id
+    ]
+    assert "switch.matrix_living_window_enabled" in ids
+    assert all(i.split(".")[1].startswith("matrix_living_window_") for i in ids)
+
+
+async def test_existing_lw_entity_id_not_renamed(hass: HomeAssistant, fake_pi):
+    fake_pi.api_version = 2
+    entry = make_entry(hass, port=fake_pi.port)
+    ents = er.async_get(hass)
+    ents.async_get_or_create(
+        "switch",
+        "pi_matrix",
+        "unit-0001_living_window",
+        config_entry=entry,
+        suggested_object_id="custom_name",
+    )
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert (
+        ents.async_get_entity_id("switch", "pi_matrix", "unit-0001_living_window")
+        == "switch.custom_name"
+    )
