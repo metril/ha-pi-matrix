@@ -381,7 +381,7 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                 if labels:
                     self._pending[CONF_LW_LABELS] = labels
                 return await self.async_step_living_window()
-        cur = user_input or self.config_entry.options.get(CONF_LW_LABELS) or {}
+        cur = user_input or self._pending.get(CONF_LW_LABELS) or {}
         fields = {
             vol.Optional(eid, description={"suggested_value": cur.get(eid)}): str
             for eid in self._label_max
