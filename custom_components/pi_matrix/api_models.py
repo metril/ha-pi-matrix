@@ -122,6 +122,9 @@ class LwAmbient(TypedDict):
     lux: NotRequired[float | None]
 
 
+type LwBarFill = Literal["blur", "solid_dominant", "black"]
+
+
 class LwCalEvent(TypedDict):
     all_day: NotRequired[bool]
     end: NotRequired[str]
@@ -192,7 +195,10 @@ type LwControlReq = (
 )
 
 
-type LwDither = Literal["bayer", "fs"]
+type LwCropAspect = Literal["1:1", "4:5", "3:4"]
+
+
+type LwDither = Literal["bayer", "floyd_steinberg", "none"]
 
 
 class LwDryer(TypedDict):
@@ -208,6 +214,9 @@ class LwFloor(TypedDict):
     lux_low: NotRequired[float]
     night: NotRequired[float]
     spread: NotRequired[float]
+
+
+type LwFocus = Literal["auto", "center", "top", "upper_third"]
 
 
 class LwGarage(TypedDict):
@@ -246,6 +255,9 @@ class LwImagesView(TypedDict):
     printer: NotRequired[LwImageInfo | None]
 
 
+type LwLandscape = Literal["crop", "fit"]
+
+
 class LwLeak(TypedDict):
     label: NotRequired[str]
     wet: NotRequired[bool | None]
@@ -276,6 +288,9 @@ class LwMosaicView(TypedDict):
     image_age_s: NotRequired[int | None]
     last_error: NotRequired[str | None]
     state: str
+
+
+type LwMotion = Literal["off", "ken_burns", "follow_mosaic"]
 
 
 class LwNight(TypedDict):
@@ -679,12 +694,21 @@ class LwEnergy(TypedDict):
 
 class LwGallery(TypedDict):
     auto_levels: NotRequired[bool]
+    bar_darken: NotRequired[int]
+    bar_fill: NotRequired[LwBarFill]
     dither: NotRequired[LwDither]
+    dither_strength: NotRequired[float]
     floor_day: NotRequired[float]
     floor_night: NotRequired[float]
+    focus: NotRequired[LwFocus]
+    landscape: NotRequired[LwLandscape]
+    landscape_threshold: NotRequired[float]
+    min_hold_s: NotRequired[int]
+    motion: NotRequired[LwMotion]
+    motion_speed: NotRequired[float]
     palette: NotRequired[LwPalette]
     portrait: NotRequired[LwPortrait]
-    portrait_crop_aspect: NotRequired[float]
+    portrait_crop_aspect: NotRequired[LwCropAspect]
     shadow_gamma: NotRequired[float]
 
 

@@ -32,6 +32,7 @@ async def async_setup_entry(
             LwWorldSelect(coordinator),
             LwTempUnitSelect(coordinator),
             LwMediaPlayerSelect(coordinator),
+            *(LwGallerySelect(coordinator, *a) for a in GALLERY_SELECTS),
         ]
     async_add_entities(entities)
 
@@ -279,3 +280,38 @@ class LwMediaPlayerSelect(PiMatrixEntity, SelectEntity):
             },
         )
         self.async_write_ha_state()
+
+
+GALLERY_SELECTS = [
+    ("landscape", ["crop", "fit"], "crop"),
+    ("bar_fill", ["blur", "solid_dominant", "black"], "blur"),
+    ("focus", ["auto", "center", "top", "upper_third"], "auto"),
+    ("dither", ["bayer", "floyd_steinberg", "none"], "bayer"),
+    ("motion", ["off", "ken_burns", "follow_mosaic"], "off"),
+    ("portrait_crop_aspect", ["1:1", "4:5", "3:4"], "1:1"),
+]
+
+
+class LwGallerySelect(_LwSelect):
+    """One choice in the gallery settings group."""
+
+    def __init__(
+        self,
+        coordinator: PiMatrixCoordinator,
+        field: str,
+        options: list[str],
+        default: str,
+    ) -> None:
+        key = "crop_aspect" if field == "portrait_crop_aspect" else field
+        super().__init__(coordinator, f"lw_gallery_{key}")
+        self._field = field
+        self._default = default
+        self._attr_options = options
+
+    @property
+    def current_option(self) -> str:
+        v = self._lw.gallery.get(self._field, self._default)
+        return v if v in self._attr_options else self._default
+
+    async def async_select_option(self, option: str) -> None:
+        await self._send(self._lw.async_update_gallery(**{self._field: option}))

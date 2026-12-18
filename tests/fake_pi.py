@@ -263,6 +263,11 @@ class FakePi:
                     body = {**body, "mosaic": m}
                 self.lw_settings = body
             return web.json_response(self.lw_settings)
+        if path == "/lw/gallery/reset" and method == "POST":
+            self.lw_settings = {
+                k: v for k, v in self.lw_settings.items() if k != "gallery"
+            }
+            return web.json_response(self.lw_settings)
         if path.startswith("/lw/images/") and method == "PUT":
             slot = path.rsplit("/", 1)[1]
             if not self.lw_settings.get("enabled"):

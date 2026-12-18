@@ -1,7 +1,7 @@
 """Panel brightness cap."""
 
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import LIGHT_LUX, PERCENTAGE, EntityCategory
+from homeassistant.const import LIGHT_LUX, PERCENTAGE, EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -22,6 +22,7 @@ async def async_setup_entry(
         entities += [
             LwLuxNumber(coordinator, "lux_low", 3.0),
             LwLuxNumber(coordinator, "lux_high", 25.0),
+            *(LwGalleryNumber(coordinator, *a) for a in GALLERY_NUMBERS),
         ]
     async_add_entities(entities)
 
@@ -71,3 +72,55 @@ class LwLuxNumber(PiMatrixEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         await self._send(self._lw.async_update_floor(**{self._field: value}))
+
+
+# field, min, max, step, default, unit
+GALLERY_NUMBERS = [
+    ("landscape_threshold", 1.0, 2.0, 0.05, 1.2, None),
+    ("bar_darken", 0, 80, 1, 40, PERCENTAGE),
+    ("dither_strength", 0.0, 1.0, 0.05, 1.0, None),
+    ("min_hold_s", 0, 3600, 1, 0, UnitOfTime.SECONDS),
+    ("motion_speed", 0.25, 4.0, 0.05, 1.0, None),
+]
+
+
+class LwGalleryNumber(PiMatrixEntity, NumberEntity):
+    """One number in the gallery settings group."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_mode = NumberMode.BOX
+
+    def __init__(
+        self,
+        coordinator: PiMatrixCoordinator,
+        field: str,
+        lo: float,
+        hi: float,
+        step: float,
+        default: float,
+        unit: str | None,
+    ) -> None:
+        super().__init__(coordinator, f"lw_gallery_{field}")
+        self._field = field
+        self._default = default
+        self._attr_native_min_value = lo
+        self._attr_native_max_value = hi
+        self._attr_native_step = step
+        self._attr_native_unit_of_measurement = unit
+        self._int = isinstance(default, int)
+
+    @property
+    def _lw(self):
+        return self.coordinator.config_entry.runtime_data.living_window
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self._lw.enabled)
+
+    @property
+    def native_value(self) -> float | None:
+        return self._lw.gallery.get(self._field, self._default)
+
+    async def async_set_native_value(self, value: float) -> None:
+        v = int(value) if self._int else float(value)
+        await self._send(self._lw.async_update_gallery(**{self._field: v}))

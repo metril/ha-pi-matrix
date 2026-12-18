@@ -16,12 +16,13 @@ async def async_setup_entry(
     entry: PiMatrixConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities(
-        [
-            RebootButton(entry.runtime_data.coordinator),
-            ShutdownButton(entry.runtime_data.coordinator),
-        ]
-    )
+    entities: list[ButtonEntity] = [
+        RebootButton(entry.runtime_data.coordinator),
+        ShutdownButton(entry.runtime_data.coordinator),
+    ]
+    if entry.runtime_data.living_window is not None:
+        entities.append(GalleryResetButton(entry.runtime_data.coordinator))
+    async_add_entities(entities)
 
 
 class RebootButton(PiMatrixEntity, ButtonEntity):
@@ -44,3 +45,21 @@ class ShutdownButton(PiMatrixEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self._send(self.coordinator.client.shutdown())
+
+
+class GalleryResetButton(PiMatrixEntity, ButtonEntity):
+    """Put every gallery setting back to its default."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "lw_gallery_reset")
+
+    @property
+    def available(self) -> bool:
+        lw = self.coordinator.config_entry.runtime_data.living_window
+        return super().available and bool(lw.enabled)
+
+    async def async_press(self) -> None:
+        lw = self.coordinator.config_entry.runtime_data.living_window
+        await self._send(lw.async_reset_gallery())

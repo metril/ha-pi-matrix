@@ -108,6 +108,30 @@
       },
       "lw_media_player": {
         "name": "Living Window media player"
+      },
+      "lw_gallery_landscape": {
+        "name": "Gallery landscape photos",
+        "state": {"crop": "Crop to 2:1", "fit": "Fit whole photo"}
+      },
+      "lw_gallery_bar_fill": {
+        "name": "Gallery bar fill",
+        "state": {"blur": "Blurred copy", "solid_dominant": "Dominant colour", "black": "Black"}
+      },
+      "lw_gallery_focus": {
+        "name": "Gallery crop focus",
+        "state": {"auto": "Auto", "center": "Centre", "top": "Top", "upper_third": "Upper third"}
+      },
+      "lw_gallery_dither": {
+        "name": "Gallery dither",
+        "state": {"bayer": "Bayer", "floyd_steinberg": "Floyd-Steinberg", "none": "None"}
+      },
+      "lw_gallery_motion": {
+        "name": "Gallery photo motion",
+        "state": {"off": "Off", "ken_burns": "Ken Burns", "follow_mosaic": "Follow Mosaic"}
+      },
+      "lw_gallery_crop_aspect": {
+        "name": "Gallery portrait crop shape",
+        "state": {"1:1": "1:1", "4:5": "4:5", "3:4": "3:4"}
       }
     },
     "switch": {
@@ -133,6 +157,9 @@
       },
       "shutdown": {
         "name": "Shut down"
+      },
+      "lw_gallery_reset": {
+        "name": "Reset gallery defaults"
       }
     },
     "sensor": {
@@ -203,6 +230,21 @@
       },
       "lw_lux_high": {
         "name": "LW floor day lux"
+      },
+      "lw_gallery_landscape_threshold": {
+        "name": "Gallery landscape threshold"
+      },
+      "lw_gallery_bar_darken": {
+        "name": "Gallery bar darkening"
+      },
+      "lw_gallery_dither_strength": {
+        "name": "Gallery dither strength"
+      },
+      "lw_gallery_min_hold_s": {
+        "name": "Gallery minimum hold"
+      },
+      "lw_gallery_motion_speed": {
+        "name": "Gallery motion speed"
       }
     }
   },
@@ -459,7 +501,8 @@
     "gallery_dither": {
       "options": {
         "bayer": "Bayer",
-        "fs": "Floyd-Steinberg"
+        "floyd_steinberg": "Floyd-Steinberg",
+        "none": "None"
       }
     }
   }
