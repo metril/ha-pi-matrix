@@ -15,6 +15,43 @@
     }
   ],
   "paths": {
+    "/auth/token": {
+      "delete": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Revoke the bearer token used for this request. Other tokens are unaffected.",
+        "operationId": "revoke_token",
+        "responses": {
+          "204": {
+            "description": "Token revoked"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/capabilities": {
       "get": {
         "tags": [
@@ -2686,7 +2723,8 @@
           "fans",
           "api_version",
           "living_window",
-          "unit_id"
+          "unit_id",
+          "settings_patch"
         ],
         "properties": {
           "api_version": {
@@ -2723,6 +2761,10 @@
           },
           "panel": {
             "$ref": "#/components/schemas/PanelSize"
+          },
+          "settings_patch": {
+            "type": "boolean",
+            "description": "`PUT`/`PATCH` on the settings endpoints are JSON merge-patches."
           },
           "strip_effects": {
             "type": "array",
@@ -3152,6 +3194,75 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Same JSON as `GET /lw/time`.",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/TimeStatus",
+                "description": "Same JSON as `GET /lw/time`."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "time"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Same JSON as `GET /lw/settings` (Mosaic key redacted).",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "description": "Same JSON as `GET /lw/settings` (Mosaic key redacted)."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "lw_settings"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The ride FTP estimate changed.",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "type": "object",
+                "description": "The ride FTP estimate changed.",
+                "properties": {
+                  "est_ftp_w": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "lw_ride"
+                ]
+              }
+            }
           }
         ],
         "description": "Adjacently tagged (`{\"type\": ..., \"data\": ...}`) because `Fans` carries an Option."
@@ -3332,6 +3443,9 @@
                 "type": "null"
               }
             ]
+          },
+          "lw_settings": {
+            "description": "The `GET /lw/settings` view (Mosaic key redacted)."
           },
           "panel": {
             "$ref": "#/components/schemas/PanelSettings"

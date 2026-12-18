@@ -40,6 +40,20 @@ class Event9(TypedDict):
     type: Literal["library"]
 
 
+class Event12(TypedDict):
+    data: Any
+    type: Literal["lw_settings"]
+
+
+class Data1(TypedDict):
+    est_ftp_w: NotRequired[int | None]
+
+
+class Event13(TypedDict):
+    data: Data1
+    type: Literal["lw_ride"]
+
+
 class FanMode1(TypedDict):
     mode: Literal["auto"]
 
@@ -683,6 +697,7 @@ class Capabilities(TypedDict):
     media_used: MediaUsage
     page_types: list[str]
     panel: PanelSize
+    settings_patch: bool
     strip_effects: list[str]
     strip_leds: int
     unit_id: str
@@ -741,6 +756,11 @@ class Event7(TypedDict):
 class Event8(TypedDict):
     data: DisplayStatus
     type: Literal["display"]
+
+
+class Event11(TypedDict):
+    data: TimeStatus
+    type: Literal["time"]
 
 
 class InstallRequest(TypedDict):
@@ -1096,6 +1116,7 @@ class FullState(TypedDict):
     fans: NotRequired[FanStatus | None]
     library_revision: int
     lw: NotRequired[LwStatus | None]
+    lw_settings: NotRequired[Any]
     panel: PanelSettings
     power: PowerStatus
     power_settings: PowerSettings
@@ -1159,4 +1180,7 @@ type Event = (
     | Event8
     | Event9
     | Event10
+    | Event11
+    | Event12
+    | Event13
 )
