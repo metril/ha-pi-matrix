@@ -2,22 +2,16 @@
 
 import asyncio
 import logging
-import math
 import re
 import time
-from collections.abc import Callable
-from datetime import date, datetime, timedelta
-from typing import Any
+from collections.abc import Awaitable, Callable, Coroutine
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any, cast
 
 from homeassistant.const import (
     EVENT_CORE_CONFIG_UPDATE,
-    STATE_OFF,
     STATE_ON,
-    STATE_UNAVAILABLE,
-    STATE_UNKNOWN,
-    UnitOfArea,
-    UnitOfLength,
-    UnitOfSpeed,
     UnitOfTemperature,
 )
 from homeassistant.core import (
@@ -34,77 +28,55 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
 )
+from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
-from homeassistant.util.unit_conversion import (
-    AreaConverter,
-    DistanceConverter,
-    DurationConverter,
-    SpeedConverter,
-    TemperatureConverter,
-)
 
-from .api import PiMatrixError
+from .api import PiMatrixClient, PiMatrixError, merge_patch
 from .const import (
-    CONF_LW_AIR_FAN,
-    CONF_LW_AIR_INDOOR,
-    CONF_LW_AIR_OUTDOOR,
-    CONF_LW_ALARM,
-    CONF_LW_CALENDARS,
-    CONF_LW_CIRCUITS,
-    CONF_LW_DRYER,
-    CONF_LW_GARAGE,
-    CONF_LW_HOUSE_W,
-    CONF_LW_HVAC,
     CONF_LW_LABELS,
-    CONF_LW_LEAKS,
     CONF_LW_LIGHTS,
-    CONF_LW_LUX,
     CONF_LW_MEDIA_PLAYERS,
-    CONF_LW_ON_BATTERY,
-    CONF_LW_PRINTER_BED,
-    CONF_LW_PRINTER_ERROR,
-    CONF_LW_PRINTER_LAYER,
-    CONF_LW_PRINTER_LAYERS,
-    CONF_LW_PRINTER_NOZZLE,
-    CONF_LW_PRINTER_PROGRESS,
-    CONF_LW_PRINTER_REMAINING,
-    CONF_LW_PRINTER_STAGE,
     CONF_LW_PRINTER_STATE,
     CONF_LW_PRINTER_THUMB,
     CONF_LW_RIDE_ACTIVE,
-    CONF_LW_RIDE_CADENCE,
-    CONF_LW_RIDE_CALORIES,
-    CONF_LW_RIDE_DISTANCE,
-    CONF_LW_RIDE_FINAL_CALORIES,
-    CONF_LW_RIDE_FINAL_DISTANCE,
-    CONF_LW_RIDE_PEAK,
-    CONF_LW_RIDE_POWER,
-    CONF_LW_RIDE_SPEED,
-    CONF_LW_RIDE_STARTED,
     CONF_LW_UPS,
-    CONF_LW_VACUUM,
-    CONF_LW_VACUUM_AREA,
-    CONF_LW_VACUUM_BATTERY,
-    CONF_LW_VACUUM_DOCK_ERROR,
-    CONF_LW_VACUUM_ERROR,
-    CONF_LW_VACUUM_PROGRESS,
-    CONF_LW_VACUUM_ROOM,
-    CONF_LW_VACUUM_STATUS,
-    CONF_LW_VACUUM_TIME,
-    CONF_LW_WASHER_ELAPSED,
-    CONF_LW_WASHER_PROGRAM,
-    CONF_LW_WASHER_REMAINING,
-    CONF_LW_WASHER_STATE,
-    CONF_LW_WASHER_TOTAL,
     CONF_LW_WEATHER,
-    CONF_LW_WINDOWS,
     LW_MIN_API,
 )
 from .coordinator import PiMatrixCoordinator
-from .services import _fetch_image
+from .lw_blocks import (
+    BAD,
+    BLOCK_ROLES,
+    MAX_LIST,
+    PRINTER_STATES,
+    UPS_SIBLINGS,
+    air_block,
+    art_key,
+    calendar_block,
+    dryer_block,
+    energy_block,
+    house_block,
+    lights_value,
+    lux_block,
+    media_block,
+    num,
+    pick_player,
+    printer_block,
+    ride_block,
+    role_map,
+    vacuum_block,
+    washer_block,
+    weather_block,
+)
+from .services import fetch_image
 
 _LOGGER = logging.getLogger(__name__)
 _mono = time.monotonic
+
+
+def supported(coordinator: PiMatrixCoordinator) -> bool:
+    return int(coordinator.capabilities.get("api_version") or 0) >= LW_MIN_API
+
 
 DEBOUNCE_S = 1.0
 FULL_EVERY = timedelta(minutes=15)
@@ -115,752 +87,40 @@ RIDE_KEEPALIVE_EVERY = timedelta(seconds=4)
 # The FTP estimate is read back every 15th keepalive (a minute) during a ride, and 2 s after it ends.
 RIDE_EST_EVERY = 15
 RIDE_END_READ_S = 2.0
-LUX_MIN_GAP_S = 30.0
-# The unit sends no settings event, so settings edited on the unit are re-read at most this often.
+# Blocks whose changes are forwarded at most this often (seconds).
+MIN_GAP_S = {"ambient": 30.0, "energy": 5.0}
+# An older unit sends no settings event, so settings edited on the unit are re-read at most
+# this often (only used when the unit lacks the `settings_patch` capability).
 SETTINGS_REFRESH_S = 45.0
 FORECAST_EVERY = timedelta(minutes=30)
 CALENDAR_EVERY = timedelta(minutes=5)
 CALENDAR_WINDOW = timedelta(hours=24)
-MAX_LIST = 8
-MAX_STR = 64
-HOURLY_MAX = 8
 ART_MAX = 4 << 20
 ART_RETRY_S = 30.0
 SEEK_S = 5.0
-_BAD = (STATE_UNAVAILABLE, STATE_UNKNOWN, None, "")
-_COMPASS = {
-    name: i * 22.5
-    for i, name in enumerate(
-        [
-            "N",
-            "NNE",
-            "NE",
-            "ENE",
-            "E",
-            "ESE",
-            "SE",
-            "SSE",
-            "S",
-            "SSW",
-            "SW",
-            "WSW",
-            "W",
-            "WNW",
-            "NW",
-            "NNW",
-        ]
-    )
+
+_SIMPLE: dict[str, Callable[..., Any]] = {
+    "washer": washer_block,
+    "dryer": dryer_block,
+    "air": air_block,
+    "vacuum": vacuum_block,
+    "ride": ride_block,
+    "ambient": lux_block,
 }
 
 
-def supported(coordinator: PiMatrixCoordinator) -> bool:
-    return int(coordinator.capabilities.get("api_version") or 0) >= LW_MIN_API
-
-
-def _num(v: Any) -> float | None:
-    if isinstance(v, bool) or v is None:
-        return None
-    try:
-        return float(v)
-    except TypeError, ValueError:
-        return None
-
-
-def lux_block(state: State | None) -> dict[str, float] | None:
-    """`ambient{lux}` from an illuminance sensor; None while unavailable or non-numeric."""
-    n = _num(state.state) if state is not None else None
-    if n is None or not math.isfinite(n):
-        return None
-    return {"lux": max(0.0, round(n, 1))}
-
-
-def pick_player(states: list[State | None]) -> State | None:
-    """The first playing player in priority order, else the first one that is available."""
-    live = [s for s in states if s is not None and s.state not in _BAD]
-    return next((s for s in live if s.state == "playing"), live[0] if live else None)
-
-
-def _str(v: Any) -> str:
-    return str(v)[:MAX_STR] if v not in (None, "") else ""
-
-
-def _iso(v: Any) -> str | None:
-    if not isinstance(v, datetime):
-        return None
-    return dt_util.as_utc(v).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def art_key(state: State | None) -> tuple[str, str] | None:
-    """Identity of the art of a playing player; None when it is not playing or has none."""
-    if state is None or state.state != "playing":
-        return None
-    a = state.attributes
-    pic = a.get("media_image_hash") or a.get("entity_picture")
-    return (state.entity_id, str(pic)) if pic else None
-
-
-def media_block(state: State | None, art_rev: int | None) -> dict[str, Any] | None:
-    """`media{}` from a player; None when there is no available player."""
-    if state is None:
-        return None
-    a = state.attributes
-    blk: dict[str, Any] = {
-        "state": state.state,
-        "title": _str(a.get("media_title")),
-        "artist": _str(a.get("media_artist") or a.get("media_album_artist")),
-    }
-    if album := _str(a.get("media_album_name")):
-        blk["album"] = album
-    if (dur := _num(a.get("media_duration"))) is not None:
-        blk["duration_s"] = max(0.0, dur)
-    if (pos := _num(a.get("media_position"))) is not None:
-        blk["position_s"] = max(0.0, pos)
-        if at := _iso(a.get("media_position_updated_at")):
-            blk["position_at"] = at
-    if art_rev is not None:
-        blk["art_rev"] = art_rev
-    return blk
-
-
-def _conv(conv: Any, v: Any, unit: str | None, to: str) -> float | None:
-    n = _num(v)
-    if n is None:
-        return None
-    if unit and unit != to:
-        try:
-            n = conv.convert(n, unit, to)
-        except HomeAssistantError, ValueError:
-            return None
-    return round(n, 1)
-
-
-def _bearing(v: Any) -> float | None:
-    if isinstance(v, str):
-        return _COMPASS.get(v.upper())
-    return _num(v)
-
-
-def _units(attrs: Any, default_temp: str) -> tuple[str, str]:
-    return (
-        attrs.get("temperature_unit") or default_temp,
-        attrs.get("wind_speed_unit") or UnitOfSpeed.KILOMETERS_PER_HOUR,
-    )
-
-
-def _cond(v: Any) -> str | None:
-    return None if v in _BAD else str(v)[:64]
-
-
-def hourly_item(f: dict[str, Any], t_unit: str, w_unit: str) -> dict[str, Any]:
-    item: dict[str, Any] = {
-        "condition": _cond(f.get("condition")),
-        "temp_c": _conv(
-            TemperatureConverter,
-            f.get("temperature"),
-            t_unit,
-            UnitOfTemperature.CELSIUS,
-        ),
-        "wind_mph": _conv(
-            SpeedConverter, f.get("wind_speed"), w_unit, UnitOfSpeed.MILES_PER_HOUR
-        ),
-        "precip_prob": _num(f.get("precipitation_probability")),
-    }
-    if isinstance(f.get("datetime"), str):
-        item["t"] = f["datetime"]
-    return item
-
-
-def _local_date(f: dict[str, Any]):
-    dt = dt_util.parse_datetime(f["datetime"]) if f.get("datetime") else None
-    return dt_util.as_local(dt).date() if dt else None
-
-
-def weather_block(
-    state: State | None,
-    hourly: list[dict[str, Any]],
-    daily: list[dict[str, Any]],
-    default_temp: str,
-    now: datetime,
-) -> dict[str, Any] | None:
-    """Normalize a weather entity (+ cached forecasts) to the unit's block."""
-    if state is None or state.state in _BAD:
-        return None
-    a = state.attributes
-    t_unit, w_unit = _units(a, default_temp)
-    to_c = lambda v: _conv(TemperatureConverter, v, t_unit, UnitOfTemperature.CELSIUS)
-    block: dict[str, Any] = {
-        "condition": _cond(state.state),
-        "temp_c": to_c(a.get("temperature")),
-        "wind_mph": _conv(
-            SpeedConverter, a.get("wind_speed"), w_unit, UnitOfSpeed.MILES_PER_HOUR
-        ),
-        "wind_bearing": _bearing(a.get("wind_bearing")),
-    }
-    today = dt_util.as_local(now).date()
-    by_day = {d: f for f in daily if (d := _local_date(f)) is not None}
-    if (t := by_day.get(today)) is not None:
-        block["today"] = {
-            "hi_c": to_c(t.get("temperature")),
-            "lo_c": to_c(t.get("templow")),
-        }
-    if (tm := by_day.get(today + timedelta(days=1))) is not None:
-        block["tomorrow"] = {
-            "condition": _cond(tm.get("condition")),
-            "hi_c": to_c(tm.get("temperature")),
-        }
-    cutoff = now - timedelta(hours=1)
-    items = []
-    for f in hourly:
-        dt = dt_util.parse_datetime(f["datetime"]) if f.get("datetime") else None
-        if dt is None or dt < cutoff:
-            continue
-        items.append(hourly_item(f, t_unit, w_unit))
-        if len(items) >= HOURLY_MAX:
-            break
-    if items:
-        block["hourly"] = items
-    return block
-
-
-def lights_value(state: State | None) -> bool | None:
-    if state is None:
-        return None
-    return {STATE_ON: True, STATE_OFF: False}.get(state.state)
-
-
-def _name(state: State | None, fallback: str) -> str:
-    name = state.attributes.get("friendly_name") if state else None
-    return str(name or fallback)
-
-
-LABEL_MAX = 5
-INITIAL_MAX = 2
-_VOWELS = frozenset("AEIOU")
-UPS_SIBLINGS = {
-    "charge": ("battery_charge", "battery_level"),
-    "load": ("ups_load", "load"),
-    "runtime": ("battery_runtime", "runtime_remaining"),
-}
-
-
-def _abbrev(word: str) -> str:
-    """First letter plus following consonants, at most 3 letters."""
-    w = word.upper()
-    if len(w) <= 3:
-        return w
-    out = w[0] + "".join(c for c in w[1:] if c not in _VOWELS)[:2]
-    for c in w[1:]:
-        if len(out) >= 3:
-            break
-        if c in _VOWELS:
-            out += c
-    return out
-
-
-def default_label(name: str) -> str:
-    """Short label: abbreviated leading word plus the first number ("SRV1")."""
-    letters = re.search(r"[A-Za-z]+", name)
-    digits = re.search(r"\d+", name)
-    num = digits.group()[:2] if digits else ""
-    word = _abbrev(letters.group()) if letters else ""
-    return (word[: LABEL_MAX - len(num)] + num) or name[:LABEL_MAX].upper()
-
-
-def default_initials(name: str) -> str:
-    words = re.findall(r"[A-Za-z0-9]+", name)[:2]
-    return "".join(w[0] for w in words).upper() or "?"
-
-
-def _unique(label: str, taken: set[str], limit: int) -> str:
-    out, n = label, 1
-    while out in taken:
-        n += 1
-        out = label[: limit - len(str(n))] + str(n)
-    taken.add(out)
-    return out
-
-
-def assign_labels(
-    entries: list[tuple[str, State | None]],
-    overrides: dict[str, str],
-    make: Callable[[str], str],
-    limit: int,
-) -> list[str]:
-    """Labels (<= limit chars) per entry: user override or default, unique."""
-    taken: set[str] = set()
-    out: list[str | None] = []
-    for e, _ in entries:
-        o = str(overrides.get(e) or "").strip().upper()[:limit]
-        if o:
-            taken.add(o)
-            out.append(o)
-        else:
-            out.append(None)
-    res: list[str] = []
-    for (e, s), o in zip(entries, out, strict=True):
-        if o is not None:
-            res.append(o)
-            continue
-        res.append(_unique(make(_name(s, e.split(".", 1)[-1]))[:limit], taken, limit))
-    return res
-
-
-def _onoff(state: State | None, on: tuple[str, ...] = (STATE_ON,)) -> bool | None:
-    if state is None or state.state in _BAD:
-        return None
-    return state.state in on
-
-
-def _text(state: State | None) -> str | None:
-    if state is None or state.state in _BAD:
-        return None
-    return str(state.state)[:MAX_STR]
-
-
-def _number(state: State | None) -> float | None:
-    return None if state is None else _num(state.state)
-
-
-def _duration(state: State | None, to: str) -> float | None:
-    if state is None:
-        return None
-    return _conv(
-        DurationConverter,
-        state.state,
-        state.attributes.get("unit_of_measurement"),
-        to,
-    )
-
-
-def washer_block(
-    state: State | None,
-    program: State | None,
-    elapsed: State | None,
-    remaining: State | None,
-    total: State | None,
-) -> dict[str, Any]:
-    prog = _text(program)
-    return {
-        "state": _text(state),
-        "program": prog,
-        "elapsed_s": _duration(elapsed, "s"),
-        "time_remaining_min": _duration(remaining, "min"),
-        "total_min": _duration(total, "min"),
-    }
-
-
-def dryer_block(state: State | None) -> dict[str, Any]:
-    running = _onoff(state)
-    since = state.last_changed.isoformat() if state and running else None
-    return {"running": running, "since": since}
-
-
-_NO_ERROR = frozenset({"none", "ok", "normal", "no_error", "0"})
-PRINTER_STATES = {
-    "prepare": "prepare",
-    "slicing": "prepare",
-    "running": "printing",
-    "printing": "printing",
-    "pause": "paused",
-    "paused": "paused",
-    "finish": "finish",
-    "finished": "finish",
-    "failed": "failed",
-    "error": "failed",
-}
-VACUUM_STATES = {"docked", "cleaning", "returning", "idle", "paused", "error"}
-# Status enum -> (activity, vacuum state used when the vacuum entity itself is not set).
-VACUUM_STATUS = {
-    "cleaning": (None, "cleaning"),
-    "segment_cleaning": ("segment", "cleaning"),
-    "zoned_cleaning": ("segment", "cleaning"),
-    "spot_cleaning": ("segment", "cleaning"),
-    "returning_home": (None, "returning"),
-    "going_to_wash_the_mop": ("going_wash", "returning"),
-    "charging": ("charging", "docked"),
-    "charging_complete": ("charging", "docked"),
-    "emptying_the_bin": ("emptying", "docked"),
-    "washing_the_mop": ("washing_mop", "docked"),
-    "paused": (None, "paused"),
-    "error": (None, "error"),
-}
-
-
-def _ok_text(state: State | None) -> str | None:
-    """Free text, or None while the sensor is unavailable or reads a no-error word."""
-    t = _text(state)
-    return None if t is None or t.strip().lower() in _NO_ERROR else t
-
-
-def _minutes_to(state: State | None, to: str) -> float | None:
-    """A duration whose unit defaults to minutes when the sensor has none."""
-    if state is None:
-        return None
-    return _conv(
-        DurationConverter,
-        state.state,
-        state.attributes.get("unit_of_measurement") or "min",
-        to,
-    )
-
-
-def _temp(state: State | None, default_unit: str) -> float | None:
-    """Celsius from the sensor's own unit (the unit system's when it has none)."""
-    if state is None:
-        return None
-    return _conv(
-        TemperatureConverter,
-        state.state,
-        state.attributes.get("unit_of_measurement") or default_unit,
-        UnitOfTemperature.CELSIUS,
-    )
-
-
-def printer_block(
-    state: State | None,
-    stage: State | None,
-    progress: State | None,
-    remaining: State | None,
-    layer: State | None,
-    layers: State | None,
-    nozzle: State | None,
-    bed: State | None,
-    error: State | None,
-    default_temp: str,
-    thumb_rev: int | None = None,
-) -> dict[str, Any] | None:
-    """`printer{}`; None while the state sensor is unavailable or has no job (idle)."""
-    if state is None or state.state in _BAD:
-        return None
-    st = PRINTER_STATES.get(state.state.lower())
-    if st is None:
-        return None
-    blk: dict[str, Any] = {
-        "state": st,
-        "progress_pct": _number(progress),
-        "eta_s": _minutes_to(remaining, "s"),
-        "layer": _number(layer),
-        "layers": _number(layers),
-        "nozzle_c": _temp(nozzle, default_temp),
-        "bed_c": _temp(bed, default_temp),
-        "stage": _text(stage),
-        "error": _ok_text(error),
-    }
-    if thumb_rev is not None:
-        blk["thumb_rev"] = thumb_rev
-    return blk
-
-
-def vacuum_block(
-    vacuum: State | None,
-    status: State | None,
-    battery: State | None,
-    area: State | None,
-    time: State | None,
-    progress: State | None,
-    room: State | None,
-    error: State | None,
-    dock_error: State | None,
-) -> dict[str, Any] | None:
-    """`vacuum{}`; None while neither the vacuum nor its status is available."""
-    stat = (
-        status.state.lower()
-        if status is not None and status.state not in _BAD
-        else None
-    )
-    activity, derived = VACUUM_STATUS.get(stat or "", (None, None))
-    state = None
-    if vacuum is not None and vacuum.state not in _BAD:
-        state = vacuum.state.lower() if vacuum.state.lower() in VACUUM_STATES else None
-    else:
-        # Not set, or a brief unavailable blip: fall back to the status sensor.
-        state = derived or ("idle" if stat and vacuum is None else None)
-    if state is None:
-        return None
-    pct = _number(battery)
-    if pct is None and vacuum is not None:
-        pct = _num(vacuum.attributes.get("battery_level"))
-    sq_m = None
-    if area is not None:
-        sq_m = _conv(
-            AreaConverter,
-            area.state,
-            area.attributes.get("unit_of_measurement") or UnitOfArea.SQUARE_METERS,
-            UnitOfArea.SQUARE_METERS,
-        )
-    return {
-        "state": state,
-        "activity": activity,
-        "battery_pct": pct,
-        "area_m2": sq_m,
-        "clean_min": _minutes_to(time, "min"),
-        "progress_pct": _number(progress),
-        "room": _text(room),
-        "error": _ok_text(error) or _ok_text(dock_error),
-    }
-
-
-def _unit_conv(state: State | None, conv: Any, to: str) -> float | None:
-    """A reading converted to `to` from the entity's own unit (taken as `to` when it has none)."""
-    if state is None or state.state in _BAD:
-        return None
-    return _conv(conv, state.state, state.attributes.get("unit_of_measurement"), to)
-
-
-def _started_iso(state: State | None) -> str | None:
-    """RFC 3339 UTC from an input_datetime (date and time in the HA time zone, or time only)."""
-    if state is None or state.state in _BAD:
-        return None
-    if (dt := dt_util.parse_datetime(state.state)) is not None:
-        return _iso(dt_util.as_utc(dt))
-    if (t := dt_util.parse_time(state.state)) is not None:
-        now = dt_util.now()
-        dt = now.replace(hour=t.hour, minute=t.minute, second=t.second, microsecond=0)
-        return _iso(dt - timedelta(days=1) if dt > now else dt)
-    return None
-
-
-def ride_block(
-    active: State | None,
-    power: State | None,
-    cadence: State | None,
-    speed: State | None,
-    distance: State | None,
-    calories: State | None,
-    started: State | None,
-    peak: State | None,
-    final_distance: State | None,
-    final_calories: State | None,
-) -> dict[str, Any] | None:
-    """`ride{}`; None while the active flag is not set or unavailable.
-
-    `active` comes only from that flag. Idle bike sensors read unknown, which stays null (never 0).
-    Speed and distance are converted to km/h and km from the entity's unit. `started` is read only
-    while active (it is never reset). When the flag is off, the final distance and calories (a value
-    above 0) replace the live ones, because the live sensors have gone unknown by then.
-    """
-    if active is None or active.state in _BAD:
-        return None
-    on = active.state == STATE_ON
-    blk: dict[str, Any] = {
-        "active": on,
-        "watts": _number(power),
-        "cadence_rpm": _number(cadence),
-        "speed_kph": _unit_conv(speed, SpeedConverter, UnitOfSpeed.KILOMETERS_PER_HOUR),
-        "distance_km": _unit_conv(distance, DistanceConverter, UnitOfLength.KILOMETERS),
-        "kcal": _number(calories),
-        "peak_w": _number(peak),
-    }
-    if on:
-        if (iso := _started_iso(started)) is not None:
-            blk["started"] = iso
-        return blk
-    # The final distance shares the live sensor's unit when it has none of its own.
-    fd = None
-    if final_distance is not None and final_distance.state not in _BAD:
-        unit = final_distance.attributes.get("unit_of_measurement") or (
-            distance.attributes.get("unit_of_measurement") if distance else None
-        )
-        fd = _conv(
-            DistanceConverter, final_distance.state, unit, UnitOfLength.KILOMETERS
-        )
-    if fd:
-        blk["distance_km"] = fd
-    if (fc := _number(final_calories)) and fc > 0:
-        blk["kcal"] = fc
-    return blk
-
-
-def air_block(
-    indoor: State | None, outdoor: State | None, fan: State | None
-) -> dict[str, Any]:
-    pct: float | None = None
-    preset: str | None = None
-    if fan is not None and fan.state not in _BAD:
-        preset = fan.attributes.get("preset_mode")
-        preset = str(preset)[:MAX_STR] if preset else None
-        pct = 0.0 if fan.state == STATE_OFF else _num(fan.attributes.get("percentage"))
-    return {
-        "indoor_pm25": _number(indoor),
-        "outdoor_pm25": _number(outdoor),
-        "fan_pct": pct,
-        "preset": preset,
-        "filter_pct": None,
-    }
-
-
-def ups_item(
-    state: State | None,
-    eid: str,
-    label: str | None = None,
-    sib: dict[str, State | None] | None = None,
-) -> dict[str, Any]:
-    """One UPS from a NUT status sensor (OL/OB) or a numeric charge sensor.
-
-    NUT exposes charge, load and runtime as sibling sensors of the same
-    device; `sib` carries their states (attributes are the fallback).
-    """
-    a = state.attributes if state else {}
-    sib = sib or {}
-    charge = _number(state)
-    on_battery: bool | None = None
-    if state is not None and state.state not in _BAD and charge is None:
-        on_battery = "OB" in state.state.upper().split()
-    if charge is None:
-        charge = _number(sib.get("charge"))
-    if charge is None:
-        charge = _num(a.get("battery_charge"))
-    load = _number(sib.get("load"))
-    if load is None:
-        load = _num(a.get("ups_load"))
-    rt = sib.get("runtime")
-    runtime = (
-        _conv(
-            DurationConverter,
-            rt.state,
-            rt.attributes.get("unit_of_measurement") or "s",
-            "min",
-        )
-        if rt is not None
-        else None
-    )
-    if runtime is None:
-        runtime = _duration_attr(a.get("battery_runtime"))
-    if on_battery is False and runtime == 0:
-        runtime = None  # some UPSes report 0 on mains
-    return {
-        "name": label or default_label(_name(state, eid.split(".", 1)[-1])),
-        "charge_pct": charge,
-        "load_pct": load,
-        "runtime_min": runtime,
-        "on_battery": on_battery,
-    }
-
-
-def _duration_attr(v: Any) -> float | None:
-    n = _num(v)
-    return None if n is None else round(n / 60, 1)  # NUT reports seconds
-
-
-def energy_block(
-    house: State | None,
-    circuits: list[tuple[str, State | None]],
-    ups: list[tuple[str, State | None]],
-    on_battery: State | None,
-    labels: dict[str, str] | None = None,
-    siblings: dict[str, dict[str, State | None]] | None = None,
-) -> dict[str, Any]:
-    labels = labels or {}
-    siblings = siblings or {}
-    ups = ups[:MAX_LIST]
-    circuits = circuits[:MAX_LIST]
-    ups_labels = assign_labels(ups, labels, default_label, LABEL_MAX)
-    items = [
-        ups_item(s, e, lbl, siblings.get(e))
-        for (e, s), lbl in zip(ups, ups_labels, strict=True)
-    ]
-    any_ob = _onoff(on_battery)
-    if any_ob is None and items:
-        flags = [i["on_battery"] for i in items if i["on_battery"] is not None]
-        any_ob = any(flags) if flags else None
-    c_labels = assign_labels(circuits, labels, default_label, LABEL_MAX)
-    return {
-        "house_w": _number(house),
-        "circuits": [
-            {"key": f"c{i + 1}", "label": lbl, "w": _number(s)}
-            for i, ((_, s), lbl) in enumerate(zip(circuits, c_labels, strict=True))
-        ],
-        "ups": items,
-        "on_battery_any": any_ob,
-        "history_48": [],
-    }
-
-
-def house_block(
-    alarm: State | None,
-    leaks: list[tuple[str, State | None]],
-    garage: list[tuple[str, State | None]],
-    windows: list[tuple[str, State | None]],
-    hvac: State | None,
-    labels: dict[str, str] | None = None,
-) -> dict[str, Any]:
-    def label(e: str, s: State | None) -> str:
-        return _name(s, e.split(".", 1)[-1])[:MAX_STR]
-
-    hvac_running: bool | None = None
-    if hvac is not None and hvac.state not in _BAD:
-        action = hvac.attributes.get("hvac_action")
-        hvac_running = (
-            action in ("heating", "cooling")
-            if action
-            else hvac.state in (STATE_ON, "heat", "cool", "heat_cool")
-        )
-    return {
-        "alarm": _text(alarm),
-        "leaks": [
-            {"label": label(e, s), "wet": _onoff(s)} for e, s in leaks[:MAX_LIST]
-        ],
-        "garage": [
-            {
-                "label": label(e, s),
-                "open": _onoff(s, (STATE_ON, "open", "opening")),
-                "since": s.last_changed.isoformat()
-                if s is not None and s.state in (STATE_ON, "open", "opening")
-                else None,
-            }
-            for e, s in garage[:MAX_LIST]
-        ],
-        "windows": [
-            {
-                "label": label(e, s),
-                "initial": ini,
-                "open": _onoff(s, (STATE_ON, "open")),
-            }
-            for (e, s), ini in zip(
-                windows[:MAX_LIST],
-                assign_labels(
-                    windows[:MAX_LIST], labels or {}, default_initials, INITIAL_MAX
-                ),
-                strict=True,
-            )
-        ],
-        "hvac_running": hvac_running,
-    }
-
-
-def _event_time(v: Any) -> tuple[str, bool] | None:
-    """Return (RFC 3339 or date string, all_day)."""
-    if isinstance(v, datetime):
-        return dt_util.as_local(v).isoformat(), False
-    if isinstance(v, date):
-        return v.isoformat(), True
-    if not isinstance(v, str) or not v:
-        return None
-    if "T" not in v and " " not in v:
-        return v[:10], True
-    dt = dt_util.parse_datetime(v)
-    if dt is None:
-        return None
-    return dt_util.as_local(dt).isoformat(), False
-
-
-def calendar_block(events: list[dict[str, Any]]) -> dict[str, Any]:
-    out: list[dict[str, Any]] = []
-    for ev in events:
-        start = _event_time(ev.get("start"))
-        end = _event_time(ev.get("end"))
-        if start is None or end is None:
-            continue
-        out.append(
-            {
-                "title": str(ev.get("summary") or "")[:MAX_STR],
-                "start": start[0],
-                "end": end[0],
-                "all_day": start[1],
-            }
-        )
-    out.sort(key=lambda e: e["start"])
-    return {"events": out[:MAX_LIST]}
+@dataclass
+class _Slot:
+    """One image slot on the unit (`now_playing` art, the `printer` thumbnail)."""
+
+    name: str
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    key: tuple[str, str] | None = None
+    rev: int | None = None
+    fail: tuple[tuple[str, str], float] | None = None
+
+    def reset(self) -> None:
+        self.key = self.rev = self.fail = None
 
 
 class LivingWindow:
@@ -877,14 +137,19 @@ class LivingWindow:
         self.weather_id: str | None = options.get(CONF_LW_WEATHER) or None
         self.lights_id: str | None = options.get(CONF_LW_LIGHTS) or None
         self.options = options
-        self._roles = self._role_map(options)
+        self._roles = role_map(options)
         self._labels: dict[str, str] = dict(options.get(CONF_LW_LABELS) or {})
         self._ups_sib: dict[str, dict[str, str]] = {}
+        self._by_entity: dict[str, list[str]] = {}
         self.settings: dict[str, Any] = {}
         self.pause_minutes = 30  # length of the next "pause events" press
         self._cal_events: list[dict[str, Any]] = []
         self._boot_id: str | None = None
-        self._lock = asyncio.Lock()
+        self._lock = asyncio.Lock()  # settings reads and writes
+        self._send_lock = (
+            asyncio.Lock()
+        )  # one state write to the unit at a time, in order
+        self._last_sent: dict[str, Any] = {}
         self._settings_at = -SETTINGS_REFRESH_S
         self._unsubs: list[Callable[[], None]] = []
         self._tasks: set[asyncio.Task] = set()
@@ -893,98 +158,38 @@ class LivingWindow:
         self._hourly: list[dict[str, Any]] = []
         self._daily: list[dict[str, Any]] = []
         self._last_condition: str | None = None
-        self._lux_last: float | None = None
-        self._lux_timer: Callable[[], None] | None = None
-        self._art_lock = asyncio.Lock()
-        self._art_key: tuple[str, str] | None = None
-        self._art_rev: int | None = None
-        self._art_fail: tuple[tuple[str, str], float] | None = None
-        self._thumb_lock = asyncio.Lock()
-        self._thumb_key: tuple[str, str] | None = None
-        self._thumb_rev: int | None = None
-        self._thumb_fail: tuple[tuple[str, str], float] | None = None
+        self._gap_last: dict[str, float] = {}
+        self._gap_timers: dict[str, Callable[[], None]] = {}
+        self._art = _Slot("now_playing")
+        self._thumb = _Slot("printer")
         self._ride_ticks = 0
+        self._ride_tick: Callable[[], None] | None = None
         self._ride_sent_active: bool | None = None
         self._ride_read: Callable[[], None] | None = None
-        # The unit's estimated FTP (W) of the current or last ride, read from /lw/state.
+        # The unit's estimated FTP (W) of the current or last ride.
         self.est_ftp_w: int | None = None
         self._media_sig: tuple | None = None
         self._media_pos: tuple[float, datetime] | None = None
-
-    @staticmethod
-    def _role_map(o: dict[str, Any]) -> dict[str, list[str]]:
-        def one(key: str) -> list[str]:
-            return [o[key]] if o.get(key) else []
-
-        def many(key: str) -> list[str]:
-            return [e for e in (o.get(key) or []) if e][:MAX_LIST]
-
-        return {
-            "washer": [
-                *one(CONF_LW_WASHER_STATE),
-                *one(CONF_LW_WASHER_PROGRAM),
-                *one(CONF_LW_WASHER_ELAPSED),
-                *one(CONF_LW_WASHER_REMAINING),
-                *one(CONF_LW_WASHER_TOTAL),
-            ],
-            "dryer": one(CONF_LW_DRYER),
-            "air": [
-                *one(CONF_LW_AIR_INDOOR),
-                *one(CONF_LW_AIR_OUTDOOR),
-                *one(CONF_LW_AIR_FAN),
-            ],
-            "energy": [
-                *one(CONF_LW_HOUSE_W),
-                *many(CONF_LW_CIRCUITS),
-                *many(CONF_LW_UPS),
-                *one(CONF_LW_ON_BATTERY),
-            ],
-            "house": [
-                *one(CONF_LW_ALARM),
-                *many(CONF_LW_LEAKS),
-                *many(CONF_LW_GARAGE),
-                *many(CONF_LW_WINDOWS),
-                *one(CONF_LW_HVAC),
-            ],
-            "calendar": many(CONF_LW_CALENDARS),
-            "ambient": one(CONF_LW_LUX),
-            "media": many(CONF_LW_MEDIA_PLAYERS),
-            "printer": [
-                *one(CONF_LW_PRINTER_STATE),
-                *one(CONF_LW_PRINTER_STAGE),
-                *one(CONF_LW_PRINTER_PROGRESS),
-                *one(CONF_LW_PRINTER_REMAINING),
-                *one(CONF_LW_PRINTER_LAYER),
-                *one(CONF_LW_PRINTER_LAYERS),
-                *one(CONF_LW_PRINTER_NOZZLE),
-                *one(CONF_LW_PRINTER_BED),
-                *one(CONF_LW_PRINTER_ERROR),
-                *one(CONF_LW_PRINTER_THUMB),
-            ],
-            "vacuum": [
-                *one(CONF_LW_VACUUM),
-                *one(CONF_LW_VACUUM_STATUS),
-                *one(CONF_LW_VACUUM_BATTERY),
-                *one(CONF_LW_VACUUM_AREA),
-                *one(CONF_LW_VACUUM_TIME),
-                *one(CONF_LW_VACUUM_PROGRESS),
-                *one(CONF_LW_VACUUM_ROOM),
-                *one(CONF_LW_VACUUM_ERROR),
-                *one(CONF_LW_VACUUM_DOCK_ERROR),
-            ],
-            "ride": [
-                *one(CONF_LW_RIDE_ACTIVE),
-                *one(CONF_LW_RIDE_POWER),
-                *one(CONF_LW_RIDE_CADENCE),
-                *one(CONF_LW_RIDE_SPEED),
-                *one(CONF_LW_RIDE_DISTANCE),
-                *one(CONF_LW_RIDE_CALORIES),
-                *one(CONF_LW_RIDE_STARTED),
-                *one(CONF_LW_RIDE_PEAK),
-                *one(CONF_LW_RIDE_FINAL_DISTANCE),
-                *one(CONF_LW_RIDE_FINAL_CALORIES),
-            ],
+        self._custom: dict[str, Callable[[], Any]] = {
+            "units": lambda: {"temp": self.temp_unit},
+            "weather": self._weather,
+            "energy": self._energy,
+            "house": self._house,
+            "calendar": lambda: calendar_block(self._cal_events),
+            "printer": self._printer,
+            "media": self._media,
+            "lights_on": lambda: lights_value(
+                self.hass.states.get(self.lights_id or "")
+            ),
         }
+
+    @property
+    def push(self) -> bool:
+        """The unit pushes `lw_settings` and `lw_ride` events (capability `settings_patch`).
+
+        Without it, settings edited on the unit are polled and the FTP estimate is read back.
+        """
+        return self._c.settings_patch
 
     def _find_ups_siblings(self) -> dict[str, dict[str, str]]:
         """Charge/load/runtime sensors on the same device as each UPS entity."""
@@ -1040,16 +245,12 @@ class LivingWindow:
         return [(e, self.hass.states.get(e)) for e in ids]
 
     @property
-    def _client(self):
+    def _client(self) -> PiMatrixClient:
         return self._c.client
 
     @property
     def enabled(self) -> bool | None:
         return self.settings.get("enabled") if self.settings else None
-
-    @property
-    def forwarding(self) -> bool:
-        return True  # at least the site and units are always forwarded
 
     @property
     def media_players(self) -> list[str]:
@@ -1066,14 +267,19 @@ class LivingWindow:
             else "c"
         )
 
-    def _spawn(self, coro) -> None:
+    def _spawn(self, coro: Coroutine[Any, Any, None]) -> None:
         task = self.hass.async_create_background_task(coro, "pi_matrix living window")
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
     def async_start(self) -> None:
         self._unsubs.append(self._c.async_add_full_listener(self._on_full))
-        self._unsubs.append(self._c.async_add_listener(self._on_coordinator))
+        self._unsubs.append(
+            self._c.async_add_listener(
+                self._on_coordinator,
+                frozenset({"lw_settings", "lw_ride"}) if self.push else None,
+            )
+        )
         self._unsubs.append(
             self.hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, self._on_core_config)
         )
@@ -1086,18 +292,16 @@ class LivingWindow:
                     self.hass, self._tick_keepalive, KEEPALIVE_EVERY
                 )
             )
-        if self._roles["ride"]:
-            self._unsubs.append(
-                async_track_time_interval(
-                    self.hass, self._tick_ride, RIDE_KEEPALIVE_EVERY
-                )
-            )
         self._ups_sib = self._find_ups_siblings()
         self._roles["energy"].extend(
             sid for sib in self._ups_sib.values() for sid in sib.values()
         )
-        role_ids = {e for es in self._roles.values() for e in es}
-        ids = [i for i in (self.weather_id, self.lights_id, *sorted(role_ids)) if i]
+        for block, ids in self._roles.items():
+            for eid in ids:
+                self._by_entity.setdefault(eid, []).append(block)
+        ids = [
+            i for i in (self.weather_id, self.lights_id, *sorted(self._by_entity)) if i
+        ]
         if self._roles["calendar"]:
             self._unsubs.append(
                 async_track_time_interval(
@@ -1114,21 +318,25 @@ class LivingWindow:
                     self.hass, self._tick_forecast, FORECAST_EVERY
                 )
             )
+        self._ride_sync()
+        # Source entities and the weather and calendar services may not exist yet at boot.
+        self._unsubs.append(async_at_started(self.hass, self._started))
+
+    @callback
+    def _started(self, _hass: HomeAssistant) -> None:
         self._on_full()
 
     async def async_stop(self) -> None:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
-        if self._timer:
-            self._timer()
-            self._timer = None
-        if self._lux_timer:
-            self._lux_timer()
-            self._lux_timer = None
-        if self._ride_read:
-            self._ride_read()
-            self._ride_read = None
+        for cancel in (self._timer, self._ride_tick, self._ride_read):
+            if cancel is not None:
+                cancel()
+        self._timer = self._ride_tick = self._ride_read = None
+        for cancel in self._gap_timers.values():
+            cancel()
+        self._gap_timers.clear()
         self._dirty.clear()
         tasks = list(self._tasks)
         for task in tasks:
@@ -1139,82 +347,101 @@ class LivingWindow:
 
     @callback
     def _on_coordinator(self) -> None:
-        """Pick up settings changed on the unit, throttled and never overlapping."""
-        if self._lock.locked() or _mono() - self._settings_at < SETTINGS_REFRESH_S:
-            return
-        self._settings_at = _mono()
-        self._spawn(self._background_refresh())
+        """Pick up settings changed on the unit: from its events, else a throttled poll."""
+        if self.push:
+            self._ingest()
+        elif (
+            not self._lock.locked()
+            and _mono() - self._settings_at >= SETTINGS_REFRESH_S
+        ):
+            self._settings_at = _mono()
+            self._spawn(self._background_refresh())
+
+    def _ingest(self) -> None:
+        """Take the settings and the FTP estimate from the coordinator's pushed data."""
+        data = self._c.data or {}
+        changed = False
+        new = data.get("lw_settings")
+        if isinstance(new, dict) and new != self.settings:
+            self.settings = dict(new)
+            changed = True
+        ride = data.get("lw_ride")
+        if isinstance(ride, dict) and ride.get("est_ftp_w") != self.est_ftp_w:
+            self.est_ftp_w = ride.get("est_ftp_w")
+            changed = True
+        if changed:
+            self._c.async_notify("lw")
 
     async def _background_refresh(self) -> None:
         try:
             async with self._lock:
-                await self.async_refresh_settings()
+                await self._refresh_locked()
         except PiMatrixError as err:
             _LOGGER.debug("Living Window settings refresh failed: %s", err)
 
     async def async_refresh_settings(self) -> dict[str, Any]:
-        self.settings = dict(await self._client.lw_settings())
+        async with self._lock:
+            return await self._refresh_locked()
+
+    async def _refresh_locked(self) -> dict[str, Any]:
+        new = dict(await self._client.lw_settings())
         self._settings_at = _mono()
-        self._c.async_update_listeners()
+        if new != self.settings:
+            self.settings = new
+            self._c.async_notify("lw")
         return self.settings
 
-    async def async_update_settings(self, **changes: Any) -> None:
-        """Read-modify-write the full LwSettings."""
-        async with self._lock:
-            cur = dict(await self._client.lw_settings())
-            cur.update(changes)
-            self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
-        self._c.async_update_listeners()
+    async def async_patch_settings(
+        self, patch: dict[str, Any], *, require_enabled: bool = False
+    ) -> bool:
+        """Change some fields of the LwSettings (nested dicts merge, null deletes).
 
-    async def async_update_gallery(self, **changes: Any) -> None:
-        """Read-modify-write gallery fields (GET first, so nothing else is clobbered)."""
+        A unit with `settings_patch` takes just the patch. An older one replaces everything
+        on PUT, so the current settings are read, patched and written back under the lock.
+        False when `require_enabled` and Living Window is off (nothing is sent).
+        """
         async with self._lock:
-            cur = dict(await self._client.lw_settings())
-            cur["gallery"] = {**(cur.get("gallery") or {}), **changes}
-            self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
-        self._c.async_update_listeners()
+            if self._c.settings_patch:
+                if require_enabled and not self.settings.get("enabled"):
+                    return False
+                reply = await self._client.put_lw_settings(patch)
+            else:
+                cur = dict(await self._client.lw_settings())
+                if require_enabled and not cur.get("enabled"):
+                    return False
+                body = merge_patch(cur, patch)
+                if isinstance(body.get("mosaic"), dict):
+                    body["mosaic"].pop("has_api_key", None)
+                reply = await self._client.put_lw_settings(body)
+            self.settings = dict(reply)
+        self._c.async_notify("lw")
+        return True
 
     async def async_reset_gallery(self) -> None:
         """Put every gallery setting back to its default."""
         async with self._lock:
-            self.settings = dict(await self._client.reset_lw_gallery())  # type: ignore[arg-type]
-        self._c.async_update_listeners()
-
-    @property
-    def gallery(self) -> dict[str, Any]:
-        return self.settings.get("gallery") or {}
-
-    async def async_update_block(self, block: str, **changes: Any) -> None:
-        """Read-modify-write fields of a settings block such as `night` or `clock`."""
-        async with self._lock:
-            cur = dict(await self._client.lw_settings())
-            cur[block] = {**(cur.get(block) or {}), **changes}
-            self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
-        self._c.async_update_listeners()
+            self.settings = dict(await self._client.reset_lw_gallery())
+        self._c.async_notify("lw")
 
     def block(self, name: str) -> dict[str, Any]:
         return self.settings.get(name) or {}
 
-    async def async_update_floor(self, **changes: Any) -> None:
-        """Read-modify-write one or more floor fields (GET first, so nothing else is clobbered)."""
-        async with self._lock:
-            cur = dict(await self._client.lw_settings())
-            cur["floor"] = {**(cur.get("floor") or {}), **changes}
-            self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
-        self._c.async_update_listeners()
+    @property
+    def gallery(self) -> dict[str, Any]:
+        return self.block("gallery")
 
     @property
     def floor(self) -> dict[str, Any]:
-        return self.settings.get("floor") or {}
+        return self.block("floor")
 
     async def async_set_enabled(self, on: bool) -> None:
         # The unit drops its images when disabled; upload again after enabling.
-        self._art_key = self._art_rev = self._art_fail = None
-        self._thumb_key = self._thumb_rev = self._thumb_fail = None
+        self._art.reset()
+        self._thumb.reset()
         changes: dict[str, Any] = {"enabled": on}
         if on:
             changes.update(self._site_want())
-        await self.async_update_settings(**changes)
+        await self.async_patch_settings(changes)
         if on:
             self._spawn(self._push_full())
 
@@ -1229,16 +456,6 @@ class LivingWindow:
     @property
     def ptp(self) -> dict[str, Any]:
         return (self.settings.get("time") or {}).get("ptp") or {}
-
-    async def async_set_ptp(self, on: bool) -> None:
-        """Read-modify-write time.ptp.enabled (GET first, so nothing else is clobbered)."""
-        async with self._lock:
-            cur = dict(await self._client.lw_settings())
-            t = dict(cur.get("time") or {})
-            t["ptp"] = {**(t.get("ptp") or {}), "enabled": on}
-            cur["time"] = t
-            self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
-        self._c.async_update_listeners()
 
     def mosaic_settings(self) -> dict[str, Any]:
         """Mosaic, gallery and image-host settings as the unit holds them (the key is never returned)."""
@@ -1267,31 +484,27 @@ class LivingWindow:
     ) -> None:
         """Write the Mosaic client and gallery settings. Sends nothing while Living Window is
         disabled. A blank key keeps the stored one."""
-        async with self._lock:
-            cur = dict(await self._client.lw_settings())
-            if not cur.get("enabled"):
-                return
-            m = {
-                k: v for k, v in (cur.get("mosaic") or {}).items() if k != "has_api_key"
-            }
-            m.update(mosaic)
-            if api_key:
-                m["api_key"] = api_key
-            cur["mosaic"] = m
-            cur["gallery"] = {**(cur.get("gallery") or {}), **gallery}
-            cur["images"] = {**(cur.get("images") or {}), "allowed_hosts": hosts}
-            self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
-        self._c.async_update_listeners()
+        await self.async_patch_settings(
+            {
+                "mosaic": {**mosaic, **({"api_key": api_key} if api_key else {})},
+                "gallery": gallery,
+                "images": {"allowed_hosts": hosts},
+            },
+            require_enabled=True,
+        )
 
     async def async_set_time(
         self, primary: list[str], backup: list[str], dhcp_backups: bool
     ) -> None:
-        async with self._lock:
-            cur = dict(await self._client.lw_settings())
-            t = dict(cur.get("time") or {})
-            t.update(primary=primary, backup=backup, dhcp_backups=dhcp_backups)
-            cur["time"] = t
-            self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
+        await self.async_patch_settings(
+            {
+                "time": {
+                    "primary": primary,
+                    "backup": backup,
+                    "dhcp_backups": dhcp_backups,
+                }
+            }
+        )
 
     def _site_want(self) -> dict[str, Any]:
         cfg = self.hass.config
@@ -1306,7 +519,7 @@ class LivingWindow:
             return
         want = self._site_want()
         if any(self.settings.get(k) != v for k, v in want.items()):
-            await self.async_update_settings(**want)
+            await self.async_patch_settings(want)
 
     # forwarding -------------------------------------------------------------
 
@@ -1315,20 +528,28 @@ class LivingWindow:
         self._spawn(self._full_sync())
 
     async def _full_sync(self) -> None:
-        boot = (self._c.data or {}).get("boot_id")
+        data = self._c.data or {}
+        boot = data.get("boot_id")
         changed = boot != self._boot_id
         self._boot_id = boot
         if changed:
-            self._art_key = self._art_rev = self._art_fail = None
-            self._thumb_key = self._thumb_rev = self._thumb_fail = None
+            self._art.reset()
+            self._thumb.reset()
         try:
-            await self.async_refresh_settings()
+            if self.push and "lw_settings" in data:
+                self._ingest()
+            else:
+                await self.async_refresh_settings()
             if changed:
                 await self._sync_site_unit()
         except PiMatrixError as err:
             _LOGGER.debug("Living Window settings sync failed: %s", err)
-        if changed and self.forwarding and self.enabled is not False:
+        if changed and self.enabled is not False:
             await self._push_full(refresh_forecast=True)
+        if self.push and self._roles["ride"] and self.enabled is True:
+            await (
+                self._refresh_est()
+            )  # once per connect; later changes arrive as events
 
     @callback
     def _tick_full(self, _now: datetime) -> None:
@@ -1340,11 +561,25 @@ class LivingWindow:
     def _tick_keepalive(self, _now: datetime) -> None:
         if self.enabled is False:
             return
-        self._spawn(self._send({b for b in KEEPALIVE_BLOCKS if self._has(b)}))
+        self._spawn(
+            self._send({b for b in KEEPALIVE_BLOCKS if self._has(b)}, keepalive=True)
+        )
 
     def _ride_on(self) -> bool:
         st = self._st(CONF_LW_RIDE_ACTIVE)
         return st is not None and st.state == STATE_ON
+
+    def _ride_sync(self) -> None:
+        """Run the 4 s ride refresh only while a ride is on."""
+        if self._ride_on():
+            if self._ride_tick is None:
+                self._ride_tick = async_track_time_interval(
+                    self.hass, self._tick_ride, RIDE_KEEPALIVE_EVERY
+                )
+        elif self._ride_tick is not None:
+            self._ride_tick()
+            self._ride_tick = None
+            self._ride_ticks = 0
 
     @callback
     def _tick_ride(self, _now: datetime) -> None:
@@ -1353,8 +588,8 @@ class LivingWindow:
             self._ride_ticks = 0
             return
         self._ride_ticks += 1
-        self._spawn(self._send({"ride"}))
-        if self._ride_ticks % RIDE_EST_EVERY == 0:
+        self._spawn(self._send({"ride"}, keepalive=True))
+        if not self.push and self._ride_ticks % RIDE_EST_EVERY == 0:
             self._spawn(self._refresh_est())
 
     async def _refresh_est(self) -> None:
@@ -1369,7 +604,7 @@ class LivingWindow:
         est = (state.get("ride") or {}).get("est_ftp_w")
         if est != self.est_ftp_w:
             self.est_ftp_w = est
-            self._c.async_update_listeners()
+            self._c.async_notify("lw")
 
     @callback
     def _ride_ended(self, _now: datetime) -> None:
@@ -1403,7 +638,7 @@ class LivingWindow:
             _LOGGER.debug("No calendar events: %s", err)
             return
         events: list[dict[str, Any]] = []
-        for ent in (res or {}).values():
+        for ent in cast(dict[str, Any], res or {}).values():
             events.extend((ent or {}).get("events") or [])
         self._cal_events = events
         if mark:
@@ -1427,7 +662,7 @@ class LivingWindow:
         except HomeAssistantError as err:
             _LOGGER.debug("No %s forecast from %s: %s", kind, self.weather_id, err)
             return []
-        entry = (res or {}).get(self.weather_id) or {}
+        entry = cast(dict[str, Any], res or {}).get(self.weather_id or "") or {}
         return list(entry.get("forecast") or [])
 
     async def _refresh_forecast(self, mark: bool) -> None:
@@ -1455,100 +690,66 @@ class LivingWindow:
             return bool(self._roles[block])
         return bool(self.weather_id if block == "weather" else self.lights_id)
 
+    def _args(self, block: str) -> list[State | None]:
+        return [self._st(k) for k in BLOCK_ROLES[block]]
+
     def _block(self, block: str) -> Any:
-        if block == "units":
-            return {"temp": self.temp_unit}
-        if block == "weather":
-            return weather_block(
-                self.hass.states.get(self.weather_id or ""),
-                self._hourly,
-                self._daily,
-                self.hass.config.units.temperature_unit,
-                dt_util.utcnow(),
-            )
-        if block == "washer":
-            return washer_block(
-                self._st(CONF_LW_WASHER_STATE),
-                self._st(CONF_LW_WASHER_PROGRAM),
-                self._st(CONF_LW_WASHER_ELAPSED),
-                self._st(CONF_LW_WASHER_REMAINING),
-                self._st(CONF_LW_WASHER_TOTAL),
-            )
-        if block == "dryer":
-            return dryer_block(self._st(CONF_LW_DRYER))
-        if block == "air":
-            return air_block(
-                self._st(CONF_LW_AIR_INDOOR),
-                self._st(CONF_LW_AIR_OUTDOOR),
-                self._st(CONF_LW_AIR_FAN),
-            )
-        if block == "energy":
-            return energy_block(
-                self._st(CONF_LW_HOUSE_W),
-                self._sts(CONF_LW_CIRCUITS),
-                self._sts(CONF_LW_UPS),
-                self._st(CONF_LW_ON_BATTERY),
-                self._labels,
-                self._ups_states(),
-            )
-        if block == "house":
-            return house_block(
-                self._st(CONF_LW_ALARM),
-                self._sts(CONF_LW_LEAKS),
-                self._sts(CONF_LW_GARAGE),
-                self._sts(CONF_LW_WINDOWS),
-                self._st(CONF_LW_HVAC),
-                self._labels,
-            )
-        if block == "calendar":
-            return calendar_block(self._cal_events)
-        if block == "ambient":
-            return lux_block(self._st(CONF_LW_LUX))
-        if block == "printer":
-            key = self._thumb_now()
-            return printer_block(
-                self._st(CONF_LW_PRINTER_STATE),
-                self._st(CONF_LW_PRINTER_STAGE),
-                self._st(CONF_LW_PRINTER_PROGRESS),
-                self._st(CONF_LW_PRINTER_REMAINING),
-                self._st(CONF_LW_PRINTER_LAYER),
-                self._st(CONF_LW_PRINTER_LAYERS),
-                self._st(CONF_LW_PRINTER_NOZZLE),
-                self._st(CONF_LW_PRINTER_BED),
-                self._st(CONF_LW_PRINTER_ERROR),
-                self.hass.config.units.temperature_unit,
-                self._thumb_rev if key is not None and key == self._thumb_key else None,
-            )
-        if block == "vacuum":
-            return vacuum_block(
-                self._st(CONF_LW_VACUUM),
-                self._st(CONF_LW_VACUUM_STATUS),
-                self._st(CONF_LW_VACUUM_BATTERY),
-                self._st(CONF_LW_VACUUM_AREA),
-                self._st(CONF_LW_VACUUM_TIME),
-                self._st(CONF_LW_VACUUM_PROGRESS),
-                self._st(CONF_LW_VACUUM_ROOM),
-                self._st(CONF_LW_VACUUM_ERROR),
-                self._st(CONF_LW_VACUUM_DOCK_ERROR),
-            )
-        if block == "ride":
-            return ride_block(
-                self._st(CONF_LW_RIDE_ACTIVE),
-                self._st(CONF_LW_RIDE_POWER),
-                self._st(CONF_LW_RIDE_CADENCE),
-                self._st(CONF_LW_RIDE_SPEED),
-                self._st(CONF_LW_RIDE_DISTANCE),
-                self._st(CONF_LW_RIDE_CALORIES),
-                self._st(CONF_LW_RIDE_STARTED),
-                self._st(CONF_LW_RIDE_PEAK),
-                self._st(CONF_LW_RIDE_FINAL_DISTANCE),
-                self._st(CONF_LW_RIDE_FINAL_CALORIES),
-            )
-        if block == "media":
-            st = self._picked()
-            same = art_key(st) == self._art_key
-            return media_block(st, self._art_rev if same else None)
-        return lights_value(self.hass.states.get(self.lights_id or ""))
+        if (simple := _SIMPLE.get(block)) is not None:
+            return simple(*self._args(block))
+        return self._custom[block]()
+
+    def _weather(self) -> dict[str, Any] | None:
+        return weather_block(
+            self.hass.states.get(self.weather_id or ""),
+            self._hourly,
+            self._daily,
+            self.hass.config.units.temperature_unit,
+            dt_util.utcnow(),
+        )
+
+    def _energy(self) -> dict[str, Any]:
+        house, circuits, ups, on_battery = BLOCK_ROLES["energy"]
+        return energy_block(
+            self._st(house),
+            self._sts(circuits),
+            self._sts(ups),
+            self._st(on_battery),
+            self._labels,
+            self._ups_states(),
+        )
+
+    def _house(self) -> dict[str, Any]:
+        alarm, leaks, garage, windows, hvac = BLOCK_ROLES["house"]
+        return house_block(
+            self._st(alarm),
+            self._sts(leaks),
+            self._sts(garage),
+            self._sts(windows),
+            self._st(hvac),
+            self._labels,
+        )
+
+    def _printer(self) -> dict[str, Any] | None:
+        key = self._thumb_now()
+        s = self._args("printer")  # the thumbnail role is not a builder argument
+        return printer_block(
+            s[0],
+            s[1],
+            s[2],
+            s[3],
+            s[4],
+            s[5],
+            s[6],
+            s[7],
+            s[8],
+            self.hass.config.units.temperature_unit,
+            self._thumb.rev if key is not None and key == self._thumb.key else None,
+        )
+
+    def _media(self) -> dict[str, Any] | None:
+        st = self._picked()
+        same = art_key(st) == self._art.key
+        return media_block(st, self._art.rev if same else None)
 
     def _picked(self) -> State | None:
         ids = self.media_players[:MAX_LIST]
@@ -1572,38 +773,66 @@ class LivingWindow:
         pic = st.attributes.get("entity_picture")
         if isinstance(pic, str) and pic.startswith(("http://", "https://")):
             try:
-                return await _fetch_image(self.hass, pic)
+                return await fetch_image(self.hass, pic)
             except HomeAssistantError as err:
                 _LOGGER.debug("Art download failed for %s: %s", st.entity_id, err)
         return None
 
+    async def _sync_slot(
+        self,
+        slot: _Slot,
+        resolve: Callable[[], tuple[tuple[str, str], Any] | None],
+        fetch: Callable[[Any], Awaitable[bytes | None]],
+    ) -> None:
+        """Upload an image to its slot when what it shows changed; sets the revision quoted."""
+        async with slot.lock:
+            want = resolve()
+            if want is None:
+                slot.key = slot.rev = None
+                return
+            key, arg = want
+            if key == slot.key and slot.rev is not None:
+                return
+            if (
+                slot.fail
+                and slot.fail[0] == key
+                and _mono() - slot.fail[1] < ART_RETRY_S
+            ):
+                return
+            if data := await fetch(arg):
+                try:
+                    ack = await self._client.put_lw_image(slot.name, data)
+                except PiMatrixError as err:
+                    _LOGGER.debug("Upload to %s failed: %s", slot.name, err)
+                else:
+                    slot.key, slot.rev = key, int(ack["rev"])
+                    slot.fail = None
+                    return
+            slot.key, slot.rev = key, None
+            slot.fail = (key, _mono())
+
+    def _art_want(self) -> tuple[tuple[str, str], State] | None:
+        st = self._picked()
+        key = art_key(st)
+        return (key, st) if st is not None and key is not None else None
+
     async def _sync_art(self) -> None:
-        """Upload the art of the picked player when it changed; sets the revision `art_rev` quotes."""
+        """Upload the art of the picked player when it changed."""
         if not self._roles["media"] or self.enabled is not True:
             return
-        async with self._art_lock:
-            st = self._picked()
-            key = art_key(st)
-            if st is None or key is None:
-                self._art_key = self._art_rev = None
-                return
-            if key == self._art_key and self._art_rev is not None:
-                return
-            fail = self._art_fail
-            if fail and fail[0] == key and _mono() - fail[1] < ART_RETRY_S:
-                return
-            data = await self._fetch_art(st)
-            if data:
-                try:
-                    ack = await self._client.put_lw_image("now_playing", data)
-                except PiMatrixError as err:
-                    _LOGGER.debug("Art upload failed: %s", err)
-                else:
-                    self._art_key, self._art_rev = key, int(ack["rev"])
-                    self._art_fail = None
-                    return
-            self._art_key, self._art_rev = key, None
-            self._art_fail = (key, _mono())
+        await self._sync_slot(self._art, self._art_want, self._fetch_art)
+
+    def _thumb_want(self) -> tuple[tuple[str, str], str] | None:
+        key = self._thumb_now()
+        return (key, key[0]) if key is not None else None
+
+    async def _sync_thumb(self) -> None:
+        """Upload the job thumbnail when it changed."""
+        if not self._roles["printer"] or self.enabled is not True:
+            return
+        if self.options.get(CONF_LW_PRINTER_THUMB) is None:
+            return
+        await self._sync_slot(self._thumb, self._thumb_want, self._fetch_thumb)
 
     def _thumb_now(self) -> tuple[str, str] | None:
         """Identity of the job thumbnail to show; None without a job or an image."""
@@ -1611,7 +840,7 @@ class LivingWindow:
         job = self._st(CONF_LW_PRINTER_STATE)
         if (
             img is None
-            or img.state in _BAD
+            or img.state in BAD
             or job is None
             or PRINTER_STATES.get(job.state.lower()) is None
         ):
@@ -1633,35 +862,6 @@ class LivingWindow:
             return None
         return bytes(data) if data and len(data) <= ART_MAX else None
 
-    async def _sync_thumb(self) -> None:
-        """Upload the job thumbnail when it changed; sets the revision `thumb_rev` quotes."""
-        if not self._roles["printer"] or self.enabled is not True:
-            return
-        if self.options.get(CONF_LW_PRINTER_THUMB) is None:
-            return
-        async with self._thumb_lock:
-            key = self._thumb_now()
-            if key is None:
-                self._thumb_key = self._thumb_rev = None
-                return
-            if key == self._thumb_key and self._thumb_rev is not None:
-                return
-            fail = self._thumb_fail
-            if fail and fail[0] == key and _mono() - fail[1] < ART_RETRY_S:
-                return
-            data = await self._fetch_thumb(key[0])
-            if data:
-                try:
-                    ack = await self._client.put_lw_image("printer", data)
-                except PiMatrixError as err:
-                    _LOGGER.debug("Thumbnail upload failed: %s", err)
-                else:
-                    self._thumb_key, self._thumb_rev = key, int(ack["rev"])
-                    self._thumb_fail = None
-                    return
-            self._thumb_key, self._thumb_rev = key, None
-            self._thumb_fail = (key, _mono())
-
     def _remember_media(self) -> None:
         st = self._picked()
         a = st.attributes if st else {}
@@ -1674,7 +874,7 @@ class LivingWindow:
             a.get("media_duration"),
             art_key(st),
         )
-        pos = _num(a.get("media_position"))
+        pos = num(a.get("media_position"))
         at = a.get("media_position_updated_at")
         self._media_pos = (
             (pos, at) if pos is not None and isinstance(at, datetime) else None
@@ -1703,13 +903,16 @@ class LivingWindow:
         await self._refresh_calendar(mark=False)
         await self._sync_art()
         await self._sync_thumb()
-        self._remember_media()
-        try:
-            await self._client.put_lw_state(self.snapshot())  # type: ignore[arg-type]
-        except PiMatrixError as err:
-            _LOGGER.debug("Living Window full push failed: %s", err)
-            return
-        if self._roles["ride"]:
+        async with self._send_lock:
+            self._remember_media()
+            snap = self.snapshot()
+            try:
+                await self._client.put_lw_state(snap)
+            except PiMatrixError as err:
+                _LOGGER.debug("Living Window full push failed: %s", err)
+                return
+            self._last_sent = dict(snap)
+        if self._roles["ride"] and not self.push:
             await self._refresh_est()
 
     @callback
@@ -1723,13 +926,20 @@ class LivingWindow:
         eid = event.data["entity_id"]
         if self.enabled is False:
             return
-        for block, ids in self._roles.items():
-            if eid in ids and block not in ("calendar", "ambient", "media"):
+        for block in self._by_entity.get(eid, ()):
+            if block == "calendar":
+                continue
+            if block == "media":
+                self._on_media_change()
+            elif block == "ambient":
+                if lux_block(event.data["new_state"]) is not None:
+                    self._mark_gapped(block)
+            elif block == "energy":
+                self._mark_gapped(block)
+            else:
                 self._mark(block)
-        if eid in self._roles["media"]:
-            self._on_media_change()
-        if eid in self._roles["ambient"]:
-            self._on_lux_change(event.data["new_state"])
+        if eid == self._ride_id:
+            self._ride_sync()
         if eid == self.lights_id:
             old = lights_value(event.data["old_state"])
             if old != lights_value(event.data["new_state"]):
@@ -1742,65 +952,74 @@ class LivingWindow:
                 self._last_condition = cond
                 self._spawn(self._refresh_forecast(mark=True))
 
-    def _on_lux_change(self, new: State | None) -> None:
-        """Forward `ambient` at most once per LUX_MIN_GAP_S; a held change is sent when due."""
-        if lux_block(new) is None or self._lux_timer is not None:
-            return
-        wait = (
-            LUX_MIN_GAP_S - (_mono() - self._lux_last)
-            if self._lux_last is not None
-            else 0.0
-        )
-        if wait <= 0:
-            self._lux_due(None)
-        else:
-            self._lux_timer = async_call_later(self.hass, wait, self._lux_due)
+    @property
+    def _ride_id(self) -> str | None:
+        return self.options.get(CONF_LW_RIDE_ACTIVE) or None
 
-    @callback
-    def _lux_due(self, _now: datetime | None) -> None:
-        self._lux_timer = None
-        self._lux_last = _mono()
-        self._mark("ambient")
+    def _mark_gapped(self, block: str) -> None:
+        """Forward `block` at most once per MIN_GAP_S[block]; a held change is sent when due."""
+        if block in self._gap_timers:
+            return
+        last = self._gap_last.get(block)
+        wait = MIN_GAP_S[block] - (_mono() - last) if last is not None else 0.0
+
+        @callback
+        def due(_now: datetime | None) -> None:
+            self._gap_timers.pop(block, None)
+            self._gap_last[block] = _mono()
+            self._mark(block)
+
+        if wait <= 0:
+            due(None)
+        else:
+            self._gap_timers[block] = async_call_later(self.hass, wait, due)
 
     def _mark(self, block: str) -> None:
         self._dirty.add(block)
         if self._timer is None:
             self._timer = async_call_later(self.hass, DEBOUNCE_S, self._flush)
 
-    async def _flush(self, _now: datetime) -> None:
+    @callback
+    def _flush(self, _now: datetime) -> None:
         self._timer = None
         blocks, self._dirty = self._dirty, set()
         if self.enabled is False:
             return
-        await self._send(blocks)
+        self._spawn(self._send(blocks))
 
-    async def _send(self, blocks: set[str]) -> None:
+    async def _send(self, blocks: set[str], *, keepalive: bool = False) -> None:
+        """PATCH the blocks. Unchanged ones are skipped unless this is a keepalive."""
         if "media" in blocks:
             await self._sync_art()
         if "printer" in blocks:
             await self._sync_thumb()
-        patch = {b: self._block(b) for b in sorted(blocks) if self._has(b)}
-        patch = {b: v for b, v in patch.items() if v is not None or b != "ambient"}
-        if self.enabled is not True:
-            patch.pop("ride", None)
-        if not patch:
-            return
-        try:
-            await self._client.patch_lw_state(patch)  # type: ignore[arg-type]
-        except PiMatrixError as err:
-            _LOGGER.debug("Living Window update failed: %s", err)
-            return
-        if "ride" in patch:
-            ride = patch["ride"]
-            was = self._ride_sent_active
-            self._ride_sent_active = None if ride is None else ride.get("active")
-        else:
-            ride, was = None, None
+        async with self._send_lock:
+            patch = {b: self._block(b) for b in sorted(blocks) if self._has(b)}
+            patch = {b: v for b, v in patch.items() if v is not None or b != "ambient"}
+            if self.enabled is not True:
+                patch.pop("ride", None)
+            if not keepalive:
+                patch = {b: v for b, v in patch.items() if self._last_sent.get(b) != v}
+            if not patch:
+                return
+            try:
+                await self._client.patch_lw_state(patch)
+            except PiMatrixError as err:
+                _LOGGER.debug("Living Window update failed: %s", err)
+                return
+            self._last_sent.update(patch)
+            if "ride" in patch:
+                ride = patch["ride"]
+                was = self._ride_sent_active
+                self._ride_sent_active = None if ride is None else ride.get("active")
+            else:
+                ride, was = None, None
         if (
             ride is not None
             and was is True
             and ride.get("active") is False
             and self._ride_read is None
+            and not self.push
         ):
             # The unit has just closed the ride: read its FTP estimate once it has.
             self._ride_read = async_call_later(
