@@ -311,6 +311,7 @@ type LwMotion = Literal["off", "ken_burns", "follow_mosaic"]
 
 class LwNight(TypedDict):
     brightness_pct: NotRequired[int]
+    enabled: NotRequired[bool]
     end: NotRequired[str]
     start: NotRequired[str]
 

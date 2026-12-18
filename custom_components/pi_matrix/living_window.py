@@ -901,6 +901,7 @@ class LivingWindow:
         self._thumb_rev: int | None = None
         self._thumb_fail: tuple[tuple[str, str], float] | None = None
         self._ride_ticks = 0
+        self._ride_sent_active: bool | None = None
         self._ride_read: Callable[[], None] | None = None
         # The unit's estimated FTP (W) of the current or last ride, read from /lw/state.
         self.est_ftp_w: int | None = None
@@ -1755,8 +1756,18 @@ class LivingWindow:
         except PiMatrixError as err:
             _LOGGER.debug("Living Window update failed: %s", err)
             return
-        ride = patch.get("ride")
-        if ride is not None and ride.get("active") is False and self._ride_read is None:
+        if "ride" in patch:
+            ride = patch["ride"]
+            was = self._ride_sent_active
+            self._ride_sent_active = None if ride is None else ride.get("active")
+        else:
+            ride, was = None, None
+        if (
+            ride is not None
+            and was is True
+            and ride.get("active") is False
+            and self._ride_read is None
+        ):
             # The unit has just closed the ride: read its FTP estimate once it has.
             self._ride_read = async_call_later(
                 self.hass, RIDE_END_READ_S, self._ride_ended

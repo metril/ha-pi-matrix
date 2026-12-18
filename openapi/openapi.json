@@ -4704,6 +4704,11 @@
             "default": 15,
             "minimum": 0
           },
+          "enabled": {
+            "type": "boolean",
+            "description": "Night mode on (default). Off: the night window never applies (`night_force` still does).\nOmitted from settings.json while on.",
+            "default": true
+          },
           "end": {
             "type": "string",
             "description": "\"HH:MM\", local time.",

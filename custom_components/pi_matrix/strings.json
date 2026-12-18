@@ -217,6 +217,9 @@
       },
       "lw_clock_seconds": {
         "name": "Clock seconds"
+      },
+      "lw_night_mode": {
+        "name": "Night mode"
       }
     },
     "button": {
