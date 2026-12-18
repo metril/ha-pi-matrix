@@ -441,9 +441,13 @@ PRINTER_STATES = {
     "prepare": "prepare",
     "slicing": "prepare",
     "running": "printing",
+    "printing": "printing",
     "pause": "paused",
+    "paused": "paused",
     "finish": "finish",
+    "finished": "finish",
     "failed": "failed",
+    "error": "failed",
 }
 VACUUM_STATES = {"docked", "cleaning", "returning", "idle", "paused", "error"}
 # Status enum -> (activity, vacuum state used when the vacuum entity itself is not set).
@@ -549,8 +553,9 @@ def vacuum_block(
     state = None
     if vacuum is not None and vacuum.state not in _BAD:
         state = vacuum.state.lower() if vacuum.state.lower() in VACUUM_STATES else None
-    elif vacuum is None:
-        state = derived or ("idle" if stat else None)
+    else:
+        # Not set, or a brief unavailable blip: fall back to the status sensor.
+        state = derived or ("idle" if stat and vacuum is None else None)
     if state is None:
         return None
     pct = _number(battery)
