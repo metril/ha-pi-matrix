@@ -138,6 +138,18 @@ class PiMatrixLwEntity(PiMatrixEntity):
     _lw_device = True
 
     @property
+    def internal_integration_suggested_object_id(self) -> str | None:
+        """Full object id "<unit> living window <name>" for newly registered entities.
+
+        The child device is named just "Living Window", so HA's own prefix would
+        drop the unit's name. Existing registry entries keep their entity ids.
+        """
+        name = self.suggested_object_id
+        if not name:
+            return None
+        return f"{self.coordinator.config_entry.title} Living Window {name}"
+
+    @property
     def _lw(self):
         return self.coordinator.config_entry.runtime_data.living_window
 
