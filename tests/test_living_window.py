@@ -1350,7 +1350,11 @@ async def test_gallery_style_controls_read_modify_write_and_reset(
         "number", "set_value", {"entity_id": black, "value": 0.2}, blocking=True
     )
     g = fake_pi.lw_settings["gallery"]
-    assert (g["style"], g["tone_map"], g["dither"]) == ("faithful", "hable", "blue_noise")
+    assert (g["style"], g["tone_map"], g["dither"]) == (
+        "faithful",
+        "hable",
+        "blue_noise",
+    )
     assert (g["display_black_l"], g["motion"]) == (0.2, "ken_burns")
     await hass.services.async_call(
         "button",
