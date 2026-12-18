@@ -274,8 +274,8 @@ def test_challenge_proof_vector():
     from custom_components.pi_matrix.api import challenge_proof
 
     assert (
-        challenge_proof(TOKEN, "ab" * 16)
-        == "0a68ac5a5d021557b02c3319f3cbdc3fb95325d43a3310680c4af5fff2fae442"
+        challenge_proof(TOKEN, "ab" * 16, "192.0.2.7:8080")
+        == "d76967d6a8cc18ab7badb008975f8f0ec9b4f2aac40afd42af8d527b07883a80"
     )
 
 
@@ -293,6 +293,16 @@ async def test_zeroconf_repoints_a_unit_that_proves_the_token(
 
 async def test_zeroconf_does_not_repoint_on_wrong_proof(hass: HomeAssistant, fake_pi):
     fake_pi.proof_token = "b" * 64
+    entry = loaded_entry(hass, connected=False)
+    r = await discover(hass, fake_pi)
+    assert r["reason"] == "already_configured"
+    assert entry.data["host"] == "192.0.2.9"
+    assert entry.data["port"] == 8080
+
+
+async def test_zeroconf_rejects_a_relayed_proof(hass: HomeAssistant, fake_pi):
+    # A spoofer forwards the nonce to the real unit, which answers for its own address.
+    fake_pi.proof_addr = "192.0.2.50:8080"
     entry = loaded_entry(hass, connected=False)
     r = await discover(hass, fake_pi)
     assert r["reason"] == "already_configured"

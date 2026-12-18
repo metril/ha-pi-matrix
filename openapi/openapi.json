@@ -2836,15 +2836,20 @@
         "type": "object",
         "required": [
           "unit_id",
-          "proofs"
+          "proofs",
+          "addr"
         ],
         "properties": {
+          "addr": {
+            "type": "string",
+            "description": "`ip:port` the request was received on (`[ip]:port` for IPv6). For debugging."
+          },
           "proofs": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "One proof per stored token: hex HMAC-SHA256 over `pi-matrix-challenge:<nonce>`, keyed\nwith the ASCII hex SHA-256 of that token. A client that holds a token finds its proof\nin the list without the token ever leaving it."
+            "description": "One proof per stored token: hex HMAC-SHA256 over\n`pi-matrix-challenge:<nonce>|<addr>`, keyed with the ASCII hex SHA-256 of that token.\nA client that holds a token finds its proof in the list without the token ever leaving\nit. `addr` binds the proof to the socket address the request arrived on, so a relay\nthat forwards the challenge gets proofs for a different address."
           },
           "unit_id": {
             "type": "string"

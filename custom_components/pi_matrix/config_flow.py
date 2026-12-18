@@ -648,7 +648,7 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             proofs = await self._client().challenge(nonce)
         except PiMatrixError:  # unreachable or too old to know the endpoint
             return False
-        want = challenge_proof(token, nonce)
+        want = challenge_proof(token, nonce, f"{self._host}:{self._port}")
         return any(hmac.compare_digest(want, p) for p in proofs)
 
     async def async_step_zeroconf_confirm(
