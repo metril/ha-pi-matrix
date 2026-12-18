@@ -38,6 +38,7 @@ class FakePi:
         self.playlists: dict[str, dict] = {}
         self.api_version: int | None = None  # set to 2 for Living Window
         self.lw_settings: dict[str, Any] = {"enabled": False}
+        self.lw_control: list[dict[str, Any]] = []
         self.lw_key = ""
         self.lw_state: dict[str, Any] = {}
         self.lw_images: dict[str, bytes] = {}
@@ -45,7 +46,13 @@ class FakePi:
         self.lw_catalog: dict[str, Any] = {
             "playlists": [{"id": "lw-auto", "name": "Living Window", "builtin": True}],
             "scenes": [],
-            "test_cards": [],
+            "looks": [
+                {"id": "natural", "name": "Natural", "fields": {}},
+                {"id": "vivid", "name": "Vivid", "fields": {}},
+                {"id": "pixel_art", "name": "Pixel art", "fields": {}},
+                {"id": "custom", "name": "Custom", "fields": None},
+            ],
+            "test_cards": [{"id": "seam", "title": "Panel seam"}],
             "worlds": [
                 {"id": "lakeside", "name": "Lakeside", "how": "", "events": []},
                 {"id": "harbor", "name": "Harbor", "how": "", "events": []},
@@ -277,6 +284,11 @@ class FakePi:
             return web.json_response(
                 {"slot": slot, "rev": self.lw_image_rev}, status=202
             )
+        if path == "/lw/control" and method == "POST":
+            if not self.lw_settings.get("enabled"):
+                return web.json_response({"error": "disabled"}, status=409)
+            self.lw_control.append(body)
+            return web.json_response({"seq": len(self.lw_control)})
         if path == "/lw/catalog":
             return web.json_response(self.lw_catalog)
         if path == "/lw/state" and method in ("PUT", "PATCH"):

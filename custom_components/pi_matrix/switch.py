@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
-from .entity import PiMatrixEntity
+from .entity import PiMatrixEntity, PiMatrixLwEntity
 
 PARALLEL_UPDATES = 1
 
@@ -28,6 +28,7 @@ async def async_setup_entry(
         entities += [
             LivingWindowSwitch(coordinator),
             LwAdaptiveFloorSwitch(coordinator),
+            *(LwClockSwitch(coordinator, f, d) for f, d in CLOCK_SWITCHES),
         ]
     async_add_entities(entities)
 
@@ -151,3 +152,31 @@ class LwAdaptiveFloorSwitch(PiMatrixEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._send(self._lw.async_update_floor(adaptive=False))
+
+
+# field, default
+CLOCK_SWITCHES = [("h12", True), ("lead0", False), ("seconds", False)]
+
+
+class LwClockSwitch(PiMatrixLwEntity, SwitchEntity):
+    """One clock format option (off by default on new installs)."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(
+        self, coordinator: PiMatrixCoordinator, field: str, default: bool
+    ) -> None:
+        super().__init__(coordinator, f"lw_clock_{field}")
+        self._field = field
+        self._default = default
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._lw.block("clock").get(self._field, self._default))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._send(self._lw.async_update_block("clock", **{self._field: True}))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._send(self._lw.async_update_block("clock", **{self._field: False}))

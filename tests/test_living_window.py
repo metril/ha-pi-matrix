@@ -1387,3 +1387,46 @@ async def test_gallery_style_controls_read_modify_write_and_reset(
     assert "gallery" not in fake_pi.lw_settings
     assert hass.states.get(style).state == "pixel_art"
     assert float(hass.states.get(black).state) == 0.12
+
+
+async def test_look_night_clock_and_tools(hass: HomeAssistant, fake_pi):
+    fake_pi.lw_settings = {"enabled": True}
+    await start(hass, fake_pi, enable=True)
+    look = "select.matrix_living_window_photo_look"
+    assert hass.states.get(look).state == "pixel_art"
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": look, "option": "vivid"}, blocking=True
+    )
+    assert fake_pi.lw_settings["gallery"]["look"] == "vivid"
+    await hass.services.async_call(
+        "time",
+        "set_value",
+        {"entity_id": "time.matrix_living_window_night_starts", "time": "22:15:00"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": "number.matrix_living_window_night_brightness", "value": 30},
+        blocking=True,
+    )
+    assert fake_pi.lw_settings["night"] == {"start": "22:15", "brightness_pct": 30}
+    assert hass.states.get("time.matrix_living_window_night_starts").state == "22:15:00"
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": "number.matrix_living_window_pause_events_length", "value": 45},
+        blocking=True,
+    )
+    for b in ("next_scene", "show_test_card", "pause_events"):
+        await hass.services.async_call(
+            "button",
+            "press",
+            {"entity_id": f"button.matrix_living_window_{b}"},
+            blocking=True,
+        )
+    assert fake_pi.lw_control == [
+        {"action": "next_scene"},
+        {"action": "test_card", "id": "seam"},
+        {"action": "pause_events", "on": True, "minutes": 45},
+    ]

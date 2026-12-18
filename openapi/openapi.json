@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.41"
+    "version": "0.1.42"
   },
   "servers": [
     {
@@ -3688,12 +3688,19 @@
       "LwCatalog": {
         "type": "object",
         "required": [
+          "looks",
           "scenes",
           "worlds",
           "test_cards",
           "playlists"
         ],
         "properties": {
+          "looks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwLookInfo"
+            }
+          },
           "playlists": {
             "type": "array",
             "items": {
@@ -3866,6 +3873,15 @@
                 "enum": [
                   "pause_events"
                 ]
+              },
+              "minutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "1-1440; resume by itself after this long. Ignored when `on` is false.",
+                "minimum": 0
               },
               "on": {
                 "type": "boolean"
@@ -4160,6 +4176,11 @@
             "format": "double",
             "description": "Photos wider than this (width over height) are landscape (1.0-2.0, default 1.2).",
             "default": 1.2
+          },
+          "look": {
+            "$ref": "#/components/schemas/LwLook",
+            "description": "Named set of the tone, palette and dither fields (see `LW_LOOK_FIELDS`). Choosing one\nwrites its fields; any other value of a covered field makes this `custom`.",
+            "default": "pixel_art"
           },
           "min_hold_s": {
             "type": "integer",
@@ -4474,6 +4495,38 @@
               "null"
             ],
             "default": null
+          }
+        }
+      },
+      "LwLook": {
+        "type": "string",
+        "description": "Photo look presets, owned by the unit.",
+        "enum": [
+          "natural",
+          "vivid",
+          "pixel_art",
+          "custom"
+        ]
+      },
+      "LwLookInfo": {
+        "type": "object",
+        "description": "A photo look preset: its id, name and the gallery fields it writes (null for `custom`).",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "fields": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -4887,6 +4940,7 @@
               "highlight_rolloff": 0.0,
               "landscape": "crop",
               "landscape_threshold": 1.2,
+              "look": "pixel_art",
               "min_hold_s": 0,
               "motion": "off",
               "motion_speed": 1.0,
