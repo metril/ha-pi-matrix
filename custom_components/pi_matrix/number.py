@@ -50,6 +50,8 @@ class BrightnessCapNumber(PiMatrixEntity, NumberEntity):
 class LwLuxNumber(PiMatrixEntity, NumberEntity):
     """Lux at which the adaptive Living Window floor reaches its night or day value."""
 
+    _lw_device = True
+
     _attr_entity_category = EntityCategory.CONFIG
     _attr_native_min_value = 0.1
     _attr_native_max_value = 100000
@@ -94,12 +96,16 @@ GALLERY_NUMBERS = [
     ("reflectance", 0.0, 0.3, 0.01, 0.05, None),
     ("peak", 0.3, 1.0, 0.05, 1.0, None),
 ]
+# Everything else is a niche control: off by default on new installs.
+ENABLED_NUMBERS = {"brightness"}
 # Photo fine-tuning fields are sliders; the rest are boxes.
 SLIDERS = {a[0] for a in GALLERY_NUMBERS[5:]}
 
 
 class LwGalleryNumber(PiMatrixEntity, NumberEntity):
     """One number in the gallery settings group."""
+
+    _lw_device = True
 
     _attr_entity_category = EntityCategory.CONFIG
     _attr_mode = NumberMode.BOX
@@ -121,6 +127,7 @@ class LwGalleryNumber(PiMatrixEntity, NumberEntity):
         self._attr_native_max_value = hi
         self._attr_native_step = step
         self._attr_native_unit_of_measurement = unit
+        self._attr_entity_registry_enabled_default = field in ENABLED_NUMBERS
         self._int = isinstance(default, int)
         self._attr_mode = NumberMode.SLIDER if field in SLIDERS else NumberMode.BOX
 
