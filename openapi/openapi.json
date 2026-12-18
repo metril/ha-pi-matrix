@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.43"
+    "version": "0.1.44"
   },
   "servers": [
     {
@@ -3541,7 +3541,23 @@
             "format": "int64",
             "minimum": 0
           },
+          "printer": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
           "site": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "vacuum": {
             "type": [
               "integer",
               "null"
@@ -4414,7 +4430,7 @@
           "rev": {
             "type": "integer",
             "format": "int64",
-            "description": "Revision to quote in `media.art_rev`.",
+            "description": "Revision to quote in `media.art_rev` or `printer.thumb_rev`.",
             "minimum": 0
           },
           "w": {
@@ -4727,6 +4743,93 @@
           "fit",
           "crop"
         ]
+      },
+      "LwPrinter": {
+        "type": "object",
+        "description": "3D printer. `state` is `prepare|printing|paused|finish|failed`; anything else (or absent) means\nno job. Temperatures are Celsius; the unit converts for display. The thumbnail arrives separately\n(`PUT /lw/images/printer`) and is shown only while that slot's revision equals `thumb_rev`.",
+        "properties": {
+          "bed_c": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "eta_s": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Seconds remaining.",
+            "default": null
+          },
+          "layer": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "layers": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "nozzle_c": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "progress_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Free text (`Heatbed preheating`, ...), at most 64 characters.",
+            "default": null
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "thumb_rev": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Revision of the `printer` image slot that holds this job's thumbnail.",
+            "default": null,
+            "minimum": 0
+          }
+        }
       },
       "LwRev": {
         "type": "object",
@@ -5187,6 +5290,18 @@
             ],
             "default": null
           },
+          "printer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwPrinter",
+                "description": "The 3D printer shown by the Printer scene; `null` clears it."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "site": {
             "oneOf": [
               {
@@ -5203,6 +5318,18 @@
               {
                 "$ref": "#/components/schemas/LwUnits",
                 "description": "Home Assistant's unit system; `temp_unit: auto` follows it. `temp` must be `c` or `f`."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "vacuum": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwVacuum",
+                "description": "The robot vacuum shown by the Vacuum scene; `null` clears it."
               },
               {
                 "type": "null"
@@ -5355,6 +5482,16 @@
               "null"
             ]
           },
+          "printer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwPrinter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "rev": {
             "type": "integer",
             "format": "int64",
@@ -5374,6 +5511,16 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/LwStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vacuum": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwVacuum"
               },
               {
                 "type": "null"
@@ -5618,6 +5765,74 @@
               "null"
             ],
             "format": "double",
+            "default": null
+          }
+        }
+      },
+      "LwVacuum": {
+        "type": "object",
+        "description": "Robot vacuum. `state` is `cleaning|returning|docked|idle|paused|error`; `activity` is\n`charging|emptying|washing_mop|going_wash|segment` or null.",
+        "properties": {
+          "activity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "area_m2": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "battery_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "clean_min": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null while healthy; at most 64 characters.",
+            "default": null
+          },
+          "progress_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "default": null
+          },
+          "room": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current room, at most 64 characters.",
+            "default": null
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
             "default": null
           }
         }
