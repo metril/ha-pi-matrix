@@ -43,6 +43,7 @@ CONF_LW_MOSAIC_ENDPOINT = "lw_mosaic_endpoint"
 CONF_LW_MOSAIC_KEY = "lw_mosaic_key"
 CONF_LW_GAL_PALETTE = "lw_gallery_palette"
 CONF_LW_GAL_DITHER = "lw_gallery_dither"
+CONF_LW_GAL_PORTRAIT = "lw_gallery_portrait"
 CONF_LW_IMAGE_HOSTS = "lw_image_hosts"
 LW_MIN_API = 2
 MAX_TIME_PRIMARY = 4

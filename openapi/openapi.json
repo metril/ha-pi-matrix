@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.34"
+    "version": "0.1.35"
   },
   "servers": [
     {
@@ -3988,9 +3988,38 @@
             "$ref": "#/components/schemas/LwDither",
             "default": "bayer"
           },
+          "floor_day": {
+            "type": "number",
+            "format": "double",
+            "description": "Lightness floor by day (OKLab L, 0-0.6, default 0.45).",
+            "default": 0.45
+          },
+          "floor_night": {
+            "type": "number",
+            "format": "double",
+            "description": "Lightness floor by night (OKLab L, 0-0.6, default 0.30).",
+            "default": 0.3
+          },
           "palette": {
             "$ref": "#/components/schemas/LwPalette",
-            "default": "fixed"
+            "default": "adaptive"
+          },
+          "portrait": {
+            "$ref": "#/components/schemas/LwPortrait",
+            "description": "What to do with portrait photos.",
+            "default": "crop_fit"
+          },
+          "portrait_crop_aspect": {
+            "type": "number",
+            "format": "double",
+            "description": "Width over height of the `crop_fit` crop (0.75-1.5, default 1.0).",
+            "default": 1.0
+          },
+          "shadow_gamma": {
+            "type": "number",
+            "format": "double",
+            "description": "Shadow-lift exponent (0.4-1.0, default 0.7; lower lifts shadows more).",
+            "default": 0.7
           }
         }
       },
@@ -4395,6 +4424,16 @@
           }
         }
       },
+      "LwPortrait": {
+        "type": "string",
+        "description": "What the Gallery does with a portrait photo (aspect below 1.2).",
+        "enum": [
+          "crop_fit",
+          "skip",
+          "fit",
+          "crop"
+        ]
+      },
       "LwRev": {
         "type": "object",
         "required": [
@@ -4591,7 +4630,12 @@
             "description": "Gallery treatment. Omitted from settings.json while default.",
             "default": {
               "dither": "bayer",
-              "palette": "fixed"
+              "floor_day": 0.45,
+              "floor_night": 0.3,
+              "palette": "adaptive",
+              "portrait": "crop_fit",
+              "portrait_crop_aspect": 1.0,
+              "shadow_gamma": 0.7
             }
           },
           "images": {

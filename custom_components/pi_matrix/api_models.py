@@ -293,6 +293,9 @@ class LwPlaylistInfo(TypedDict):
     name: str
 
 
+type LwPortrait = Literal["crop_fit", "skip", "fit", "crop"]
+
+
 class LwRev(TypedDict):
     rev: int
 
@@ -676,7 +679,12 @@ class LwEnergy(TypedDict):
 
 class LwGallery(TypedDict):
     dither: NotRequired[LwDither]
+    floor_day: NotRequired[float]
+    floor_night: NotRequired[float]
     palette: NotRequired[LwPalette]
+    portrait: NotRequired[LwPortrait]
+    portrait_crop_aspect: NotRequired[float]
+    shadow_gamma: NotRequired[float]
 
 
 class LwHouse(TypedDict):
