@@ -19,6 +19,7 @@ from .api_models import (
     LwRev,
     LwSettings,
     LwSnapshot,
+    LwStateView,
     MediaInfo,
     Notification,
     Page,
@@ -251,6 +252,9 @@ class PiMatrixClient:
 
     async def lw_catalog(self) -> LwCatalog:
         return await self._req("GET", "/lw/catalog")
+
+    async def lw_state(self) -> LwStateView:
+        return await self._req("GET", "/lw/state")
 
     async def put_lw_state(self, s: LwSnapshot) -> LwRev:
         return await self._req("PUT", "/lw/state", json_body=s)

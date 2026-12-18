@@ -14,6 +14,7 @@ UNIT = "unit-0001"
 LW_UNIQUE_IDS = {
     ("switch", "living_window"),
     ("switch", "lw_adaptive_floor"),
+    ("switch", "lw_night_mode"),
     ("select", "lw_world"),
     ("select", "lw_temp_unit"),
     ("select", "lw_media_player"),
@@ -30,6 +31,7 @@ LW_UNIQUE_IDS = {
     ("number", "lw_night_brightness"),
     ("number", "lw_dryer_typical_min"),
     ("number", "lw_pause_minutes"),
+    ("number", "lw_ride_ftp_w"),
     ("button", "lw_next_scene"),
     ("button", "lw_test_card"),
     ("button", "lw_pause_events"),
@@ -114,12 +116,14 @@ DISABLED = (
 )
 ENABLED = {
     ("switch", "living_window"),
+    ("switch", "lw_night_mode"),
     ("select", "lw_world"),
     ("select", "lw_gallery_style"),
     ("select", "lw_gallery_motion"),
     ("select", "lw_gallery_look"),
     ("time", "lw_night_start"),
     ("number", "lw_night_brightness"),
+    ("number", "lw_ride_ftp_w"),
     ("button", "lw_next_scene"),
     ("button", "lw_pause_events"),
     ("number", "lw_gallery_brightness"),
@@ -147,12 +151,19 @@ async def test_lw_entities_on_sub_device(hass: HomeAssistant, fake_pi):
     found = by_unique_id(hass, entry)
     devices = dr.async_get(hass)
     main = devices.async_get_device_by_identifier(("pi_matrix", UNIT), entry.entry_id)
-    lw = devices.async_get_device_by_identifier(
+    lw = devices.async_get_child_device_by_identifier(
         ("pi_matrix", f"{UNIT}_living_window"), entry.entry_id
     )
     assert main is not None and lw is not None
-    assert lw.name == "Matrix Living Window"
-    assert lw.via_device_id == main.id
+    assert lw.name == "Living Window"
+    assert lw.parent_device_id == main.id
+    # A child device, not a main device, and only one of it.
+    assert (
+        devices.async_get_device_by_identifier(
+            ("pi_matrix", f"{UNIT}_living_window"), entry.entry_id
+        )
+        is None
+    )
     for domain, key in LW_UNIQUE_IDS:
         assert found[(domain, f"{UNIT}_{key}")].device_id == lw.id, key
     for domain, key in MAIN_UNIQUE_IDS:
@@ -168,3 +179,63 @@ async def test_niche_photo_controls_disabled_by_default(hass: HomeAssistant, fak
     for domain, key in ENABLED:
         assert found[(domain, f"{UNIT}_{key}")].disabled_by is None, key
     assert len(DISABLED) == 25
+
+
+async def test_via_device_sub_device_migrates_to_a_child_in_place(
+    hass: HomeAssistant, fake_pi
+):
+    """An install from before child devices keeps its device id, entities, area and name."""
+    from homeassistant.helpers import area_registry as ar
+    from homeassistant.helpers.device_registry import DeviceInfo
+
+    from .test_coordinator import make_entry
+
+    fake_pi.api_version = 2
+    fake_pi.state["boot_id"] = "boot-1"
+    entry = make_entry(hass, port=fake_pi.port)
+    devices, ents = dr.async_get(hass), er.async_get(hass)
+    main = devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={("pi_matrix", UNIT)},
+        name="Matrix",
+    )
+    old = devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        **DeviceInfo(
+            identifiers={("pi_matrix", f"{UNIT}_living_window")},
+            name="Matrix Living Window",
+            manufacturer="pi-matrix",
+            model="Living Window",
+            via_device_id=main.id,
+        ),
+    )
+    area = ar.async_get(hass).async_create("Office")
+    devices.async_update_device(old.id, area_id=area.id, name_by_user="My window")
+    pre = ents.async_get_or_create(
+        "switch",
+        "pi_matrix",
+        f"{UNIT}_living_window",
+        config_entry=entry,
+        device_id=old.id,
+        suggested_object_id="matrix_living_window_enabled",
+    )
+    # A device from a previous HA run is not "live" in this one.
+    devices._live_device_ids.clear()
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    ident = ("pi_matrix", f"{UNIT}_living_window")
+    child = devices.async_get_child_device_by_identifier(ident, entry.entry_id)
+    assert child is not None and child.id == old.id
+    assert child.parent_device_id == main.id
+    assert (child.area_id, child.name_by_user) == (area.id, "My window")
+    assert child.name == "Living Window"
+    # No main-device twin, and no second device with this identifier.
+    assert devices.async_get_device_by_identifier(ident, entry.entry_id) is None
+    assert [d.id for d in devices.devices if ident in d.identifiers] == []
+    assert [d.id for d in devices.child_devices if ident in d.identifiers] == [old.id]
+    # The entity keeps its unique id, entity id and device.
+    again = ents.async_get(pre.entity_id)
+    assert again.unique_id == pre.unique_id and again.device_id == old.id
+    for domain, key in LW_UNIQUE_IDS:
+        assert by_unique_id(hass, entry)[(domain, f"{UNIT}_{key}")].device_id == old.id
