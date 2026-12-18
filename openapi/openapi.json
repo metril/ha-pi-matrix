@@ -145,6 +145,8 @@
         "tags": [
           "settings"
         ],
+        "summary": "Update one fan's settings.",
+        "description": "Partial update (JSON merge-patch, RFC 7396): only the fields sent change. Objects merge\nrecursively; arrays and scalars replace; `null` resets a field to its default. The merged\nresult is validated as a whole (422 on failure, nothing changes). `PATCH` is an alias.",
         "operationId": "put_fan",
         "parameters": [
           {
@@ -517,6 +519,8 @@
         "tags": [
           "living-window"
         ],
+        "summary": "Update the Living Window settings.",
+        "description": "Partial update (JSON merge-patch, RFC 7396): only the fields sent change. Objects merge\nrecursively; arrays and scalars replace; `null` resets a field to its default. The merged\nresult is validated as a whole (422 on failure, nothing changes). `PATCH` is an alias.\nThe Mosaic `api_key` is write-only and kept unless `api_key` or `clear_api_key` is sent.",
         "operationId": "put_settings",
         "requestBody": {
           "content": {
@@ -1515,6 +1519,8 @@
         "tags": [
           "settings"
         ],
+        "summary": "Update the panel settings.",
+        "description": "Partial update (JSON merge-patch, RFC 7396): only the fields sent change. Objects merge\nrecursively; arrays and scalars replace; `null` resets a field to its default. The merged\nresult is validated as a whole (422 on failure, nothing changes). `PATCH` is an alias.",
         "operationId": "put_panel",
         "requestBody": {
           "content": {
@@ -1757,6 +1763,8 @@
         "tags": [
           "settings"
         ],
+        "summary": "Update the power limiter settings.",
+        "description": "Partial update (JSON merge-patch, RFC 7396): only the fields sent change. Objects merge\nrecursively; arrays and scalars replace; `null` resets a field to its default. The merged\nresult is validated as a whole (422 on failure, nothing changes). `PATCH` is an alias.",
         "operationId": "put_power",
         "requestBody": {
           "content": {
@@ -2048,6 +2056,8 @@
         "tags": [
           "settings"
         ],
+        "summary": "Update the LED strip settings.",
+        "description": "Partial update (JSON merge-patch, RFC 7396): only the fields sent change. Objects merge\nrecursively; arrays and scalars replace; `null` resets a field to its default. The merged\nresult is validated as a whole (422 on failure, nothing changes). `PATCH` is an alias.",
         "operationId": "put_strip",
         "requestBody": {
           "content": {
@@ -2490,6 +2500,8 @@
         "tags": [
           "system"
         ],
+        "summary": "Update the automatic-update setting.",
+        "description": "Partial update (JSON merge-patch, RFC 7396): only the fields sent change. Objects merge\nrecursively; arrays and scalars replace; `null` resets a field to its default. The merged\nresult is validated as a whole (422 on failure, nothing changes). `PATCH` is an alias.",
         "operationId": "put_update",
         "requestBody": {
           "content": {
@@ -7555,12 +7567,10 @@
       "UpdateSettings": {
         "type": "object",
         "description": "Nightly (03:xx) automatic OS update.",
-        "required": [
-          "auto"
-        ],
         "properties": {
           "auto": {
-            "type": "boolean"
+            "type": "boolean",
+            "default": true
           }
         }
       },

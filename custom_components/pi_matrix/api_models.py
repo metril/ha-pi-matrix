@@ -644,7 +644,7 @@ class UnderVoltage(TypedDict):
 
 
 class UpdateSettings(TypedDict):
-    auto: bool
+    auto: NotRequired[bool]
 
 
 type UpdateState = Literal["idle", "installing", "unsupported"]
