@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.28"
+    "version": "0.1.29"
   },
   "servers": [
     {
@@ -3811,13 +3811,13 @@
             "type": "number",
             "format": "double",
             "description": "Lux at or above which the day floor applies (adaptive only).",
-            "default": 400.0
+            "default": 25.0
           },
           "lux_low": {
             "type": "number",
             "format": "double",
             "description": "Lux at or below which the night floor applies (adaptive only).",
-            "default": 5.0
+            "default": 3.0
           },
           "night": {
             "type": "number",
@@ -4180,8 +4180,8 @@
               "adaptive": false,
               "chroma_boost": 1.6,
               "day": 0.5,
-              "lux_high": 400.0,
-              "lux_low": 5.0,
+              "lux_high": 25.0,
+              "lux_low": 3.0,
               "night": 0.22,
               "spread": 0.0
             }

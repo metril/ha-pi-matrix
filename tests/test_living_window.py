@@ -982,8 +982,8 @@ async def test_adaptive_floor_entities_get_before_put(
     sw = "switch.matrix_lw_adaptive_floor"
     lo, hi = "number.matrix_lw_floor_night_lux", "number.matrix_lw_floor_day_lux"
     assert hass.states.get(sw).state == "off"
-    assert float(hass.states.get(lo).state) == 5.0
-    assert float(hass.states.get(hi).state) == 400.0
+    assert float(hass.states.get(lo).state) == 3.0
+    assert float(hass.states.get(hi).state) == 25.0
     fake_pi.lw_settings["extra"] = 1  # changed on the unit since the last read
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": sw}, blocking=True
