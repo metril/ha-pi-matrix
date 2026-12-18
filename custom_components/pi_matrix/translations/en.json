@@ -331,7 +331,7 @@
     "step": {
       "init": {
         "title": "Pi-matrix options",
-        "description": "Choose what to change. Nothing is stored until you pick Save and close.",
+        "description": "Choose what to change. Mosaic, rotation and time servers apply as soon as you submit them; the other choices are stored when you pick Save and close.",
         "menu_options": {
           "pages": "Data for pages",
           "living_window": "Living Window",
