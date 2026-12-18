@@ -20,8 +20,8 @@ async def async_setup_entry(
     entities: list[NumberEntity] = [BrightnessCapNumber(coordinator)]
     if entry.runtime_data.living_window is not None:
         entities += [
-            LwLuxNumber(coordinator, "lux_low", 5.0),
-            LwLuxNumber(coordinator, "lux_high", 400.0),
+            LwLuxNumber(coordinator, "lux_low", 3.0),
+            LwLuxNumber(coordinator, "lux_high", 25.0),
         ]
     async_add_entities(entities)
 
