@@ -1,6 +1,8 @@
 """REST and WebSocket client for the pi-matrix API."""
 
 import asyncio
+import hashlib
+import hmac
 import json
 import re
 from collections import defaultdict
@@ -88,6 +90,13 @@ class BadResponse(PiMatrixError):
 
 class InvalidHost(PiMatrixError):
     """The host is not a bare host name or address."""
+
+
+def challenge_proof(token: str, nonce: str) -> str:
+    """What a unit holding `token` answers to `challenge(nonce)`: keyed with SHA-256(token)."""
+    key = hashlib.sha256(token.encode()).hexdigest().encode()
+    msg = f"pi-matrix-challenge:{nonce}".encode()
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()
 
 
 def seg(value: str) -> str:
@@ -218,7 +227,7 @@ class PiMatrixClient:
                     return await _read(resp)
                 res = await _body(resp)
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CannotConnect(str(err)) from err
+            raise CannotConnect(str(err) or type(err).__name__) from err
         if expect is not None and not (
             isinstance(res, expect)
             and (
@@ -231,6 +240,19 @@ class PiMatrixClient:
 
     async def health(self) -> Health:
         return await self._req("GET", "/health", expect=dict, require=("unit_id",))
+
+    async def challenge(self, nonce: str) -> list[str]:
+        """The unit's proofs that it holds tokens: hex HMAC-SHA256 of the nonce, one per token.
+
+        Unauthenticated. A 404 (a unit without this endpoint) is a `PiMatrixError`.
+        """
+        res = await self._req(
+            "GET", "/auth/challenge", params={"nonce": nonce}, expect=dict
+        )
+        proofs = res.get("proofs")
+        if not isinstance(proofs, list) or not all(isinstance(p, str) for p in proofs):
+            raise BadResponse("unexpected challenge response")
+        return proofs
 
     async def pair_start(self) -> None:
         await self._req("POST", "/pair/start", allow=(409,))
@@ -375,9 +397,9 @@ class PiMatrixClient:
         except aiohttp.WSServerHandshakeError as err:
             if err.status == 401:
                 raise AuthError from err
-            raise CannotConnect(str(err)) from err
+            raise CannotConnect(str(err) or type(err).__name__) from err
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CannotConnect(str(err)) from err
+            raise CannotConnect(str(err) or type(err).__name__) from err
         try:
             while True:
                 # The Pi pings every 30 s; aiohttp pongs and the read timeout
@@ -399,6 +421,6 @@ class PiMatrixClient:
             if ws.close_code in AUTH_CLOSE:
                 raise AuthError
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CannotConnect(str(err)) from err
+            raise CannotConnect(str(err) or type(err).__name__) from err
         finally:
             await ws.close()
