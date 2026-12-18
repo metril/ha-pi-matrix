@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.46"
+    "version": "0.1.47"
   },
   "servers": [
     {
@@ -4844,6 +4844,41 @@
           }
         }
       },
+      "LwPtp": {
+        "type": "object",
+        "description": "Precision time protocol client (linuxptp, software timestamping, wired only).",
+        "properties": {
+          "domain": {
+            "type": "integer",
+            "format": "int32",
+            "description": "PTP domain number, 0 to 127.",
+            "default": 0,
+            "maximum": 127,
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "interface": {
+            "type": "string",
+            "description": "Wired interface name; fixed to `eth0` by the UI.",
+            "default": "eth0"
+          },
+          "transport": {
+            "$ref": "#/components/schemas/LwPtpTransport",
+            "default": "udpv4"
+          }
+        }
+      },
+      "LwPtpTransport": {
+        "type": "string",
+        "description": "PTP transport; must match the grandmaster.",
+        "enum": [
+          "udpv4",
+          "l2"
+        ]
+      },
       "LwRev": {
         "type": "object",
         "required": [
@@ -5283,7 +5318,13 @@
               "dhcp_backups": true,
               "primary": [
                 "time1.google.com"
-              ]
+              ],
+              "ptp": {
+                "domain": 0,
+                "enabled": false,
+                "interface": "eth0",
+                "transport": "udpv4"
+              }
             }
           }
         }
@@ -5807,6 +5848,16 @@
             "default": [
               "time1.google.com"
             ]
+          },
+          "ptp": {
+            "$ref": "#/components/schemas/LwPtp",
+            "description": "Precision time from a PTP grandmaster; chrony stays in charge until it proves itself.",
+            "default": {
+              "domain": 0,
+              "enabled": false,
+              "interface": "eth0",
+              "transport": "udpv4"
+            }
           }
         }
       },
@@ -6941,6 +6992,59 @@
           }
         }
       },
+      "PtpState": {
+        "type": "string",
+        "enum": [
+          "off",
+          "unavailable",
+          "wifi",
+          "no_master",
+          "acquiring",
+          "locking",
+          "ptp",
+          "fallback"
+        ]
+      },
+      "PtpStatus": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "available",
+          "state"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "gm_identity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "offset_ns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Offset from the grandmaster, nanoseconds."
+          },
+          "port_state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ptp4l port state, lowercase (`slave`, `listening`, ...)."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PtpState"
+          }
+        }
+      },
       "Queued": {
         "type": "object",
         "required": [
@@ -7054,7 +7158,13 @@
                 "dhcp_backups": true,
                 "primary": [
                   "time1.google.com"
-                ]
+                ],
+                "ptp": {
+                  "domain": 0,
+                  "enabled": false,
+                  "interface": "eth0",
+                  "transport": "udpv4"
+                }
               }
             }
           },
@@ -7354,6 +7464,7 @@
         "type": "string",
         "enum": [
           "ntp",
+          "ptp",
           "none"
         ]
       },
@@ -7387,6 +7498,9 @@
               "null"
             ],
             "format": "double"
+          },
+          "ptp": {
+            "$ref": "#/components/schemas/PtpStatus"
           },
           "server": {
             "type": [

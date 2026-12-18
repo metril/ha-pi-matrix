@@ -209,6 +209,9 @@
       "lw_adaptive_floor": {
         "name": "Adaptive floor"
       },
+      "lw_ptp": {
+        "name": "Precision time (PTP)"
+      },
       "lw_clock_h12": {
         "name": "Clock 12-hour"
       },
@@ -272,6 +275,28 @@
       },
       "power_limit": {
         "name": "Brightness limit"
+      },
+      "time_source": {
+        "name": "Time source",
+        "state": {
+          "ntp": "NTP",
+          "ptp": "PTP",
+          "none": "None"
+        },
+        "state_attributes": {
+          "ptp_state": {
+            "name": "PTP state"
+          },
+          "port_state": {
+            "name": "PTP port state"
+          },
+          "offset_ns": {
+            "name": "PTP offset (ns)"
+          },
+          "gm_identity": {
+            "name": "Grandmaster"
+          }
+        }
       },
       "lw_ride_est_ftp_w": {
         "name": "Estimated FTP"

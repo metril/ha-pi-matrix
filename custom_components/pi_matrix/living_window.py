@@ -1206,6 +1206,20 @@ class LivingWindow:
             "dhcp_backups": bool(t.get("dhcp_backups", True)),
         }
 
+    @property
+    def ptp(self) -> dict[str, Any]:
+        return (self.settings.get("time") or {}).get("ptp") or {}
+
+    async def async_set_ptp(self, on: bool) -> None:
+        """Read-modify-write time.ptp.enabled (GET first, so nothing else is clobbered)."""
+        async with self._lock:
+            cur = dict(await self._client.lw_settings())
+            t = dict(cur.get("time") or {})
+            t["ptp"] = {**(t.get("ptp") or {}), "enabled": on}
+            cur["time"] = t
+            self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
+        self._c.async_update_listeners()
+
     def mosaic_settings(self) -> dict[str, Any]:
         """Mosaic, gallery and image-host settings as the unit holds them (the key is never returned)."""
         m = self.settings.get("mosaic") or {}

@@ -148,6 +148,7 @@ async def async_setup_entry(
 ) -> None:
     c = entry.runtime_data.coordinator
     entities: list[SensorEntity] = [PiMatrixSensor(c, d) for d in SENSORS]
+    entities.append(TimeSourceSensor(c))
     if entry.runtime_data.living_window is not None and entry.options.get(
         CONF_LW_RIDE_ACTIVE
     ):
@@ -167,6 +168,44 @@ class PiMatrixSensor(PiMatrixEntity, SensorEntity):
     @property
     def native_value(self) -> StateType:
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class TimeSourceSensor(PiMatrixEntity, SensorEntity):
+    """What disciplines the unit's clock; unavailable on an OS without PTP support."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "time_source")
+        self._attr_options = ["ntp", "ptp", "none"]
+
+    @property
+    def _time(self) -> dict[str, Any]:
+        return self.coordinator.data.get("time") or {}
+
+    @property
+    def _ptp(self) -> dict[str, Any]:
+        return self._time.get("ptp") or {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self._ptp.get("available"))
+
+    @property
+    def native_value(self) -> StateType:
+        src = self._time.get("source")
+        return src if src in ("ntp", "ptp", "none") else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        p = self._ptp
+        return {
+            "ptp_state": p.get("state"),
+            "port_state": p.get("port_state"),
+            "offset_ns": p.get("offset_ns"),
+            "gm_identity": p.get("gm_identity"),
+        }
 
 
 class LwEstFtpSensor(PiMatrixLwEntity, SensorEntity):
