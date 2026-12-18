@@ -124,3 +124,17 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
             data = dict(self.coordinator.data)
             data[key] = result
             self.coordinator.async_set_updated_data(data)  # type: ignore[arg-type]
+
+
+class PiMatrixLwEntity(PiMatrixEntity):
+    """Living Window sub-device entity; unavailable while Living Window is off."""
+
+    _lw_device = True
+
+    @property
+    def _lw(self):
+        return self.coordinator.config_entry.runtime_data.living_window
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self._lw.enabled)
