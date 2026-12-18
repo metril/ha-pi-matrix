@@ -116,6 +116,8 @@ RIDE_KEEPALIVE_EVERY = timedelta(seconds=4)
 RIDE_EST_EVERY = 15
 RIDE_END_READ_S = 2.0
 LUX_MIN_GAP_S = 30.0
+# The unit sends no settings event, so settings edited on the unit are re-read at most this often.
+SETTINGS_REFRESH_S = 45.0
 FORECAST_EVERY = timedelta(minutes=30)
 CALENDAR_EVERY = timedelta(minutes=5)
 CALENDAR_WINDOW = timedelta(hours=24)
@@ -883,6 +885,7 @@ class LivingWindow:
         self._cal_events: list[dict[str, Any]] = []
         self._boot_id: str | None = None
         self._lock = asyncio.Lock()
+        self._settings_at = -SETTINGS_REFRESH_S
         self._unsubs: list[Callable[[], None]] = []
         self._tasks: set[asyncio.Task] = set()
         self._timer: Callable[[], None] | None = None
@@ -1070,6 +1073,7 @@ class LivingWindow:
 
     def async_start(self) -> None:
         self._unsubs.append(self._c.async_add_full_listener(self._on_full))
+        self._unsubs.append(self._c.async_add_listener(self._on_coordinator))
         self._unsubs.append(
             self.hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, self._on_core_config)
         )
@@ -1133,8 +1137,24 @@ class LivingWindow:
 
     # settings ---------------------------------------------------------------
 
+    @callback
+    def _on_coordinator(self) -> None:
+        """Pick up settings changed on the unit, throttled and never overlapping."""
+        if self._lock.locked() or _mono() - self._settings_at < SETTINGS_REFRESH_S:
+            return
+        self._settings_at = _mono()
+        self._spawn(self._background_refresh())
+
+    async def _background_refresh(self) -> None:
+        try:
+            async with self._lock:
+                await self.async_refresh_settings()
+        except PiMatrixError as err:
+            _LOGGER.debug("Living Window settings refresh failed: %s", err)
+
     async def async_refresh_settings(self) -> dict[str, Any]:
         self.settings = dict(await self._client.lw_settings())
+        self._settings_at = _mono()
         self._c.async_update_listeners()
         return self.settings
 

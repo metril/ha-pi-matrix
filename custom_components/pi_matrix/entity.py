@@ -85,6 +85,20 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
         self._attr_translation_key = key
 
     @property
+    def internal_integration_suggested_object_id(self) -> str | None:
+        """Full object id "<unit> living window <name>" for newly registered entities.
+
+        The child device is named just "Living Window", so HA's own prefix would
+        drop the unit's name. Existing registry entries keep their entity ids.
+        """
+        if not self._lw_device:
+            return None
+        name = self.suggested_object_id
+        if not name:
+            return None
+        return f"{self.coordinator.config_entry.title} Living Window {name}"
+
+    @property
     def device_info(self) -> DeviceInfo | ChildDeviceInfo:
         c = self.coordinator
         info = main_device_info(c)
@@ -136,18 +150,6 @@ class PiMatrixLwEntity(PiMatrixEntity):
     """Living Window sub-device entity; unavailable while Living Window is off."""
 
     _lw_device = True
-
-    @property
-    def internal_integration_suggested_object_id(self) -> str | None:
-        """Full object id "<unit> living window <name>" for newly registered entities.
-
-        The child device is named just "Living Window", so HA's own prefix would
-        drop the unit's name. Existing registry entries keep their entity ids.
-        """
-        name = self.suggested_object_id
-        if not name:
-            return None
-        return f"{self.coordinator.config_entry.title} Living Window {name}"
 
     @property
     def _lw(self):
