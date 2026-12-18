@@ -239,7 +239,7 @@
           "lw_media_players": "Media players for Living Window, in priority order; the first one playing is shown. Optional.",
           "lw_edit_rotation": "Continue to the rotation settings after saving.",
           "lw_edit_roles": "Continue to the laundry, air, energy, house and calendar entities after saving.",
-          "lw_mosaic_url": "Base address of the Mosaic server, such as http://mosaic.local:8000. Leave empty to turn the gallery feed off. Plain http works only on your own network.",
+          "lw_mosaic_url": "Base address of the Mosaic server: scheme, host and port. Leave empty to turn the gallery feed off. Plain http works only on your own network.",
           "lw_mosaic_group": "The Mosaic group this panel joins as a display.",
           "lw_mosaic_endpoint": "A stable name for this panel in the group (letters, digits, - and _).",
           "lw_mosaic_key": "A Mosaic key for that group. Stored on the pi-matrix only, never shown again. Leave blank to keep the current one.",
