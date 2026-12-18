@@ -7,11 +7,11 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.pi_matrix.const import DOMAIN
 
 from .fake_pi import CODE, TOKEN, FakePi
+from .ha import MockConfigEntry
 
 
 @pytest.fixture(autouse=True)

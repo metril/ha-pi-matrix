@@ -1,0 +1,4 @@
+# Minimum supported Home Assistant (hacs.json: 2026.9.0); pins homeassistant==2026.9.0.
+# Installed on top of the dev tools by the ha-test-min CI job, never together with pytest-homeassistant.
+pytest-homeassistant-custom-component==0.13.363
+pytest-xdist
