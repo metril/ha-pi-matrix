@@ -39,6 +39,7 @@ from .const import (
     CONF_LW_CIRCUITS,
     CONF_LW_DHCP_BACKUPS,
     CONF_LW_DRYER,
+    CONF_LW_GAL_AUTO_LEVELS,
     CONF_LW_GAL_DITHER,
     CONF_LW_GAL_PALETTE,
     CONF_LW_GAL_PORTRAIT,
@@ -89,6 +90,7 @@ MOSAIC_KEYS = (
     CONF_LW_MOSAIC_KEY,
     CONF_LW_GAL_PALETTE,
     CONF_LW_GAL_DITHER,
+    CONF_LW_GAL_AUTO_LEVELS,
     CONF_LW_GAL_PORTRAIT,
     CONF_LW_IMAGE_HOSTS,
 )
@@ -341,6 +343,9 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                                 mode=SelectSelectorMode.DROPDOWN,
                             )
                         ),
+                        vol.Optional(
+                            CONF_LW_GAL_AUTO_LEVELS, default=mo["auto_levels"]
+                        ): bool,
                         vol.Optional(CONF_LW_IMAGE_HOSTS, default=mo["hosts"]): multi,
                     }
                 )
@@ -460,6 +465,7 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
             "palette": user_input.get(CONF_LW_GAL_PALETTE, cur["palette"]),
             "dither": user_input.get(CONF_LW_GAL_DITHER, cur["dither"]),
             "portrait": user_input.get(CONF_LW_GAL_PORTRAIT, cur["portrait"]),
+            "auto_levels": user_input.get(CONF_LW_GAL_AUTO_LEVELS, cur["auto_levels"]),
         }
         key = (user_input.get(CONF_LW_MOSAIC_KEY) or "").strip()
         same = (
@@ -469,6 +475,7 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                 "palette": cur["palette"],
                 "dither": cur["dither"],
                 "portrait": cur["portrait"],
+                "auto_levels": cur["auto_levels"],
             }
             and hosts == cur["hosts"]
             and not key

@@ -880,6 +880,7 @@ class LivingWindow:
             "palette": g.get("palette") or "adaptive",
             "dither": g.get("dither") or "bayer",
             "portrait": g.get("portrait") or "crop_fit",
+            "auto_levels": g.get("auto_levels", True),
             "hosts": list(
                 (self.settings.get("images") or {}).get("allowed_hosts") or []
             ),

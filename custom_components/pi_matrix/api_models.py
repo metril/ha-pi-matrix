@@ -678,6 +678,7 @@ class LwEnergy(TypedDict):
 
 
 class LwGallery(TypedDict):
+    auto_levels: NotRequired[bool]
     dither: NotRequired[LwDither]
     floor_day: NotRequired[float]
     floor_night: NotRequired[float]
