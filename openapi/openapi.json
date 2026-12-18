@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.49"
+    "version": "0.1.50"
   },
   "servers": [
     {
@@ -15,6 +15,56 @@
     }
   ],
   "paths": {
+    "/auth/challenge": {
+      "get": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Prove which tokens this unit holds, without revealing them. Lets a client that already\nhas a token confirm it is talking to the same unit (e.g. before following a new address).",
+        "operationId": "challenge",
+        "parameters": [
+          {
+            "name": "nonce",
+            "in": "query",
+            "description": "32-128 hex characters",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 challenges in a minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/token": {
       "delete": {
         "tags": [
@@ -2776,6 +2826,25 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "unit_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ChallengeResponse": {
+        "type": "object",
+        "required": [
+          "unit_id",
+          "proofs"
+        ],
+        "properties": {
+          "proofs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One proof per stored token: hex HMAC-SHA256 over `pi-matrix-challenge:<nonce>`, keyed\nwith the ASCII hex SHA-256 of that token. A client that holds a token finds its proof\nin the list without the token ever leaving it."
           },
           "unit_id": {
             "type": "string"
@@ -6923,7 +6992,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Absent keeps the current cap. 1-100 % of hardware maximum.",
+            "description": "Absent keeps the current cap; null resets it. 1-100 % of hardware maximum.",
             "default": null,
             "minimum": 0
           },
@@ -6939,7 +7008,7 @@
               "null"
             ],
             "format": "float",
-            "description": "Absent keeps the current gamma. 1.0-3.0.",
+            "description": "Absent keeps the current gamma; null resets it. 1.0-3.0.",
             "default": null
           },
           "on": {
@@ -6950,7 +7019,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/OutputCurve",
-                "description": "Absent keeps the current curve."
+                "description": "Absent keeps the current curve; null resets it."
               },
               {
                 "type": "null"

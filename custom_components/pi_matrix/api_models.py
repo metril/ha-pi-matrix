@@ -4,6 +4,11 @@
 from typing import Any, Literal, NotRequired, TypedDict
 
 
+class ChallengeResponse(TypedDict):
+    proofs: list[str]
+    unit_id: str
+
+
 class Content1(TypedDict):
     type: Literal["blank"]
 
