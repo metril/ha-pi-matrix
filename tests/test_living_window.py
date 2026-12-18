@@ -31,6 +31,8 @@ from custom_components.pi_matrix.living_window import (
     lux_block,
     media_block,
     pick_player,
+    printer_block,
+    vacuum_block,
     washer_block,
     weather_block,
 )
@@ -1430,3 +1432,347 @@ async def test_look_night_clock_and_tools(hass: HomeAssistant, fake_pi):
         {"action": "test_card", "id": "seam"},
         {"action": "pause_events", "on": True, "minutes": 45},
     ]
+
+
+# M6: printer and vacuum (generic ids) -----------------------------------------
+
+P_ = {
+    "lw_printer_state": "sensor.test_pr_state",
+    "lw_printer_stage": "sensor.test_pr_stage",
+    "lw_printer_progress": "sensor.test_pr_progress",
+    "lw_printer_remaining": "sensor.test_pr_remaining",
+    "lw_printer_layer": "sensor.test_pr_layer",
+    "lw_printer_layers": "sensor.test_pr_layers",
+    "lw_printer_nozzle": "sensor.test_pr_nozzle",
+    "lw_printer_bed": "sensor.test_pr_bed",
+    "lw_printer_error": "sensor.test_pr_error",
+    "lw_printer_thumbnail": "image.test_pr_thumb",
+}
+V_ = {
+    "lw_vacuum": "vacuum.test_vac",
+    "lw_vacuum_status": "sensor.test_vac_status",
+    "lw_vacuum_battery": "sensor.test_vac_battery",
+    "lw_vacuum_area": "sensor.test_vac_area",
+    "lw_vacuum_time": "sensor.test_vac_time",
+    "lw_vacuum_progress": "sensor.test_vac_progress",
+    "lw_vacuum_room": "sensor.test_vac_room",
+    "lw_vacuum_error": "sensor.test_vac_error",
+    "lw_vacuum_dock_error": "sensor.test_vac_dock_error",
+}
+
+
+def S(eid, state, **attrs):
+    return State(eid, state, attrs)
+
+
+def printer_states(state="running", **over):
+    cfg = {
+        "state": (state, {}),
+        "stage": ("Printing", {}),
+        "progress": ("62", {}),
+        "remaining": ("90", {"unit_of_measurement": "min"}),
+        "layer": ("142", {}),
+        "layers": ("310", {}),
+        "nozzle": ("419", {"unit_of_measurement": "°F"}),
+        "bed": ("140", {"unit_of_measurement": "°F"}),
+        "error": ("none", {}),
+    }
+    cfg.update(over)
+    return {k: S(f"sensor.test_pr_{k}", v[0], **v[1]) for k, v in cfg.items()}
+
+
+def printer_of(st, default="°C", rev=None):
+    return printer_block(
+        st["state"],
+        st["stage"],
+        st["progress"],
+        st["remaining"],
+        st["layer"],
+        st["layers"],
+        st["nozzle"],
+        st["bed"],
+        st["error"],
+        default,
+        rev,
+    )
+
+
+def test_printer_block_conversions():
+    blk = printer_of(printer_states(), rev=4)
+    assert blk == {
+        "state": "printing",
+        "progress_pct": 62.0,
+        "eta_s": 5400.0,
+        "layer": 142.0,
+        "layers": 310.0,
+        "nozzle_c": 215.0,
+        "bed_c": 60.0,
+        "stage": "Printing",
+        "error": None,
+        "thumb_rev": 4,
+    }
+    # The unit of the sensor decides, not the unit system; a missing unit uses the system's.
+    st = printer_states(
+        nozzle=("215", {"unit_of_measurement": "°C"}),
+        bed=("140", {}),
+        remaining=("2", {"unit_of_measurement": "h"}),
+    )
+    blk = printer_of(st, default="°F")
+    assert (blk["nozzle_c"], blk["bed_c"], blk["eta_s"]) == (215.0, 60.0, 7200.0)
+    assert "thumb_rev" not in blk
+    # Free text is cut to 64; a real error reads through, "none" does not.
+    st = printer_states(error=("Filament ran out " * 6, {}), stage=("S" * 90, {}))
+    blk = printer_of(st)
+    assert len(blk["error"]) == 64 and len(blk["stage"]) == 64
+
+
+@pytest.mark.parametrize(
+    ("raw", "want"),
+    [
+        ("prepare", "prepare"),
+        ("slicing", "prepare"),
+        ("running", "printing"),
+        ("pause", "paused"),
+        ("finish", "finish"),
+        ("failed", "failed"),
+        ("idle", None),
+        ("unknown", None),
+        ("unavailable", None),
+        ("weird", None),
+    ],
+)
+def test_printer_state_mapping(raw, want):
+    blk = printer_of(printer_states(raw))
+    assert (blk["state"] if blk else None) == want
+
+
+def test_printer_unknown_and_unavailable_become_null_not_zero():
+    st = printer_states(
+        progress=("unknown", {}),
+        remaining=("unavailable", {"unit_of_measurement": "min"}),
+        layer=("unknown", {}),
+        nozzle=("unavailable", {"unit_of_measurement": "°F"}),
+        stage=("unknown", {}),
+    )
+    blk = printer_of(st)
+    assert blk["progress_pct"] is None and blk["eta_s"] is None
+    assert blk["layer"] is None and blk["nozzle_c"] is None and blk["stage"] is None
+    assert printer_block(None, *[None] * 8, "°C") is None
+
+
+def vac_of(**over):
+    cfg = {
+        "vacuum": S("vacuum.test_vac", "cleaning", battery_level=55),
+        "status": S("sensor.test_vac_status", "segment_cleaning"),
+        "battery": S("sensor.test_vac_battery", "80"),
+        "area": S("sensor.test_vac_area", "21.5", unit_of_measurement="m²"),
+        "time": S("sensor.test_vac_time", "26.4", unit_of_measurement="min"),
+        "progress": S("sensor.test_vac_progress", "58"),
+        "room": S("sensor.test_vac_room", "Kitchen"),
+        "error": S("sensor.test_vac_error", "none"),
+        "dock_error": S("sensor.test_vac_dock_error", "ok"),
+    }
+    cfg.update(over)
+    return vacuum_block(*cfg.values())
+
+
+def test_vacuum_block():
+    assert vac_of() == {
+        "state": "cleaning",
+        "activity": "segment",
+        "battery_pct": 80.0,
+        "area_m2": 21.5,
+        "clean_min": 26.4,
+        "progress_pct": 58.0,
+        "room": "Kitchen",
+        "error": None,
+    }
+    # Dock activity comes from the status enum; the vacuum itself reads docked.
+    for status, act in [
+        ("emptying_the_bin", "emptying"),
+        ("washing_the_mop", "washing_mop"),
+        ("going_to_wash_the_mop", "going_wash"),
+        ("charging", "charging"),
+        ("returning_home", None),
+        ("something_new", None),
+    ]:
+        blk = vac_of(
+            vacuum=S("vacuum.test_vac", "docked"),
+            status=S("sensor.test_vac_status", status),
+        )
+        assert blk["state"] == "docked" and blk["activity"] == act, status
+    # Units convert; a real error and a real dock error read through, none and ok do not.
+    blk = vac_of(
+        area=S("sensor.test_vac_area", "215", unit_of_measurement="ft²"),
+        time=S("sensor.test_vac_time", "5400", unit_of_measurement="s"),
+        error=S("sensor.test_vac_error", "Main brush jammed"),
+    )
+    assert blk["area_m2"] == 20.0 and blk["clean_min"] == 90.0
+    assert blk["error"] == "Main brush jammed"
+    blk = vac_of(dock_error=S("sensor.test_vac_dock_error", "water_empty"))
+    assert blk["error"] == "water_empty"
+    # The battery sensor missing: the vacuum's own attribute.
+    assert vac_of(battery=None)["battery_pct"] == 55.0
+    # Unavailable blips and unknown states: no block.
+    assert vac_of(vacuum=S("vacuum.test_vac", "unavailable")) is None
+    assert vac_of(vacuum=S("vacuum.test_vac", "mystery")) is None
+    assert (
+        vac_of(progress=S("sensor.test_vac_progress", "unknown"))["progress_pct"]
+        is None
+    )
+
+
+def set_printer(hass, state="running", **over):
+    for st in printer_states(state, **over).values():
+        hass.states.async_set(st.entity_id, st.state, st.attributes)
+
+
+def patches(fake_pi, block):
+    return [c[block] for c in calls(fake_pi, "PATCH", "/lw/state") if block in c]
+
+
+async def test_printer_finish_then_unavailable_sends_null(hass: HomeAssistant, fake_pi):
+    set_printer(hass)
+    fake_pi.lw_settings["enabled"] = True
+    await start(hass, fake_pi, P_)
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    put = calls(fake_pi, "PUT", "/lw/state")[0]["printer"]
+    assert put["state"] == "printing" and put["nozzle_c"] == 215.0
+
+    set_printer(hass, "finish", progress=("100", {}))
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: patches(fake_pi, "printer"))
+    assert patches(fake_pi, "printer")[-1]["state"] == "finish"
+
+    # Roughly four minutes later every entity goes unavailable: the block is cleared.
+    for st in printer_states("unavailable").values():
+        hass.states.async_set(st.entity_id, "unavailable")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: len(patches(fake_pi, "printer")) == 2)
+    assert patches(fake_pi, "printer")[-1] is None
+    # Idle between jobs is a null too.
+    set_printer(hass, "idle")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: len(patches(fake_pi, "printer")) == 3)
+    assert patches(fake_pi, "printer")[-1] is None
+
+
+async def test_vacuum_forwards_and_clears(hass: HomeAssistant, fake_pi):
+    hass.states.async_set("vacuum.test_vac", "docked")
+    hass.states.async_set("sensor.test_vac_status", "charging")
+    fake_pi.lw_settings["enabled"] = True
+    await start(hass, fake_pi, V_)
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    put = calls(fake_pi, "PUT", "/lw/state")[0]["vacuum"]
+    assert (put["state"], put["activity"]) == ("docked", "charging")
+    hass.states.async_set("sensor.test_vac_status", "emptying_the_bin")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: patches(fake_pi, "vacuum"))
+    assert patches(fake_pi, "vacuum")[-1]["activity"] == "emptying"
+    hass.states.async_set("vacuum.test_vac", "unavailable")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: len(patches(fake_pi, "vacuum")) == 2)
+    assert patches(fake_pi, "vacuum")[-1] is None
+
+
+class StubImage:
+    def __init__(self, data=b"THUMB"):
+        self.data, self.calls = data, 0
+
+    async def async_image(self):
+        self.calls += 1
+        return self.data
+
+
+def stub_images(monkeypatch, ents):
+    monkeypatch.setattr(
+        "custom_components.pi_matrix.living_window.LivingWindow._image_entity",
+        lambda self, eid: ents.get(eid),
+    )
+
+
+async def test_printer_thumbnail_put_and_revision(
+    hass: HomeAssistant, fake_pi, monkeypatch
+):
+    ent = StubImage()
+    stub_images(monkeypatch, {"image.test_pr_thumb": ent})
+    set_printer(hass)
+    hass.states.async_set("image.test_pr_thumb", "2030-06-15T12:00:00+00:00")
+    fake_pi.lw_settings["enabled"] = True
+    await start(hass, fake_pi, P_)
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    put = calls(fake_pi, "PUT", "/lw/state")[0]["printer"]
+    assert put["thumb_rev"] == 1 and fake_pi.lw_images == {"printer": b"THUMB"}
+    assert ent.calls == 1
+
+    # Progress changes do not upload it again.
+    set_printer(hass, progress=("63", {}))
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: patches(fake_pi, "printer"))
+    assert patches(fake_pi, "printer")[-1]["thumb_rev"] == 1 and ent.calls == 1
+
+    # A new image: uploaded once, the revision follows.
+    hass.states.async_set("image.test_pr_thumb", "2030-06-15T13:00:00+00:00")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: len(patches(fake_pi, "printer")) == 2)
+    assert patches(fake_pi, "printer")[-1]["thumb_rev"] == 2 and ent.calls == 2
+
+    # No job: no thumbnail is quoted.
+    set_printer(hass, "idle")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: len(patches(fake_pi, "printer")) == 3)
+    assert patches(fake_pi, "printer")[-1] is None and ent.calls == 2
+
+
+async def test_printer_thumbnail_failed_upload_keeps_block(
+    hass: HomeAssistant, fake_pi, monkeypatch
+):
+    stub_images(monkeypatch, {"image.test_pr_thumb": StubImage()})
+    set_printer(hass)
+    hass.states.async_set("image.test_pr_thumb", "2030-06-15T12:00:00+00:00")
+    fake_pi.lw_settings["enabled"] = True
+    fake_pi._fail["/lw/images/printer"] = [(500, {"error": "boom"})]
+    await start(hass, fake_pi, P_)
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    put = calls(fake_pi, "PUT", "/lw/state")[0]["printer"]
+    assert put["state"] == "printing" and "thumb_rev" not in put
+    assert fake_pi.lw_images == {}
+
+
+async def test_printer_and_vacuum_nothing_while_disabled(
+    hass: HomeAssistant, fake_pi, monkeypatch
+):
+    ent = StubImage()
+    stub_images(monkeypatch, {"image.test_pr_thumb": ent})
+    set_printer(hass)
+    hass.states.async_set("image.test_pr_thumb", "2030-06-15T12:00:00+00:00")
+    hass.states.async_set("vacuum.test_vac", "cleaning")
+    fake_pi.lw_settings["enabled"] = False
+    await start(hass, fake_pi, {**P_, **V_})
+    set_printer(hass, "finish")
+    hass.states.async_set("vacuum.test_vac", "docked")
+    fire(hass, DEBOUNCE_S + 0.1)
+    fire(hass, KEEPALIVE_EVERY.total_seconds() + 1)
+    await hass.async_block_till_done()
+    assert calls(fake_pi, "PUT", "/lw/state") == []
+    assert calls(fake_pi, "PATCH", "/lw/state") == []
+    assert [c for c in fake_pi.calls if c[1].startswith("/lw/images")] == []
+    assert ent.calls == 0
+
+
+async def test_options_flow_printer_and_vacuum_roles(hass: HomeAssistant, fake_pi):
+    entry = await start(hass, fake_pi, {})
+    res = await goto(hass, entry, "living_window", "lw_roles")
+    schema = res["data_schema"].schema
+    keys = {str(k): v for k, v in schema.items()}
+    assert set(P_) | set(V_) <= set(keys)
+    assert keys["lw_printer_thumbnail"].config["domain"] == ["image"]
+    assert keys["lw_vacuum"].config["domain"] == ["vacuum"]
+    assert keys["lw_printer_state"].config["domain"] == ["sensor"]
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"], {**P_, **V_}
+    )
+    res = await save(hass, res)
+    assert res["data"]["lw_printer_thumbnail"] == "image.test_pr_thumb"
+    assert res["data"]["lw_vacuum_dock_error"] == "sensor.test_vac_dock_error"
+    await hass.async_block_till_done()

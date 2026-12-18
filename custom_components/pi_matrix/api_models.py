@@ -105,7 +105,9 @@ class LwAges(TypedDict):
     lights_on: NotRequired[int | None]
     media: NotRequired[int | None]
     night_force: NotRequired[int | None]
+    printer: NotRequired[int | None]
     site: NotRequired[int | None]
+    vacuum: NotRequired[int | None]
     washer: NotRequired[int | None]
     weather: NotRequired[int | None]
 
@@ -324,6 +326,19 @@ class LwPlaylistInfo(TypedDict):
 type LwPortrait = Literal["crop_fit", "skip", "fit", "crop"]
 
 
+class LwPrinter(TypedDict):
+    bed_c: NotRequired[float | None]
+    error: NotRequired[str | None]
+    eta_s: NotRequired[float | None]
+    layer: NotRequired[float | None]
+    layers: NotRequired[float | None]
+    nozzle_c: NotRequired[float | None]
+    progress_pct: NotRequired[float | None]
+    stage: NotRequired[str | None]
+    state: NotRequired[str | None]
+    thumb_rev: NotRequired[int | None]
+
+
 class LwRev(TypedDict):
     rev: int
 
@@ -391,6 +406,17 @@ class LwUps(TypedDict):
     name: NotRequired[str]
     on_battery: NotRequired[bool | None]
     runtime_min: NotRequired[float | None]
+
+
+class LwVacuum(TypedDict):
+    activity: NotRequired[str | None]
+    area_m2: NotRequired[float | None]
+    battery_pct: NotRequired[float | None]
+    clean_min: NotRequired[float | None]
+    error: NotRequired[str | None]
+    progress_pct: NotRequired[float | None]
+    room: NotRequired[str | None]
+    state: NotRequired[str | None]
 
 
 class LwWasher(TypedDict):
@@ -788,8 +814,10 @@ class LwSnapshot(TypedDict):
     lights_on: NotRequired[bool | None]
     media: NotRequired[LwMedia | None]
     night_force: NotRequired[bool | None]
+    printer: NotRequired[LwPrinter | None]
     site: NotRequired[LwSite | None]
     units: NotRequired[LwUnits | None]
+    vacuum: NotRequired[LwVacuum | None]
     washer: NotRequired[LwWasher | None]
     weather: NotRequired[LwWeather | None]
 
@@ -808,9 +836,11 @@ class LwStateView(TypedDict):
     media: NotRequired[LwMedia | None]
     mosaic: NotRequired[LwMosaicView | None]
     night_force: NotRequired[bool | None]
+    printer: NotRequired[LwPrinter | None]
     rev: int
     site: NotRequired[LwSite | None]
     status: NotRequired[LwStatus | None]
+    vacuum: NotRequired[LwVacuum | None]
     washer: NotRequired[LwWasher | None]
     weather: NotRequired[LwWeather | None]
 
