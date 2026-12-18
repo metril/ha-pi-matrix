@@ -877,8 +877,9 @@ class LivingWindow:
             "group_id": m.get("group_id") or "",
             "endpoint_id": m.get("endpoint_id") or "pi-matrix",
             "has_api_key": bool(m.get("has_api_key")),
-            "palette": g.get("palette") or "fixed",
+            "palette": g.get("palette") or "adaptive",
             "dither": g.get("dither") or "bayer",
+            "portrait": g.get("portrait") or "crop_fit",
             "hosts": list(
                 (self.settings.get("images") or {}).get("allowed_hosts") or []
             ),
