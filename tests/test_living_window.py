@@ -2010,3 +2010,56 @@ async def test_options_flow_ride_roles(hass: HomeAssistant, fake_pi):
     res = await save(hass, res)
     assert res["data"]["lw_ride_active"] == "input_boolean.test_riding"
     await hass.async_block_till_done()
+
+
+async def test_ride_est_read_only_on_the_true_to_false_transition(
+    hass: HomeAssistant, fake_pi
+):
+    fake_pi.lw_settings["enabled"] = True
+    set_ride(hass, "off")
+    await start(hass, fake_pi, R_)
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    base = len(calls(fake_pi, "GET", "/lw/state"))
+    # Inactive PATCHes (finals changing) without a ride before them: no read-back.
+    set_ride(hass, "off", final_calories=("500", {}))
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: patches(fake_pi, "ride"))
+    fire(hass, DEBOUNCE_S + RIDE_END_READ_S + 0.5)
+    await hass.async_block_till_done()
+    assert len(calls(fake_pi, "GET", "/lw/state")) == base
+    # A ride that ends: exactly one read.
+    set_ride(hass, "on")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: patches(fake_pi, "ride")[-1]["active"] is True)
+    set_ride(hass, "off")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: patches(fake_pi, "ride")[-1]["active"] is False)
+    fire(hass, DEBOUNCE_S + RIDE_END_READ_S + 0.5)
+    await until(hass, lambda: len(calls(fake_pi, "GET", "/lw/state")) == base + 1)
+    # More inactive PATCHes after it: still one.
+    set_ride(hass, "off", final_calories=("600", {}))
+    fire(hass, DEBOUNCE_S + 0.1)
+    fire(hass, DEBOUNCE_S + RIDE_END_READ_S + 0.5)
+    await hass.async_block_till_done()
+    assert len(calls(fake_pi, "GET", "/lw/state")) == base + 1
+
+
+async def test_night_mode_switch(hass: HomeAssistant, fake_pi):
+    entry = await start(hass, fake_pi, {})
+    eid = "switch.matrix_living_window_night_mode"
+    assert hass.states.get(eid).state == "unavailable"  # Living Window is off
+    fake_pi.lw_settings["enabled"] = True
+    await entry.runtime_data.living_window.async_refresh_settings()
+    await hass.async_block_till_done()
+    assert hass.states.get(eid).state == "on"
+    reg = er.async_get(hass)
+    assert reg.async_get(eid).disabled_by is None
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": eid}, blocking=True
+    )
+    assert fake_pi.lw_settings["night"]["enabled"] is False
+    assert hass.states.get(eid).state == "off"
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": eid}, blocking=True
+    )
+    assert fake_pi.lw_settings["night"]["enabled"] is True

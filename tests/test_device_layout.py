@@ -14,6 +14,7 @@ UNIT = "unit-0001"
 LW_UNIQUE_IDS = {
     ("switch", "living_window"),
     ("switch", "lw_adaptive_floor"),
+    ("switch", "lw_night_mode"),
     ("select", "lw_world"),
     ("select", "lw_temp_unit"),
     ("select", "lw_media_player"),
@@ -115,6 +116,7 @@ DISABLED = (
 )
 ENABLED = {
     ("switch", "living_window"),
+    ("switch", "lw_night_mode"),
     ("select", "lw_world"),
     ("select", "lw_gallery_style"),
     ("select", "lw_gallery_motion"),

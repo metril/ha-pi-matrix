@@ -28,6 +28,7 @@ async def async_setup_entry(
         entities += [
             LivingWindowSwitch(coordinator),
             LwAdaptiveFloorSwitch(coordinator),
+            LwNightModeSwitch(coordinator),
             *(LwClockSwitch(coordinator, f, d) for f, d in CLOCK_SWITCHES),
         ]
     async_add_entities(entities)
@@ -180,3 +181,23 @@ class LwClockSwitch(PiMatrixLwEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._send(self._lw.async_update_block("clock", **{self._field: False}))
+
+
+class LwNightModeSwitch(PiMatrixLwEntity, SwitchEntity):
+    """Night mode on or off; off keeps the panel in day mode (an explicit night force still applies)."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:weather-night"
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "lw_night_mode")
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._lw.block("night").get("enabled", True))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._send(self._lw.async_update_block("night", enabled=True))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._send(self._lw.async_update_block("night", enabled=False))
