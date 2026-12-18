@@ -29,6 +29,15 @@ async def img_server(socket_enabled):
     app.router.add_get("/small.png", small)
     app.router.add_get("/huge.png", huge)
     app.router.add_get("/redir.png", redir)
+
+    async def text(_):
+        return web.Response(body=b"<html>", content_type="text/html")
+
+    async def loopback(_):
+        raise web.HTTPFound("http://127.0.0.1:1/x.png")
+
+    app.router.add_get("/text", text)
+    app.router.add_get("/loop.png", loopback)
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", 0).start()
@@ -111,7 +120,7 @@ async def test_unknown_entry(hass, fake_pi):
 async def test_queue_full(hass, fake_pi):
     entry = await setup(hass, fake_pi)
     fake_pi.fail_next("/notifications", 429)
-    with pytest.raises(HomeAssistantError, match="notification queue full"):
+    with pytest.raises(HomeAssistantError, match="notification queue is full"):
         await call(hass, "send_notification", entry, text="x")
 
 
@@ -177,3 +186,18 @@ async def test_services_exist_without_loaded_entry(hass):
     assert await async_setup_component(hass, DOMAIN, {})
     for name in ("send_notification", "show_image", "show_page", "set_page_data"):
         assert hass.services.has_service(DOMAIN, name)
+
+
+async def test_image_must_be_an_image(hass, fake_pi, img_server):
+    entry = await setup(hass, fake_pi)
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "show_image", entry, url=img_server + "/text")
+    assert err.value.translation_key == "image_not_image"
+    assert not calls(fake_pi, "POST", "/media")
+
+
+async def test_image_redirect_to_loopback_is_refused(hass, fake_pi, img_server):
+    entry = await setup(hass, fake_pi)
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "show_image", entry, url=img_server + "/loop.png")
+    assert err.value.translation_key == "bad_redirect"

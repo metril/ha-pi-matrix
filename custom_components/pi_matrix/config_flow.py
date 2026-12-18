@@ -12,7 +12,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
-from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
@@ -28,27 +28,24 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from .api import CodeError, InvalidField, PiMatrixClient, PiMatrixError, RateLimited
+from .api import (
+    CodeError,
+    InvalidField,
+    InvalidHost,
+    PiMatrixClient,
+    PiMatrixError,
+    RateLimited,
+)
 from .const import (
     CONF_INFO_ENTITIES,
-    CONF_LW_AIR_FAN,
-    CONF_LW_AIR_INDOOR,
-    CONF_LW_AIR_OUTDOOR,
-    CONF_LW_ALARM,
-    CONF_LW_CALENDARS,
     CONF_LW_CIRCUITS,
     CONF_LW_DHCP_BACKUPS,
-    CONF_LW_DRYER,
     CONF_LW_GAL_AUTO_LEVELS,
     CONF_LW_GAL_DITHER,
     CONF_LW_GAL_PALETTE,
     CONF_LW_GAL_PORTRAIT,
-    CONF_LW_GARAGE,
-    CONF_LW_HOUSE_W,
-    CONF_LW_HVAC,
     CONF_LW_IMAGE_HOSTS,
     CONF_LW_LABELS,
-    CONF_LW_LEAKS,
     CONF_LW_LIGHTS,
     CONF_LW_LUX,
     CONF_LW_MEDIA_PLAYERS,
@@ -56,44 +53,9 @@ from .const import (
     CONF_LW_MOSAIC_GROUP,
     CONF_LW_MOSAIC_KEY,
     CONF_LW_MOSAIC_URL,
-    CONF_LW_ON_BATTERY,
-    CONF_LW_PRINTER_BED,
-    CONF_LW_PRINTER_ERROR,
-    CONF_LW_PRINTER_LAYER,
-    CONF_LW_PRINTER_LAYERS,
-    CONF_LW_PRINTER_NOZZLE,
-    CONF_LW_PRINTER_PROGRESS,
-    CONF_LW_PRINTER_REMAINING,
-    CONF_LW_PRINTER_STAGE,
-    CONF_LW_PRINTER_STATE,
-    CONF_LW_PRINTER_THUMB,
-    CONF_LW_RIDE_ACTIVE,
-    CONF_LW_RIDE_CADENCE,
-    CONF_LW_RIDE_CALORIES,
-    CONF_LW_RIDE_DISTANCE,
-    CONF_LW_RIDE_FINAL_CALORIES,
-    CONF_LW_RIDE_FINAL_DISTANCE,
-    CONF_LW_RIDE_PEAK,
-    CONF_LW_RIDE_POWER,
-    CONF_LW_RIDE_SPEED,
-    CONF_LW_RIDE_STARTED,
     CONF_LW_TIME_BACKUP,
     CONF_LW_TIME_PRIMARY,
     CONF_LW_UPS,
-    CONF_LW_VACUUM,
-    CONF_LW_VACUUM_AREA,
-    CONF_LW_VACUUM_BATTERY,
-    CONF_LW_VACUUM_DOCK_ERROR,
-    CONF_LW_VACUUM_ERROR,
-    CONF_LW_VACUUM_PROGRESS,
-    CONF_LW_VACUUM_ROOM,
-    CONF_LW_VACUUM_STATUS,
-    CONF_LW_VACUUM_TIME,
-    CONF_LW_WASHER_ELAPSED,
-    CONF_LW_WASHER_PROGRAM,
-    CONF_LW_WASHER_REMAINING,
-    CONF_LW_WASHER_STATE,
-    CONF_LW_WASHER_TOTAL,
     CONF_LW_WEATHER,
     CONF_LW_WINDOWS,
     DEFAULT_PORT,
@@ -104,64 +66,12 @@ from .const import (
     MAX_TIME_BACKUP,
     MAX_TIME_PRIMARY,
 )
+from .lw_blocks import LW_ROLES
 
-CONF_TOKEN = "token"
 CONF_CODE = "code"
 CLIENT_NAME = "Home Assistant"
 
 MAX_ROLE_LIST = 8
-# role key -> (entity domains or None for any, multiple)
-LW_ROLES: dict[str, tuple[list[str] | None, bool]] = {
-    CONF_LW_WASHER_STATE: (["sensor"], False),
-    CONF_LW_WASHER_PROGRAM: (["sensor"], False),
-    CONF_LW_WASHER_ELAPSED: (["sensor"], False),
-    CONF_LW_WASHER_REMAINING: (["sensor"], False),
-    CONF_LW_WASHER_TOTAL: (["sensor"], False),
-    CONF_LW_DRYER: (["input_boolean", "binary_sensor", "switch"], False),
-    CONF_LW_AIR_INDOOR: (["sensor"], False),
-    CONF_LW_AIR_OUTDOOR: (["sensor"], False),
-    CONF_LW_AIR_FAN: (["fan"], False),
-    CONF_LW_HOUSE_W: (["sensor"], False),
-    CONF_LW_CIRCUITS: (["sensor"], True),
-    CONF_LW_UPS: (["sensor"], True),
-    CONF_LW_ON_BATTERY: (["binary_sensor"], False),
-    CONF_LW_ALARM: (["alarm_control_panel"], False),
-    CONF_LW_LEAKS: (["binary_sensor"], True),
-    CONF_LW_GARAGE: (["cover", "binary_sensor"], True),
-    CONF_LW_WINDOWS: (["binary_sensor", "cover"], True),
-    CONF_LW_HVAC: (["climate", "binary_sensor"], False),
-    CONF_LW_CALENDARS: (["calendar"], True),
-    CONF_LW_LUX: (["sensor"], False),
-    CONF_LW_PRINTER_STATE: (["sensor"], False),
-    CONF_LW_PRINTER_STAGE: (["sensor"], False),
-    CONF_LW_PRINTER_PROGRESS: (["sensor"], False),
-    CONF_LW_PRINTER_REMAINING: (["sensor"], False),
-    CONF_LW_PRINTER_LAYER: (["sensor"], False),
-    CONF_LW_PRINTER_LAYERS: (["sensor"], False),
-    CONF_LW_PRINTER_NOZZLE: (["sensor"], False),
-    CONF_LW_PRINTER_BED: (["sensor"], False),
-    CONF_LW_PRINTER_ERROR: (["sensor"], False),
-    CONF_LW_PRINTER_THUMB: (["image"], False),
-    CONF_LW_VACUUM: (["vacuum"], False),
-    CONF_LW_VACUUM_STATUS: (["sensor"], False),
-    CONF_LW_VACUUM_BATTERY: (["sensor"], False),
-    CONF_LW_VACUUM_AREA: (["sensor"], False),
-    CONF_LW_VACUUM_TIME: (["sensor"], False),
-    CONF_LW_VACUUM_PROGRESS: (["sensor"], False),
-    CONF_LW_VACUUM_ROOM: (["sensor"], False),
-    CONF_LW_VACUUM_ERROR: (["sensor"], False),
-    CONF_LW_VACUUM_DOCK_ERROR: (["sensor"], False),
-    CONF_LW_RIDE_ACTIVE: (["input_boolean", "binary_sensor"], False),
-    CONF_LW_RIDE_POWER: (["sensor"], False),
-    CONF_LW_RIDE_CADENCE: (["sensor"], False),
-    CONF_LW_RIDE_SPEED: (["sensor"], False),
-    CONF_LW_RIDE_DISTANCE: (["sensor"], False),
-    CONF_LW_RIDE_CALORIES: (["sensor"], False),
-    CONF_LW_RIDE_STARTED: (["input_datetime"], False),
-    CONF_LW_RIDE_PEAK: (["sensor"], False),
-    CONF_LW_RIDE_FINAL_DISTANCE: (["input_number"], False),
-    CONF_LW_RIDE_FINAL_CALORIES: (["input_number"], False),
-}
 # role key -> required device class of the entity selector
 LW_ROLE_CLASS = {CONF_LW_LUX: "illuminance"}
 # role key -> max label length for the optional lw_labels step
@@ -406,13 +316,12 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
         cur = user_input or {k: v for k, v in pending.items() if k in LW_ROLES}
         fields: dict[Any, Any] = {}
         for key, (domains, multiple) in LW_ROLES.items():
-            sel = EntitySelector(
-                EntitySelectorConfig(
-                    domain=domains,
-                    multiple=multiple,
-                    device_class=LW_ROLE_CLASS.get(key),
-                )
-            )
+            cfg = EntitySelectorConfig(multiple=multiple)
+            if domains is not None:
+                cfg["domain"] = domains
+            if device_class := LW_ROLE_CLASS.get(key):
+                cfg["device_class"] = device_class
+            sel = EntitySelector(cfg)
             if multiple:
                 fields[vol.Optional(key, default=cur.get(key, []))] = sel
             else:
@@ -481,7 +390,7 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                 merged = {**cur, **new, "seasons": {**cur_seasons, **new["seasons"]}}
                 if merged != cur:
                     try:
-                        await lw.async_update_settings(rotation=merged)
+                        await lw.async_patch_settings({"rotation": new})
                     except InvalidField:
                         errors["base"] = "invalid_rotation"
                     except PiMatrixError:
@@ -641,6 +550,8 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             self._port = user_input[CONF_PORT]
             try:
                 health = await self._client().health()
+            except InvalidHost:
+                errors["base"] = "invalid_host"
             except PiMatrixError:
                 errors["base"] = "cannot_connect"
             else:
@@ -675,6 +586,8 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             port = self._port = user_input[CONF_PORT]
             try:
                 health = await self._client().health()
+            except InvalidHost:
+                errors["base"] = "invalid_host"
             except PiMatrixError:
                 errors["base"] = "cannot_connect"
             else:
@@ -708,7 +621,15 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             health = await self._client().health()
         except PiMatrixError:
             return self.async_abort(reason="cannot_connect")
-        await self.async_set_unique_id(health["unit_id"])
+        entry = await self.async_set_unique_id(health["unit_id"])
+        # Discovery is unauthenticated: never let it repoint a unit that is connected right
+        # now (the next request would carry the token to whatever answered the mDNS query).
+        if (
+            entry is not None
+            and entry.state is ConfigEntryState.LOADED
+            and entry.runtime_data.coordinator.connected
+        ):
+            self._abort_if_unique_id_configured()
         self._abort_if_unique_id_configured(
             updates={CONF_HOST: self._host, CONF_PORT: self._port}
         )
