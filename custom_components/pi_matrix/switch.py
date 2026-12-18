@@ -25,7 +25,10 @@ async def async_setup_entry(
         PanelReinitSwitch(coordinator),
     ]
     if entry.runtime_data.living_window is not None:
-        entities.append(LivingWindowSwitch(coordinator))
+        entities += [
+            LivingWindowSwitch(coordinator),
+            LwAdaptiveFloorSwitch(coordinator),
+        ]
     async_add_entities(entities)
 
 
@@ -121,3 +124,27 @@ class LivingWindowSwitch(PiMatrixEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._send(self._lw.async_set_enabled(False))
+
+
+class LwAdaptiveFloorSwitch(PiMatrixEntity, SwitchEntity):
+    """Drive the Living Window floor from the illuminance sensor instead of the clock."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:brightness-auto"
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "lw_adaptive_floor")
+
+    @property
+    def _lw(self):
+        return self.coordinator.config_entry.runtime_data.living_window
+
+    @property
+    def is_on(self) -> bool | None:
+        return bool(self._lw.floor.get("adaptive", False))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._send(self._lw.async_update_floor(adaptive=True))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._send(self._lw.async_update_floor(adaptive=False))

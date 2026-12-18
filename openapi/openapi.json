@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.27"
+    "version": "0.1.28"
   },
   "servers": [
     {
@@ -3302,6 +3302,14 @@
             "format": "int64",
             "minimum": 0
           },
+          "ambient": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
           "calendar": {
             "type": [
               "integer",
@@ -3417,6 +3425,20 @@
               "string",
               "null"
             ],
+            "default": null
+          }
+        }
+      },
+      "LwAmbient": {
+        "type": "object",
+        "description": "Ambient light from an illuminance sensor.",
+        "properties": {
+          "lux": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
             "default": null
           }
         }
@@ -3769,6 +3791,11 @@
         "type": "object",
         "description": "Perceptual floor per mode (0.0-0.8).",
         "properties": {
+          "adaptive": {
+            "type": "boolean",
+            "description": "Drive the day/night weight from the pushed illuminance (`ambient.lux`) instead of the clock.",
+            "default": false
+          },
           "chroma_boost": {
             "type": "number",
             "format": "double",
@@ -3779,6 +3806,18 @@
             "type": "number",
             "format": "double",
             "default": 0.5
+          },
+          "lux_high": {
+            "type": "number",
+            "format": "double",
+            "description": "Lux at or above which the day floor applies (adaptive only).",
+            "default": 400.0
+          },
+          "lux_low": {
+            "type": "number",
+            "format": "double",
+            "description": "Lux at or below which the night floor applies (adaptive only).",
+            "default": 5.0
           },
           "night": {
             "type": "number",
@@ -4138,8 +4177,11 @@
             "$ref": "#/components/schemas/LwFloor",
             "description": "Perceptual floor (OKLab L) for dark pixels. Omitted from settings.json while default.",
             "default": {
+              "adaptive": false,
               "chroma_boost": 1.6,
               "day": 0.5,
+              "lux_high": 400.0,
+              "lux_low": 5.0,
               "night": 0.22,
               "spread": 0.0
             }
@@ -4276,6 +4318,17 @@
             ],
             "default": null
           },
+          "ambient": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwAmbient"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "calendar": {
             "oneOf": [
               {
@@ -4397,6 +4450,16 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/LwAir"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ambient": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwAmbient"
               },
               {
                 "type": "null"

@@ -26,6 +26,7 @@ from custom_components.pi_matrix.living_window import (
     energy_block,
     house_block,
     lights_value,
+    lux_block,
     washer_block,
     weather_block,
 )
@@ -882,3 +883,117 @@ def test_calendar_realistic_response_shapes():
     assert [e["title"] for e in out] == ["Standup", "Dinner", "Holiday"]
     assert [e["all_day"] for e in out] == [False, False, True]
     assert out[2]["start"] == "2030-06-16"
+
+
+LUX = "sensor.test_lux"
+
+
+def test_lux_block_skips_bad_states():
+    assert lux_block(State(LUX, "120.54")) == {"lux": 120.5}
+    assert lux_block(State(LUX, "-3")) == {"lux": 0.0}
+    for bad in ("unavailable", "unknown", "abc", "nan", "inf", ""):
+        assert lux_block(State(LUX, bad)) is None
+    assert lux_block(None) is None
+
+
+async def test_lux_forward_rate_limited_and_keepalive(
+    hass: HomeAssistant, fake_pi, monkeypatch
+):
+    clock = [1000.0]
+    monkeypatch.setattr(
+        "custom_components.pi_matrix.living_window._mono", lambda: clock[0]
+    )
+    hass.states.async_set(LUX, "50")
+    fake_pi.lw_settings["enabled"] = True
+    await start(hass, fake_pi, {"lw_lux_sensor": LUX})
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    assert calls(fake_pi, "PUT", "/lw/state")[0]["ambient"] == {"lux": 50.0}
+    patches = lambda: [
+        c for c in calls(fake_pi, "PATCH", "/lw/state") if "ambient" in c
+    ]
+
+    hass.states.async_set(LUX, "60")  # first change: forwarded at once
+    fire(hass, DEBOUNCE_S + 0.1)
+    await until(hass, lambda: len(patches()) == 1)
+    assert patches()[0]["ambient"] == {"lux": 60.0}
+
+    clock[0] += 5
+    hass.states.async_set(LUX, "70")  # within 30 s: held
+    hass.states.async_set(LUX, "80")
+    fire(hass, DEBOUNCE_S + 0.1)
+    await hass.async_block_till_done()
+    assert len(patches()) == 1
+
+    clock[0] += 25
+    fire(hass, 25 + 0.1)  # the held change is due; it sends the latest value
+    fire(hass, 25 + DEBOUNCE_S + 0.2)
+    await until(hass, lambda: len(patches()) == 2)
+    assert patches()[1]["ambient"] == {"lux": 80.0}
+
+    hass.states.async_set(LUX, "unavailable")  # skipped
+    fire(hass, 200)
+    await hass.async_block_till_done()
+    assert len(patches()) == 2
+    fire(hass, KEEPALIVE_EVERY.total_seconds() + 1)  # keepalive skips bad state too
+    await hass.async_block_till_done()
+    assert len(patches()) == 2
+
+    hass.states.async_set(LUX, "90")
+    clock[0] += 100
+    fire(hass, KEEPALIVE_EVERY.total_seconds() + 1)
+    await until(hass, lambda: len(patches()) == 3)
+    assert patches()[2]["ambient"] == {"lux": 90.0}
+
+
+async def test_lux_nothing_while_disabled(hass: HomeAssistant, fake_pi):
+    hass.states.async_set(LUX, "50")
+    fake_pi.lw_settings["enabled"] = False
+    await start(hass, fake_pi, {"lw_lux_sensor": LUX})
+    hass.states.async_set(LUX, "70")
+    fire(hass, KEEPALIVE_EVERY.total_seconds() + 1)
+    await hass.async_block_till_done()
+    assert calls(fake_pi, "PUT", "/lw/state") == []
+    assert calls(fake_pi, "PATCH", "/lw/state") == []
+
+
+async def test_options_flow_lux_sensor_selector(
+    hass: HomeAssistant, fake_pi, forecasts
+):
+    entry = await start(hass, fake_pi, {})
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"], {"info_entities": [], "lw_edit_roles": True}
+    )
+    key = next(k for k in res["data_schema"].schema if str(k) == "lw_lux_sensor")
+    cfg = res["data_schema"].schema[key].config
+    assert cfg["domain"] == ["sensor"] and cfg["device_class"] == ["illuminance"]
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"], {"lw_lux_sensor": LUX}
+    )
+    assert res["data"]["lw_lux_sensor"] == LUX
+    await hass.async_block_till_done()
+
+
+async def test_adaptive_floor_entities_get_before_put(
+    hass: HomeAssistant, fake_pi, forecasts
+):
+    fake_pi.lw_settings["floor"] = {"day": 0.4}
+    await start(hass, fake_pi)
+    sw = "switch.matrix_lw_adaptive_floor"
+    lo, hi = "number.matrix_lw_floor_night_lux", "number.matrix_lw_floor_day_lux"
+    assert hass.states.get(sw).state == "off"
+    assert float(hass.states.get(lo).state) == 5.0
+    assert float(hass.states.get(hi).state) == 400.0
+    fake_pi.lw_settings["extra"] = 1  # changed on the unit since the last read
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": sw}, blocking=True
+    )
+    assert fake_pi.lw_settings["floor"] == {"day": 0.4, "adaptive": True}
+    assert fake_pi.lw_settings["extra"] == 1
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": hi, "value": 800}, blocking=True
+    )
+    assert fake_pi.lw_settings["floor"]["lux_high"] == 800
+    assert fake_pi.lw_settings["floor"]["adaptive"] is True
+    await until(hass, lambda: hass.states.get(sw).state == "on")
+    await until(hass, lambda: float(hass.states.get(hi).state) == 800.0)
