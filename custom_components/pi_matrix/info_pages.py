@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 from homeassistant.core import (
@@ -14,17 +14,22 @@ from homeassistant.core import (
     State,
     callback,
 )
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 
 from .api import Conflict, InvalidField, PiMatrixError, QuotaFull
-from .api_models import Page
+from .const import DOMAIN
 from .coordinator import PiMatrixCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
+type Page = dict[str, Any]
+
 PLAYLIST_ID = "ha"
 PLAYLIST_NAME = "Home Assistant"
+SAVE_DELAY_S = 5
 PREFIX = "ha_"
 RATE_S = 1.0
 VALUE_LEN = 16
@@ -87,7 +92,7 @@ def page_for(state: State) -> Page:
         "unit": _clean(str(state.attributes.get("unit_of_measurement") or ""))[:8],
         "color": {"r": 255, "g": 255, "b": 255},
         "duration_s": 10,
-    }  # type: ignore[return-value]
+    }
 
 
 class InfoPages:
@@ -113,12 +118,14 @@ class InfoPages:
         self._patch_locks: dict[str, asyncio.Lock] = {}
         self._store = _store(hass, coordinator.config_entry.entry_id)
         self._created: set[str] | None = None  # page ids this integration made
+        self._store_dirty = False
+        self._issue_id = f"storage_full_{coordinator.config_entry.entry_id}"
 
     @property
     def _client(self):
         return self._c.client
 
-    def _spawn(self, coro) -> None:
+    def _spawn(self, coro: Coroutine[Any, Any, None]) -> None:
         task = self.hass.async_create_background_task(coro, "pi_matrix info pages")
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -131,6 +138,11 @@ class InfoPages:
                 )
             )
         self._unsubs.append(self._c.async_add_full_listener(self._on_full))
+        # The entities may not exist yet at boot; sync once HA has started.
+        self._unsubs.append(async_at_started(self.hass, self._started))
+
+    @callback
+    def _started(self, _hass: HomeAssistant) -> None:
         self._on_full()
 
     async def async_stop(self) -> None:
@@ -145,6 +157,10 @@ class InfoPages:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        if self._store_dirty and self._created is not None:
+            self._store_dirty = False
+            await self._store.async_save({"pages": sorted(self._created)})
+        ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
 
     @callback
     def _on_full(self) -> None:
@@ -157,6 +173,8 @@ class InfoPages:
                 await self._reconcile()
             except PiMatrixError as err:
                 _LOGGER.warning("Could not sync info pages: %s", err)
+            if not self._warned_full:
+                ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
 
     async def _track_load(self) -> None:
         if self._created is None:
@@ -170,22 +188,42 @@ class InfoPages:
         if (pid in self._created) == add:
             return
         self._created.add(pid) if add else self._created.discard(pid)
-        await self._store.async_save({"pages": sorted(self._created)})
+        self._store_dirty = True
+        self._store.async_delay_save(self._store_data, SAVE_DELAY_S)
+
+    def _store_data(self) -> dict[str, list[str]]:
+        self._store_dirty = False
+        return {"pages": sorted(self._created or ())}
 
     def _state(self, entity_id: str) -> State:
         return self.hass.states.get(entity_id) or State(entity_id, "unavailable")
 
-    async def _put_page(self, entity_id: str) -> bool:
-        """PUT one page. False when skipped (storage full or rejected)."""
+    async def _put_page(self, entity_id: str, current: Page | None = None) -> bool:
+        """PUT one page unless the unit already has it. False when skipped (storage full or rejected)."""
         for _ in range(2):
             page = page_for(self._state(entity_id))
             await self._track(page["id"], True)
+            if current is not None and all(
+                current.get(k) == v for k, v in page.items()
+            ):
+                self._pages[entity_id] = page
+                return True
+            current = None
             try:
                 await self._client.put_page(page)
             except QuotaFull:
                 if not self._warned_full:
                     self._warned_full = True
                     _LOGGER.warning("pi-matrix storage is full; info pages not added")
+                    ir.async_create_issue(
+                        self.hass,
+                        DOMAIN,
+                        self._issue_id,
+                        is_fixable=False,
+                        severity=ir.IssueSeverity.WARNING,
+                        translation_key="storage_full",
+                        translation_placeholders={"name": self._c.config_entry.title},
+                    )
                 if page["id"] in self._existing:
                     # Already on the Pi: keep it (stale), only new pages are skipped.
                     self._pages.setdefault(entity_id, page)
@@ -215,7 +253,8 @@ class InfoPages:
         }
         await self._track_load()
         owned |= self._created or set()
-        existing = {p.get("id") for p in await self._client.pages()}
+        have = {p.get("id"): p for p in await self._client.pages()}
+        existing = set(have)
         self._existing = existing
         self._pages = {}
         ids: list[str] = []
@@ -223,11 +262,15 @@ class InfoPages:
             pid = page_id(eid)
             if pid not in existing and self._warned_full:
                 continue  # storage full: only update pages already there
-            if await self._put_page(eid) and eid in self._pages:
+            if await self._put_page(eid, have.get(pid)) and eid in self._pages:
                 ids.append(pid)
         if not self._ids:
             await self._delete_playlist()
-        elif ids:
+        elif ids and not (
+            prev is not None
+            and prev.get("name") == PLAYLIST_NAME
+            and [i["page"] for i in prev.get("items", [])] == ids
+        ):
             await self._client.put_playlist(
                 {
                     "id": PLAYLIST_ID,
@@ -252,9 +295,7 @@ class InfoPages:
         try:
             await self._client.delete_playlist(PLAYLIST_ID)
         except Conflict:
-            panel = dict((await self._client.state()).get("panel") or {})
-            panel["content"] = {"type": "blank"}
-            await self._client.put_panel(panel)  # type: ignore[arg-type]
+            await self._client.patch_settings("panel", {"content": {"type": "blank"}})
             await self._client.delete_playlist(PLAYLIST_ID)
 
     @callback
@@ -286,7 +327,8 @@ class InfoPages:
     def _send(self, eid: str, pid: str, value: str) -> None:
         self._spawn(self._patch(eid, pid, value))
 
-        async def _cooldown(_: Any) -> None:
+        @callback
+        def _cooldown(_: Any) -> None:
             self._timers.pop(pid, None)
             pending = self._pending.pop(pid, None)
             if pending is not None and eid in self._pages:
@@ -321,9 +363,7 @@ async def async_cleanup(client: Any, created: set[str] | None = None) -> None:
             try:
                 await client.delete_playlist(PLAYLIST_ID)
             except Conflict:
-                panel = dict((await client.state()).get("panel") or {})
-                panel["content"] = {"type": "blank"}
-                await client.put_panel(panel)
+                await client.patch_settings("panel", {"content": {"type": "blank"}})
                 await client.delete_playlist(PLAYLIST_ID)
         for pid in owned:
             try:
