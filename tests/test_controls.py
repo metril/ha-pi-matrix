@@ -8,10 +8,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.pi_matrix import coordinator as coord_mod
 
+from .ha import async_fire_time_changed
 from .test_coordinator import fast_backoff, setup, until  # noqa: F401
 
 

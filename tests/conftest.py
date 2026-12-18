@@ -10,8 +10,18 @@ from .fake_pi import FakePi
 
 
 @pytest.fixture(autouse=True)
-def auto_enable(enable_custom_integrations, socket_enabled):
-    """Load this repo's custom_components and allow sockets (the plugin blocks them by default)."""
+def auto_enable(request, socket_enabled):
+    """Allow sockets (the plugin blocks them) and load this repo's custom_components.
+
+    pytest-homeassistant enables custom integrations by default; the older
+    custom-component fork needs its `enable_custom_integrations` fixture.
+    """
+    if "enable_custom_integrations" in request.fixturenames or (
+        request.session._fixturemanager.getfixturedefs(
+            "enable_custom_integrations", request.node
+        )
+    ):
+        request.getfixturevalue("enable_custom_integrations")
 
 
 @pytest_asyncio.fixture

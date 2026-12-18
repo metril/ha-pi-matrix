@@ -6,12 +6,12 @@ from unittest.mock import patch
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.pi_matrix import coordinator as coord_mod
 from custom_components.pi_matrix.const import DOMAIN
 
 from .fake_pi import TOKEN
+from .ha import MockConfigEntry
 
 
 @pytest.fixture(autouse=True)
