@@ -90,6 +90,9 @@ GALLERY_NUMBERS = [
     ("colors", 8, 64, 1, 24, None),
     ("auto_levels_strength", 0.0, 1.0, 0.05, 1.0, None),
     ("highlight_rolloff", 0.0, 1.0, 0.05, 0.0, None),
+    ("display_black_l", 0.0, 0.4, 0.01, 0.12, None),
+    ("reflectance", 0.0, 0.3, 0.01, 0.05, None),
+    ("peak", 0.3, 1.0, 0.05, 1.0, None),
 ]
 # Photo fine-tuning fields are sliders; the rest are boxes.
 SLIDERS = {a[0] for a in GALLERY_NUMBERS[5:]}
