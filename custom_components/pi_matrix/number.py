@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
-from .entity import PiMatrixEntity, PiMatrixLwEntity
+from .entity import LwEntity, PiMatrixEntity, PiMatrixLwEntity
 
 PARALLEL_UPDATES = 1
 
@@ -38,6 +38,7 @@ async def async_setup_entry(
 
 
 class BrightnessCapNumber(PiMatrixEntity, NumberEntity):
+    _data_keys = frozenset({"panel"})
     _attr_entity_category = EntityCategory.CONFIG
     _attr_native_min_value = 1
     _attr_native_max_value = 100
@@ -53,14 +54,11 @@ class BrightnessCapNumber(PiMatrixEntity, NumberEntity):
         return self.coordinator.data["panel"].get("brightness_cap")
 
     async def async_set_native_value(self, value: float) -> None:
-        body = {**await self._fresh("panel"), "brightness_cap": int(value)}
-        await self._put_settings("panel", self.coordinator.client.put_panel(body))  # type: ignore[arg-type]
+        await self._patch("panel", {"brightness_cap": int(value)})
 
 
-class LwLuxNumber(PiMatrixEntity, NumberEntity):
+class LwLuxNumber(LwEntity, NumberEntity):
     """Lux at which the adaptive Living Window floor reaches its night or day value."""
-
-    _lw_device = True
 
     _attr_entity_category = EntityCategory.CONFIG
     _attr_native_min_value = 0.1
@@ -75,15 +73,11 @@ class LwLuxNumber(PiMatrixEntity, NumberEntity):
         self._default = default
 
     @property
-    def _lw(self):
-        return self.coordinator.config_entry.runtime_data.living_window
-
-    @property
     def native_value(self) -> float | None:
         return self._lw.floor.get(self._field, self._default)
 
     async def async_set_native_value(self, value: float) -> None:
-        await self._send(self._lw.async_update_floor(**{self._field: value}))
+        await self._send(self._lw.async_patch_settings({"floor": {self._field: value}}))
 
 
 # field, min, max, step, default, unit
@@ -112,10 +106,8 @@ ENABLED_NUMBERS = {"brightness"}
 SLIDERS = {a[0] for a in GALLERY_NUMBERS[5:]}
 
 
-class LwGalleryNumber(PiMatrixEntity, NumberEntity):
+class LwGalleryNumber(PiMatrixLwEntity, NumberEntity):
     """One number in the gallery settings group."""
-
-    _lw_device = True
 
     _attr_entity_category = EntityCategory.CONFIG
     _attr_mode = NumberMode.BOX
@@ -142,20 +134,12 @@ class LwGalleryNumber(PiMatrixEntity, NumberEntity):
         self._attr_mode = NumberMode.SLIDER if field in SLIDERS else NumberMode.BOX
 
     @property
-    def _lw(self):
-        return self.coordinator.config_entry.runtime_data.living_window
-
-    @property
-    def available(self) -> bool:
-        return super().available and bool(self._lw.enabled)
-
-    @property
     def native_value(self) -> float | None:
         return self._lw.gallery.get(self._field, self._default)
 
     async def async_set_native_value(self, value: float) -> None:
         v = int(value) if self._int else float(value)
-        await self._send(self._lw.async_update_gallery(**{self._field: v}))
+        await self._send(self._lw.async_patch_settings({"gallery": {self._field: v}}))
 
 
 class LwNightBrightnessNumber(PiMatrixLwEntity, NumberEntity):
@@ -177,7 +161,7 @@ class LwNightBrightnessNumber(PiMatrixLwEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         await self._send(
-            self._lw.async_update_block("night", brightness_pct=int(value))
+            self._lw.async_patch_settings({"night": {"brightness_pct": int(value)}})
         )
 
 
@@ -200,7 +184,9 @@ class LwDryerTypicalNumber(PiMatrixLwEntity, NumberEntity):
         return self._lw.settings.get("dryer_typical_min", 60)
 
     async def async_set_native_value(self, value: float) -> None:
-        await self._send(self._lw.async_update_settings(dryer_typical_min=int(value)))
+        await self._send(
+            self._lw.async_patch_settings({"dryer_typical_min": int(value)})
+        )
 
 
 class LwFtpNumber(PiMatrixLwEntity, NumberEntity):
@@ -221,7 +207,7 @@ class LwFtpNumber(PiMatrixLwEntity, NumberEntity):
         return self._lw.block("ride").get("ftp_w", 200)
 
     async def async_set_native_value(self, value: float) -> None:
-        await self._send(self._lw.async_update_block("ride", ftp_w=int(value)))
+        await self._send(self._lw.async_patch_settings({"ride": {"ftp_w": int(value)}}))
 
 
 class LwPauseMinutesNumber(PiMatrixLwEntity, RestoreNumber):

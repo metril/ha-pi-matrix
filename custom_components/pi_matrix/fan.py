@@ -25,6 +25,7 @@ async def async_setup_entry(
 
 
 class PiMatrixFan(PiMatrixEntity, FanEntity):
+    _data_keys = frozenset({"fans"})
     _attr_supported_features = (
         FanEntityFeature.SET_SPEED
         | FanEntityFeature.PRESET_MODE
@@ -64,21 +65,17 @@ class PiMatrixFan(PiMatrixEntity, FanEntity):
         r = self._reading
         return AUTO if r and r["mode"]["mode"] == AUTO else None
 
-    async def _put(self, mode: dict[str, Any], keep_curve: bool = False) -> None:
-        client = self.coordinator.client
-        body: dict[str, Any] = {"mode": mode}
-        if keep_curve:
-            cur = await self._send(client.get_fan(self._n))
-            if cur and cur.get("curve") is not None:
-                body["curve"] = cur["curve"]
-        await self._send(client.put_fan(self._n, body))  # type: ignore[arg-type]
+    async def _put(self, mode: dict[str, Any]) -> None:
+        await self._send(
+            self.coordinator.client.patch_settings(f"fan:{self._n}", {"mode": mode})
+        )
 
     async def async_set_percentage(self, percentage: int) -> None:
         p = min(100, math.ceil(percentage / 10) * 10)
-        await self._put({"mode": "manual", "percent": p}, keep_curve=True)
+        await self._put({"mode": "manual", "percent": p})
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
-        await self._put({"mode": AUTO}, keep_curve=True)
+        await self._put({"mode": AUTO})
 
     async def async_turn_on(
         self,
@@ -92,4 +89,4 @@ class PiMatrixFan(PiMatrixEntity, FanEntity):
             await self.async_set_preset_mode(AUTO)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._put({"mode": "manual", "percent": 0}, keep_curve=True)
+        await self._put({"mode": "manual", "percent": 0})
