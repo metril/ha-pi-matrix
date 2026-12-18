@@ -5,12 +5,14 @@ import asyncio
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .api import AuthError, CannotConnect, PiMatrixClient, PiMatrixError
 from .const import CONF_INFO_ENTITIES, DEFAULT_PORT, SETUP_TIMEOUT
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator, PiMatrixRuntime
+from .entity import main_device_info
 from .info_pages import (
     InfoPages,
     async_cleanup,
@@ -75,6 +77,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
         entry.runtime_data.living_window = lw
         lw.async_start()
         entry.async_on_unload(lw.async_stop)
+    # The Living Window sub-device points at this one, so it must exist first.
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, **main_device_info(coordinator)
+    )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
