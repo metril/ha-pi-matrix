@@ -182,3 +182,27 @@ async def test_update_error_message_never_blank(bare):
     bare.async_set_update_error(coord_mod._failed(coord_mod.PiMatrixError()))
     assert str(bare.last_exception) == "PiMatrixError"
     assert str(coord_mod._failed(ValueError("boom"))) == "ValueError: boom"
+
+
+async def test_restart_with_changed_settings_protocol_reloads(
+    hass: HomeAssistant, fake_pi
+):
+    fake_pi.state["boot_id"] = "boot-1"
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    assert c.settings_patch
+    # A restart without a protocol change reads the capabilities but keeps the entry.
+    fake_pi.state["boot_id"] = "boot-2"
+    await fake_pi.drop_ws()
+    await until(
+        hass, lambda: len([c for c in fake_pi.calls if c[1] == "/capabilities"]) >= 2
+    )
+    await hass.async_block_till_done()
+    assert entry.runtime_data.coordinator is c
+    # The unit comes back as an older version: the entry reloads and adopts that.
+    fake_pi.settings_patch = False
+    fake_pi.state["boot_id"] = "boot-3"
+    await fake_pi.drop_ws()
+    await until(hass, lambda: entry.runtime_data.coordinator is not c)
+    assert not entry.runtime_data.coordinator.settings_patch
+    assert not entry.runtime_data.client.settings_patch
