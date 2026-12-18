@@ -20,6 +20,20 @@ LW_UNIQUE_IDS = {
     ("number", "lw_lux_low"),
     ("number", "lw_lux_high"),
     ("button", "lw_gallery_reset"),
+    ("select", "lw_gallery_look"),
+    ("select", "lw_clock_colon"),
+    ("switch", "lw_clock_h12"),
+    ("switch", "lw_clock_lead0"),
+    ("switch", "lw_clock_seconds"),
+    ("time", "lw_night_start"),
+    ("time", "lw_night_end"),
+    ("number", "lw_night_brightness"),
+    ("number", "lw_dryer_typical_min"),
+    ("number", "lw_pause_minutes"),
+    ("button", "lw_next_scene"),
+    ("button", "lw_test_card"),
+    ("button", "lw_pause_events"),
+    ("button", "lw_resume_events"),
     *(
         ("select", f"lw_gallery_{k}")
         for k in (
@@ -64,35 +78,50 @@ MAIN_UNIQUE_IDS = {
     ("switch", "auto_update"),
     ("button", "reboot"),
 }
-DISABLED = {
-    ("select", f"lw_gallery_{k}")
-    for k in ("downscale", "tone_map", "dither", "crop_aspect")
-} | {
-    ("number", f"lw_gallery_{k}")
-    for k in (
-        "landscape_threshold",
-        "bar_darken",
-        "dither_strength",
-        "min_hold_s",
-        "motion_speed",
-        "contrast",
-        "saturation",
-        "warmth",
-        "tint",
-        "sharpen",
-        "colors",
-        "auto_levels_strength",
-        "highlight_rolloff",
-        "display_black_l",
-        "reflectance",
-        "peak",
-    )
-}
+DISABLED = (
+    {
+        ("select", "lw_clock_colon"),
+        ("switch", "lw_clock_h12"),
+        ("switch", "lw_clock_lead0"),
+        ("switch", "lw_clock_seconds"),
+        ("number", "lw_dryer_typical_min"),
+    }
+    | {
+        ("select", f"lw_gallery_{k}")
+        for k in ("downscale", "tone_map", "dither", "crop_aspect")
+    }
+    | {
+        ("number", f"lw_gallery_{k}")
+        for k in (
+            "landscape_threshold",
+            "bar_darken",
+            "dither_strength",
+            "min_hold_s",
+            "motion_speed",
+            "contrast",
+            "saturation",
+            "warmth",
+            "tint",
+            "sharpen",
+            "colors",
+            "auto_levels_strength",
+            "highlight_rolloff",
+            "display_black_l",
+            "reflectance",
+            "peak",
+        )
+    }
+)
 ENABLED = {
     ("switch", "living_window"),
     ("select", "lw_world"),
     ("select", "lw_gallery_style"),
     ("select", "lw_gallery_motion"),
+    ("select", "lw_gallery_look"),
+    ("time", "lw_night_start"),
+    ("number", "lw_night_brightness"),
+    ("button", "lw_next_scene"),
+    ("button", "lw_pause_events"),
     ("number", "lw_gallery_brightness"),
     ("button", "lw_gallery_reset"),
 }
@@ -138,4 +167,4 @@ async def test_niche_photo_controls_disabled_by_default(hass: HomeAssistant, fak
         assert e.disabled_by is er.RegistryEntryDisabler.INTEGRATION, key
     for domain, key in ENABLED:
         assert found[(domain, f"{UNIT}_{key}")].disabled_by is None, key
-    assert len(DISABLED) == 20
+    assert len(DISABLED) == 25

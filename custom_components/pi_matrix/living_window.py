@@ -625,6 +625,7 @@ class LivingWindow:
         self._labels: dict[str, str] = dict(options.get(CONF_LW_LABELS) or {})
         self._ups_sib: dict[str, dict[str, str]] = {}
         self.settings: dict[str, Any] = {}
+        self.pause_minutes = 30  # length of the next "pause events" press
         self._cal_events: list[dict[str, Any]] = []
         self._boot_id: str | None = None
         self._lock = asyncio.Lock()
@@ -855,6 +856,17 @@ class LivingWindow:
     @property
     def gallery(self) -> dict[str, Any]:
         return self.settings.get("gallery") or {}
+
+    async def async_update_block(self, block: str, **changes: Any) -> None:
+        """Read-modify-write fields of a settings block such as `night` or `clock`."""
+        async with self._lock:
+            cur = dict(await self._client.lw_settings())
+            cur[block] = {**(cur.get(block) or {}), **changes}
+            self.settings = dict(await self._client.put_lw_settings(cur))  # type: ignore[arg-type]
+        self._c.async_update_listeners()
+
+    def block(self, name: str) -> dict[str, Any]:
+        return self.settings.get(name) or {}
 
     async def async_update_floor(self, **changes: Any) -> None:
         """Read-modify-write one or more floor fields (GET first, so nothing else is clobbered)."""
