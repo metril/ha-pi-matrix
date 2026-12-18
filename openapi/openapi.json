@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.35"
+    "version": "0.1.36"
   },
   "servers": [
     {
@@ -329,6 +329,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/lw/gallery/reset": {
+      "post": {
+        "tags": [
+          "living-window"
+        ],
+        "operationId": "post_gallery_reset",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LwSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -3584,6 +3626,15 @@
           }
         }
       },
+      "LwBarFill": {
+        "type": "string",
+        "description": "How the bars around a fitted photo are filled.",
+        "enum": [
+          "blur",
+          "solid_dominant",
+          "black"
+        ]
+      },
       "LwCalEvent": {
         "type": "object",
         "properties": {
@@ -3865,11 +3916,21 @@
         ],
         "description": "One-shot Living Window control."
       },
+      "LwCropAspect": {
+        "type": "string",
+        "description": "Width over height of the `crop_fit` crop. Reads the old numeric values (nearest choice).",
+        "enum": [
+          "1:1",
+          "4:5",
+          "3:4"
+        ]
+      },
       "LwDither": {
         "type": "string",
         "enum": [
           "bayer",
-          "fs"
+          "floyd_steinberg",
+          "none"
         ]
       },
       "LwDryer": {
@@ -3980,6 +4041,16 @@
           }
         }
       },
+      "LwFocus": {
+        "type": "string",
+        "description": "Where a crop window sits vertically.",
+        "enum": [
+          "auto",
+          "center",
+          "top",
+          "upper_third"
+        ]
+      },
       "LwGallery": {
         "type": "object",
         "description": "Gallery treatment (captions are never drawn).",
@@ -3989,9 +4060,27 @@
             "description": "Stretch each photo's contrast (1st to 99th percentile of lightness, gain at most 3x).",
             "default": true
           },
+          "bar_darken": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How much the bar fill is darkened (0-80 %, default 40).",
+            "default": 40,
+            "minimum": 0
+          },
+          "bar_fill": {
+            "$ref": "#/components/schemas/LwBarFill",
+            "description": "Fill of the bars around a fitted photo.",
+            "default": "blur"
+          },
           "dither": {
             "$ref": "#/components/schemas/LwDither",
             "default": "bayer"
+          },
+          "dither_strength": {
+            "type": "number",
+            "format": "double",
+            "description": "Dither strength (0-1, default 1).",
+            "default": 1.0
           },
           "floor_day": {
             "type": "number",
@@ -4005,6 +4094,40 @@
             "description": "Lightness floor by night (OKLab L, 0-0.6, default 0.20).",
             "default": 0.2
           },
+          "focus": {
+            "$ref": "#/components/schemas/LwFocus",
+            "description": "Vertical crop focus.",
+            "default": "auto"
+          },
+          "landscape": {
+            "$ref": "#/components/schemas/LwLandscape",
+            "description": "Landscape photos: centre crop to 2:1, or fit whole.",
+            "default": "crop"
+          },
+          "landscape_threshold": {
+            "type": "number",
+            "format": "double",
+            "description": "Photos wider than this (width over height) are landscape (1.0-2.0, default 1.2).",
+            "default": 1.2
+          },
+          "min_hold_s": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minimum seconds a photo stays up; a sooner Mosaic switch keeps it (0-3600, 0 = synced).",
+            "default": 0,
+            "minimum": 0
+          },
+          "motion": {
+            "$ref": "#/components/schemas/LwMotion",
+            "description": "Photo drift.",
+            "default": "off"
+          },
+          "motion_speed": {
+            "type": "number",
+            "format": "double",
+            "description": "Drift speed (0.25-4, default 1).",
+            "default": 1.0
+          },
           "palette": {
             "$ref": "#/components/schemas/LwPalette",
             "default": "adaptive"
@@ -4015,10 +4138,9 @@
             "default": "crop_fit"
           },
           "portrait_crop_aspect": {
-            "type": "number",
-            "format": "double",
-            "description": "Width over height of the `crop_fit` crop (0.75-1.5, default 1.0).",
-            "default": 1.0
+            "$ref": "#/components/schemas/LwCropAspect",
+            "description": "Width over height of the `crop_fit` crop.",
+            "default": "1:1"
           },
           "shadow_gamma": {
             "type": "number",
@@ -4234,6 +4356,14 @@
           }
         }
       },
+      "LwLandscape": {
+        "type": "string",
+        "description": "What the Gallery does with a landscape photo.",
+        "enum": [
+          "crop",
+          "fit"
+        ]
+      },
       "LwLeak": {
         "type": "object",
         "properties": {
@@ -4380,6 +4510,15 @@
             "description": "`connecting|connected|backoff|auth_failed|group_not_found|group_full|origin_refused`."
           }
         }
+      },
+      "LwMotion": {
+        "type": "string",
+        "description": "Whether the Gallery photo drifts.",
+        "enum": [
+          "off",
+          "ken_burns",
+          "follow_mosaic"
+        ]
       },
       "LwNight": {
         "type": "object",
@@ -4635,12 +4774,21 @@
             "description": "Gallery treatment. Omitted from settings.json while default.",
             "default": {
               "auto_levels": true,
+              "bar_darken": 40,
+              "bar_fill": "blur",
               "dither": "bayer",
+              "dither_strength": 1.0,
               "floor_day": 0.4,
               "floor_night": 0.2,
+              "focus": "auto",
+              "landscape": "crop",
+              "landscape_threshold": 1.2,
+              "min_hold_s": 0,
+              "motion": "off",
+              "motion_speed": 1.0,
               "palette": "adaptive",
               "portrait": "crop_fit",
-              "portrait_crop_aspect": 1.0,
+              "portrait_crop_aspect": "1:1",
               "shadow_gamma": 0.85
             }
           },
