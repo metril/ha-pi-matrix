@@ -105,6 +105,7 @@ class PanelReinitSwitch(PiMatrixEntity, SwitchEntity):
 
 
 class LivingWindowSwitch(PiMatrixEntity, SwitchEntity):
+    _lw_device = True
     _attr_entity_category = EntityCategory.CONFIG
     _attr_icon = "mdi:window-open-variant"
 
@@ -127,6 +128,7 @@ class LivingWindowSwitch(PiMatrixEntity, SwitchEntity):
 
 
 class LwAdaptiveFloorSwitch(PiMatrixEntity, SwitchEntity):
+    _lw_device = True
     """Drive the Living Window floor from the illuminance sensor instead of the clock."""
 
     _attr_entity_category = EntityCategory.CONFIG
