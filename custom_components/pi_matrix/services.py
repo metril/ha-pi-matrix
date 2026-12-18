@@ -3,6 +3,7 @@
 import asyncio
 import ipaddress
 import math
+import socket
 from typing import Any, cast
 from urllib.parse import urljoin, urlsplit
 
@@ -93,13 +94,52 @@ def _check_url(url: str) -> None:
         raise invalid("image_scheme")
 
 
-def _internal_host(url: str) -> bool:
-    """A redirect target that is a loopback, link-local or unspecified address."""
+def _forbidden(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Loopback, link-local, unspecified and multicast addresses; private LAN ranges are fine."""
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast
+
+
+async def _resolve(hass: HomeAssistant, host: str) -> list[str]:
+    """Every address `host` resolves to (numeric forms such as 127.1 or 0x7f000001 included)."""
+    infos = await hass.loop.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    return [str(info[4][0]).partition("%")[0] for info in infos]
+
+
+def _literal(host: str) -> str | None:
+    """`host` as an address when it is a numeric IPv4 or IPv6 literal, else None."""
     try:
-        ip = ipaddress.ip_address((urlsplit(url).hostname or "").strip("[]"))
+        return str(ipaddress.ip_address(host))
     except ValueError:
-        return (urlsplit(url).hostname or "").lower() == "localhost"
-    return ip.is_loopback or ip.is_link_local or ip.is_unspecified
+        pass
+    try:
+        return socket.inet_ntoa(socket.inet_aton(host))
+    except OSError:
+        return None
+
+
+async def _guard(hass: HomeAssistant, url: str) -> None:
+    """Refuse a URL whose host is, or resolves to, an address that must not be fetched.
+
+    Runs on every hop, the first included. The check and the connection resolve separately,
+    so a hostile DNS server could still answer differently the second time.
+    """
+    host = (urlsplit(url).hostname or "").strip("[]").rstrip(".")
+    if not host or host.lower() == "localhost":
+        raise invalid("bad_redirect")
+    try:
+        # Numeric forms (127.1, 2130706433, 0x7f000001) are read as the C library does.
+        lit = _literal(host)
+        addrs = [lit] if lit else await _resolve(hass, host)
+    except OSError as err:
+        raise ha_error("image_download_failed", error=err) from err
+    try:
+        bad = not addrs or any(_forbidden(ipaddress.ip_address(a)) for a in addrs)
+    except ValueError:
+        bad = True
+    if bad:
+        raise invalid("bad_redirect")
 
 
 async def fetch_image(hass: HomeAssistant, url: str) -> bytes:
@@ -107,10 +147,9 @@ async def fetch_image(hass: HomeAssistant, url: str) -> bytes:
     session = async_get_clientsession(hass)
     try:
         async with asyncio.timeout(FETCH_TIMEOUT):
-            for hop in range(MAX_REDIRECTS + 1):
+            for _hop in range(MAX_REDIRECTS + 1):
                 _check_url(url)
-                if hop and _internal_host(url):
-                    raise invalid("bad_redirect")
+                await _guard(hass, url)
                 async with session.get(url, allow_redirects=False) as resp:
                     if resp.status in (301, 302, 303, 307, 308):
                         loc = resp.headers.get("Location")

@@ -6,6 +6,7 @@ from aiohttp import web
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from custom_components.pi_matrix import services
 from custom_components.pi_matrix.const import DOMAIN
 
 from .test_controls import calls
@@ -13,7 +14,7 @@ from .test_coordinator import fast_backoff, setup  # noqa: F401
 
 
 @pytest.fixture
-async def img_server(socket_enabled):
+async def img_server(socket_enabled, monkeypatch):
     big = b"x" * (5 * 1024 * 1024)
 
     async def small(_):
@@ -41,7 +42,16 @@ async def img_server(socket_enabled):
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", 0).start()
-    yield f"http://127.0.0.1:{runner.addresses[0][1]}"
+    base = f"http://127.0.0.1:{runner.addresses[0][1]}"
+    real = services._guard
+
+    async def guard(hass, url):
+        # The test server is on loopback; anything else (redirect targets) is still checked.
+        if not url.startswith(base):
+            await real(hass, url)
+
+    monkeypatch.setattr(services, "_guard", guard)
+    yield base
     await runner.cleanup()
 
 
@@ -201,3 +211,38 @@ async def test_image_redirect_to_loopback_is_refused(hass, fake_pi, img_server):
     with pytest.raises(ServiceValidationError) as err:
         await call(hass, "show_image", entry, url=img_server + "/loop.png")
     assert err.value.translation_key == "bad_redirect"
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "127.0.0.1",
+        "127.1",
+        "2130706433",
+        "0x7f000001",
+        "[::1]",
+        "169.254.169.254",
+        "0.0.0.0",
+        "224.0.0.1",
+        "[::ffff:127.0.0.1]",
+        "localhost",
+    ],
+)
+async def test_fetch_refuses_forbidden_hosts_on_first_hop(hass, host):
+    with pytest.raises(ServiceValidationError) as err:
+        await services.fetch_image(hass, f"http://{host}/a.png")
+    assert err.value.translation_key == "bad_redirect"
+
+
+async def test_fetch_refuses_name_resolving_to_loopback(hass, monkeypatch):
+    async def resolve(_hass, host):
+        return ["93.184.216.34", "127.0.0.1"]
+
+    monkeypatch.setattr(services, "_resolve", resolve)
+    with pytest.raises(ServiceValidationError) as err:
+        await services.fetch_image(hass, "http://rebind.example/a.png")
+    assert err.value.translation_key == "bad_redirect"
+
+
+async def test_guard_allows_private_lan_address(hass):
+    await services._guard(hass, "http://192.168.1.20:8123/local/a.png")
