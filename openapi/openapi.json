@@ -3984,6 +3984,11 @@
         "type": "object",
         "description": "Gallery treatment (captions are never drawn).",
         "properties": {
+          "auto_levels": {
+            "type": "boolean",
+            "description": "Stretch each photo's contrast (1st to 99th percentile of lightness, gain at most 3x).",
+            "default": true
+          },
           "dither": {
             "$ref": "#/components/schemas/LwDither",
             "default": "bayer"
@@ -3991,14 +3996,14 @@
           "floor_day": {
             "type": "number",
             "format": "double",
-            "description": "Lightness floor by day (OKLab L, 0-0.6, default 0.45).",
-            "default": 0.45
+            "description": "Lightness floor by day (OKLab L, 0-0.6, default 0.40).",
+            "default": 0.4
           },
           "floor_night": {
             "type": "number",
             "format": "double",
-            "description": "Lightness floor by night (OKLab L, 0-0.6, default 0.30).",
-            "default": 0.3
+            "description": "Lightness floor by night (OKLab L, 0-0.6, default 0.20).",
+            "default": 0.2
           },
           "palette": {
             "$ref": "#/components/schemas/LwPalette",
@@ -4018,8 +4023,8 @@
           "shadow_gamma": {
             "type": "number",
             "format": "double",
-            "description": "Shadow-lift exponent (0.4-1.0, default 0.7; lower lifts shadows more).",
-            "default": 0.7
+            "description": "Shadow-lift exponent (0.4-1.0, default 0.85; lower lifts shadows more).",
+            "default": 0.85
           }
         }
       },
@@ -4629,13 +4634,14 @@
             "$ref": "#/components/schemas/LwGallery",
             "description": "Gallery treatment. Omitted from settings.json while default.",
             "default": {
+              "auto_levels": true,
               "dither": "bayer",
-              "floor_day": 0.45,
-              "floor_night": 0.3,
+              "floor_day": 0.4,
+              "floor_night": 0.2,
               "palette": "adaptive",
               "portrait": "crop_fit",
               "portrait_crop_aspect": 1.0,
-              "shadow_gamma": 0.7
+              "shadow_gamma": 0.85
             }
           },
           "images": {

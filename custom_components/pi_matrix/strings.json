@@ -228,6 +228,7 @@
           "lw_gallery_palette": "Gallery palette",
           "lw_gallery_dither": "Gallery dither",
           "lw_gallery_portrait": "Portrait photos",
+          "lw_gallery_auto_levels": "Photo auto contrast",
           "lw_image_hosts": "Other image hosts"
         },
         "data_description": {
@@ -246,6 +247,7 @@
           "lw_mosaic_key": "A Mosaic key for that group. Stored on the pi-matrix only, never shown again. Leave blank to keep the current one.",
           "lw_gallery_palette": "Fixed uses one shared palette; adaptive picks 24 colours from each photo.",
           "lw_gallery_dither": "Bayer is a regular pattern; Floyd-Steinberg diffuses the error.",
+          "lw_gallery_auto_levels": "Stretches each photo's brightness range so flat photos get contrast.",
           "lw_gallery_portrait": "Crop and fit shows a square crop over a blurred copy of itself; skip keeps the last landscape photo; fit adds black bars; crop takes a wide band.",
           "lw_image_hosts": "Up to 8 more hosts the panel may fetch images from. The Mosaic host is always allowed."
         }
