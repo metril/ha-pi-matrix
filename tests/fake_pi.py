@@ -5,7 +5,7 @@ from typing import Any
 
 from aiohttp import WSMsgType, web
 
-from custom_components.pi_matrix.api import merge_patch
+from custom_components.pi_matrix.api import challenge_proof, merge_patch
 
 PREFIX = "/api/v1"
 TOKEN = "a" * 64
@@ -43,6 +43,10 @@ class FakePi:
         # `time`, `lw_settings` and `lw_ride` events. False behaves like an older unit
         # (PUT replaces the object, no such events).
         self.settings_patch = True
+        # False: a unit without `GET /auth/challenge` (404).
+        self.challenge = True
+        # The token the unit proves it holds when challenged (None: it holds `token`).
+        self.proof_token: str | None = None
         self.fan_settings: dict[int, dict[str, Any]] = {}
         self.lw_settings: dict[str, Any] = {"enabled": False}
         self.lw_control: list[dict[str, Any]] = []
@@ -174,6 +178,14 @@ class FakePi:
                     "unit_id": self.unit_id,
                     "hostname": "pi-matrix-test",
                     "setup_mode": False,
+                }
+            )
+        if path == "/auth/challenge" and self.challenge:
+            nonce = request.query.get("nonce", "")
+            return web.json_response(
+                {
+                    "unit_id": self.unit_id,
+                    "proofs": [challenge_proof(self.proof_token or self.token, nonce)],
                 }
             )
         if path == "/pair/start":
