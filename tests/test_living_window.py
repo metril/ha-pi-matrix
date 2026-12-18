@@ -1292,3 +1292,35 @@ async def test_gallery_selects_numbers_and_reset(hass: HomeAssistant, fake_pi):
     )
     assert "gallery" not in fake_pi.lw_settings
     assert hass.states.get(motion).state == "off"
+
+
+async def test_gallery_fine_tuning_sliders_read_modify_write_and_reset(
+    hass: HomeAssistant, fake_pi
+):
+    fake_pi.lw_settings = {"enabled": True, "gallery": {"motion": "ken_burns"}}
+    await start(hass, fake_pi)
+    bright = "number.matrix_gallery_photo_brightness"
+    colors = "number.matrix_gallery_palette_colours"
+    sharp = "number.matrix_gallery_photo_sharpening"
+    assert float(hass.states.get(bright).state) == 0.0
+    assert float(hass.states.get(sharp).state) == 0.3
+    assert hass.states.get(bright).attributes["mode"] == "slider"
+    assert hass.states.get(colors).attributes["max"] == 64
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": bright, "value": 0.1}, blocking=True
+    )
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": colors, "value": 32}, blocking=True
+    )
+    g = fake_pi.lw_settings["gallery"]
+    assert (g["brightness"], g["colors"], g["motion"]) == (0.1, 32, "ken_burns")
+    assert isinstance(g["colors"], int)
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.matrix_reset_gallery_defaults"},
+        blocking=True,
+    )
+    assert "gallery" not in fake_pi.lw_settings
+    assert float(hass.states.get(bright).state) == 0.0
+    assert float(hass.states.get(colors).state) == 24

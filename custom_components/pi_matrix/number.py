@@ -81,7 +81,18 @@ GALLERY_NUMBERS = [
     ("dither_strength", 0.0, 1.0, 0.05, 1.0, None),
     ("min_hold_s", 0, 3600, 1, 0, UnitOfTime.SECONDS),
     ("motion_speed", 0.25, 4.0, 0.05, 1.0, None),
+    ("brightness", -0.2, 0.2, 0.01, 0.0, None),
+    ("contrast", 0.5, 1.5, 0.05, 1.0, None),
+    ("saturation", 0.0, 2.0, 0.05, 1.0, None),
+    ("warmth", -1.0, 1.0, 0.05, 0.0, None),
+    ("tint", -1.0, 1.0, 0.05, 0.0, None),
+    ("sharpen", 0.0, 1.0, 0.05, 0.3, None),
+    ("colors", 8, 64, 1, 24, None),
+    ("auto_levels_strength", 0.0, 1.0, 0.05, 1.0, None),
+    ("highlight_rolloff", 0.0, 1.0, 0.05, 0.0, None),
 ]
+# Photo fine-tuning fields are sliders; the rest are boxes.
+SLIDERS = {a[0] for a in GALLERY_NUMBERS[5:]}
 
 
 class LwGalleryNumber(PiMatrixEntity, NumberEntity):
@@ -108,6 +119,7 @@ class LwGalleryNumber(PiMatrixEntity, NumberEntity):
         self._attr_native_step = step
         self._attr_native_unit_of_measurement = unit
         self._int = isinstance(default, int)
+        self._attr_mode = NumberMode.SLIDER if field in SLIDERS else NumberMode.BOX
 
     @property
     def _lw(self):

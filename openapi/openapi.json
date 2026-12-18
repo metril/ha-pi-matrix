@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.36"
+    "version": "0.1.37"
   },
   "servers": [
     {
@@ -4060,6 +4060,12 @@
             "description": "Stretch each photo's contrast (1st to 99th percentile of lightness, gain at most 3x).",
             "default": true
           },
+          "auto_levels_strength": {
+            "type": "number",
+            "format": "double",
+            "description": "How much of the auto-contrast stretch is applied (0-1, default 1).",
+            "default": 1.0
+          },
           "bar_darken": {
             "type": "integer",
             "format": "int32",
@@ -4071,6 +4077,25 @@
             "$ref": "#/components/schemas/LwBarFill",
             "description": "Fill of the bars around a fitted photo.",
             "default": "blur"
+          },
+          "brightness": {
+            "type": "number",
+            "format": "double",
+            "description": "OKLab lightness offset (-0.2 to 0.2, default 0).",
+            "default": 0.0
+          },
+          "colors": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Adaptive palette size (8-64, default 24); the fixed palette ignores it.",
+            "default": 24,
+            "minimum": 0
+          },
+          "contrast": {
+            "type": "number",
+            "format": "double",
+            "description": "Contrast around mid lightness (0.5-1.5, default 1).",
+            "default": 1.0
           },
           "dither": {
             "$ref": "#/components/schemas/LwDither",
@@ -4098,6 +4123,12 @@
             "$ref": "#/components/schemas/LwFocus",
             "description": "Vertical crop focus.",
             "default": "auto"
+          },
+          "highlight_rolloff": {
+            "type": "number",
+            "format": "double",
+            "description": "Soft knee on the brightest tones (0-1, default 0).",
+            "default": 0.0
           },
           "landscape": {
             "$ref": "#/components/schemas/LwLandscape",
@@ -4142,11 +4173,35 @@
             "description": "Width over height of the `crop_fit` crop.",
             "default": "1:1"
           },
+          "saturation": {
+            "type": "number",
+            "format": "double",
+            "description": "Chroma scale on top of the tone curve (0-2, default 1).",
+            "default": 1.0
+          },
           "shadow_gamma": {
             "type": "number",
             "format": "double",
             "description": "Shadow-lift exponent (0.4-1.0, default 0.85; lower lifts shadows more).",
             "default": 0.85
+          },
+          "sharpen": {
+            "type": "number",
+            "format": "double",
+            "description": "Unsharp mask before quantising (0-1, default 0.3).",
+            "default": 0.3
+          },
+          "tint": {
+            "type": "number",
+            "format": "double",
+            "description": "Green to magenta shift (-1 to 1, default 0).",
+            "default": 0.0
+          },
+          "warmth": {
+            "type": "number",
+            "format": "double",
+            "description": "Blue to yellow shift (-1 to 1, default 0).",
+            "default": 0.0
           }
         }
       },
@@ -4774,13 +4829,18 @@
             "description": "Gallery treatment. Omitted from settings.json while default.",
             "default": {
               "auto_levels": true,
+              "auto_levels_strength": 1.0,
               "bar_darken": 40,
               "bar_fill": "blur",
+              "brightness": 0.0,
+              "colors": 24,
+              "contrast": 1.0,
               "dither": "bayer",
               "dither_strength": 1.0,
               "floor_day": 0.4,
               "floor_night": 0.2,
               "focus": "auto",
+              "highlight_rolloff": 0.0,
               "landscape": "crop",
               "landscape_threshold": 1.2,
               "min_hold_s": 0,
@@ -4789,7 +4849,11 @@
               "palette": "adaptive",
               "portrait": "crop_fit",
               "portrait_crop_aspect": "1:1",
-              "shadow_gamma": 0.85
+              "saturation": 1.0,
+              "shadow_gamma": 0.85,
+              "sharpen": 0.3,
+              "tint": 0.0,
+              "warmth": 0.0
             }
           },
           "images": {
