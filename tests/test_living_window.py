@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta
 
 import pytest
+import voluptuous as vol
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -279,6 +280,116 @@ async def test_options_flow_time_servers(hass: HomeAssistant, fake_pi, forecasts
         "dhcp_backups": False,
     }
     assert fake_pi.lw_settings["enabled"] is False
+    await hass.async_block_till_done()
+
+
+async def test_options_flow_mosaic_gallery_round_trip(
+    hass: HomeAssistant, fake_pi, forecasts
+):
+    fake_pi.lw_settings = {
+        "enabled": True,
+        "time": {"primary": [], "backup": [], "dhcp_backups": True},
+    }
+    entry = await start(hass, fake_pi)
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    keys = {str(k) for k in res["data_schema"].schema}
+    assert {
+        "lw_mosaic_url",
+        "lw_mosaic_group",
+        "lw_mosaic_endpoint",
+        "lw_mosaic_key",
+        "lw_gallery_palette",
+        "lw_gallery_dither",
+        "lw_image_hosts",
+    } <= keys
+    # The key field is a password selector.
+    sel = next(
+        v for k, v in res["data_schema"].schema.items() if str(k) == "lw_mosaic_key"
+    )
+    assert sel.config["type"] == "password"
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"],
+        {"info_entities": [], "lw_image_hosts": list("abcdefghi")},
+    )
+    assert res["errors"] == {"lw_image_hosts": "too_many_hosts"}
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"],
+        {
+            "info_entities": [],
+            "lw_mosaic_url": "http://mosaic.invalid:8000/",
+            "lw_mosaic_group": "grp1",
+            "lw_mosaic_endpoint": "pi-matrix",
+            "lw_mosaic_key": "sk_secret_value",
+            "lw_gallery_palette": "adaptive",
+            "lw_gallery_dither": "fs",
+            "lw_image_hosts": ["cdn.invalid"],
+        },
+    )
+    assert res["type"] == "create_entry"
+    # Neither the key nor the unit-side settings are kept in the entry options.
+    assert "sk_secret_value" not in str(res["data"])
+    assert not any(k.startswith(("lw_mosaic", "lw_gallery")) for k in res["data"])
+    s = fake_pi.lw_settings
+    assert s["enabled"] is True
+    assert s["mosaic"] == {
+        "base_url": "http://mosaic.invalid:8000",
+        "group_id": "grp1",
+        "endpoint_id": "pi-matrix",
+        "has_api_key": True,
+    }
+    assert fake_pi.lw_key == "sk_secret_value"
+    assert s["gallery"] == {"palette": "adaptive", "dither": "fs"}
+    assert s["images"]["allowed_hosts"] == ["cdn.invalid"]
+    await hass.async_block_till_done()
+
+    # Reopen: current values are the defaults, a blank key keeps the stored one, no write.
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    defaults = {
+        str(k): k.default()
+        for k in res["data_schema"].schema
+        if k.default is not vol.UNDEFINED
+    }
+    assert defaults["lw_mosaic_group"] == "grp1"
+    assert defaults["lw_gallery_palette"] == "adaptive"
+    n = len([c for c in fake_pi.calls if c[0] == "PUT" and c[1] == "/lw/settings"])
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"], {"info_entities": []}
+    )
+    assert res["type"] == "create_entry"
+    assert (
+        len([c for c in fake_pi.calls if c[0] == "PUT" and c[1] == "/lw/settings"]) == n
+    )
+    assert fake_pi.lw_key == "sk_secret_value"
+    # A new key replaces it; the endpoint name is editable.
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"],
+        {
+            "info_entities": [],
+            "lw_mosaic_key": "sk_new",
+            "lw_mosaic_endpoint": "kitchen",
+        },
+    )
+    assert res["type"] == "create_entry"
+    assert fake_pi.lw_key == "sk_new"
+    assert fake_pi.lw_settings["mosaic"]["endpoint_id"] == "kitchen"
+    await hass.async_block_till_done()
+
+
+async def test_options_flow_mosaic_sends_nothing_while_disabled(
+    hass: HomeAssistant, fake_pi, forecasts
+):
+    entry = await start(hass, fake_pi)  # enabled is False
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    keys = {str(k) for k in res["data_schema"].schema}
+    assert not {"lw_mosaic_url", "lw_mosaic_key", "lw_gallery_palette"} & keys
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"],
+        {"info_entities": []},
+    )
+    assert res["type"] == "create_entry"
+    assert "mosaic" not in fake_pi.lw_settings
+    assert fake_pi.lw_key == ""
     await hass.async_block_till_done()
 
 

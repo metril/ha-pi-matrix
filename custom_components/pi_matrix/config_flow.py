@@ -24,6 +24,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
+    TextSelectorType,
 )
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
@@ -38,14 +39,21 @@ from .const import (
     CONF_LW_CIRCUITS,
     CONF_LW_DHCP_BACKUPS,
     CONF_LW_DRYER,
+    CONF_LW_GAL_DITHER,
+    CONF_LW_GAL_PALETTE,
     CONF_LW_GARAGE,
     CONF_LW_HOUSE_W,
     CONF_LW_HVAC,
+    CONF_LW_IMAGE_HOSTS,
     CONF_LW_LABELS,
     CONF_LW_LEAKS,
     CONF_LW_LIGHTS,
     CONF_LW_LUX,
     CONF_LW_MEDIA_PLAYERS,
+    CONF_LW_MOSAIC_ENDPOINT,
+    CONF_LW_MOSAIC_GROUP,
+    CONF_LW_MOSAIC_KEY,
+    CONF_LW_MOSAIC_URL,
     CONF_LW_ON_BATTERY,
     CONF_LW_TIME_BACKUP,
     CONF_LW_TIME_PRIMARY,
@@ -59,6 +67,7 @@ from .const import (
     CONF_LW_WINDOWS,
     DEFAULT_PORT,
     DOMAIN,
+    MAX_IMAGE_HOSTS,
     MAX_INFO_ENTITIES,
     MAX_ROTATION_WORLDS,
     MAX_TIME_BACKUP,
@@ -71,7 +80,17 @@ CLIENT_NAME = "Home Assistant"
 CONF_LW_EDIT_ROTATION = "lw_edit_rotation"
 TIME_KEYS = (CONF_LW_TIME_PRIMARY, CONF_LW_TIME_BACKUP, CONF_LW_DHCP_BACKUPS)
 CONF_LW_EDIT_ROLES = "lw_edit_roles"
-INIT_ONLY_KEYS = (*TIME_KEYS, CONF_LW_EDIT_ROTATION, CONF_LW_EDIT_ROLES)
+# Settings that live on the unit: never stored in the entry options (the key above all).
+MOSAIC_KEYS = (
+    CONF_LW_MOSAIC_URL,
+    CONF_LW_MOSAIC_GROUP,
+    CONF_LW_MOSAIC_ENDPOINT,
+    CONF_LW_MOSAIC_KEY,
+    CONF_LW_GAL_PALETTE,
+    CONF_LW_GAL_DITHER,
+    CONF_LW_IMAGE_HOSTS,
+)
+INIT_ONLY_KEYS = (*TIME_KEYS, *MOSAIC_KEYS, CONF_LW_EDIT_ROTATION, CONF_LW_EDIT_ROLES)
 MAX_ROLE_LIST = 8
 # role key -> (entity domains or None for any, multiple)
 LW_ROLES: dict[str, tuple[list[str] | None, bool]] = {
@@ -101,6 +120,8 @@ LW_ROLE_CLASS = {CONF_LW_LUX: "illuminance"}
 # role key -> max label length for the optional lw_labels step
 LABEL_ROLES = {CONF_LW_CIRCUITS: 5, CONF_LW_UPS: 5, CONF_LW_WINDOWS: 2}
 ROTATION_MODES = ["fixed", "daily_shuffle", "season", "random_loop"]
+GALLERY_PALETTES = ["fixed", "adaptive"]
+GALLERY_DITHERS = ["bayer", "fs"]
 SEASONS = ("winter", "spring", "summer", "autumn")
 CODE_RE = re.compile(r"\d{6}")
 CODE_SCHEMA = vol.Schema({vol.Required(CONF_CODE): str})
@@ -212,6 +233,8 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                 errors[CONF_INFO_ENTITIES] = "too_many_entities"
             if lw is not None:
                 errors.update(await self._save_time(lw, user_input))
+                if not errors:
+                    errors.update(await self._save_mosaic(lw, user_input))
             if not errors:
                 keep = {k: v for k, v in user_input.items() if k not in INIT_ONLY_KEYS}
                 keep.update(
@@ -271,6 +294,44 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                     vol.Optional(CONF_LW_EDIT_ROLES, default=False): bool,
                 }
             )
+            if lw.enabled:
+                mo = lw.mosaic_settings()
+                text = TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT))
+                fields.update(
+                    {
+                        vol.Optional(
+                            CONF_LW_MOSAIC_URL, default=mo["base_url"]
+                        ): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
+                        vol.Optional(
+                            CONF_LW_MOSAIC_GROUP, default=mo["group_id"]
+                        ): text,
+                        vol.Optional(
+                            CONF_LW_MOSAIC_ENDPOINT, default=mo["endpoint_id"]
+                        ): text,
+                        vol.Optional(CONF_LW_MOSAIC_KEY): TextSelector(
+                            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                        ),
+                        vol.Optional(
+                            CONF_LW_GAL_PALETTE, default=mo["palette"]
+                        ): SelectSelector(
+                            SelectSelectorConfig(
+                                options=GALLERY_PALETTES,
+                                translation_key="gallery_palette",
+                                mode=SelectSelectorMode.DROPDOWN,
+                            )
+                        ),
+                        vol.Optional(
+                            CONF_LW_GAL_DITHER, default=mo["dither"]
+                        ): SelectSelector(
+                            SelectSelectorConfig(
+                                options=GALLERY_DITHERS,
+                                translation_key="gallery_dither",
+                                mode=SelectSelectorMode.DROPDOWN,
+                            )
+                        ),
+                        vol.Optional(CONF_LW_IMAGE_HOSTS, default=mo["hosts"]): multi,
+                    }
+                )
         return self.async_show_form(
             step_id="init", data_schema=vol.Schema(fields), errors=errors
         )
@@ -361,6 +422,48 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
         return self.async_show_form(
             step_id="rotation", data_schema=vol.Schema(fields), errors=errors
         )
+
+    async def _save_mosaic(self, lw: Any, user_input: dict[str, Any]) -> dict[str, str]:
+        """Write the Mosaic client and gallery settings to the unit if they changed.
+
+        Nothing is sent while Living Window is disabled; a blank key keeps the stored one.
+        """
+        if not lw.enabled or CONF_LW_MOSAIC_URL not in user_input:
+            return {}
+        cur = lw.mosaic_settings()
+        hosts = [
+            h.strip() for h in user_input.get(CONF_LW_IMAGE_HOSTS, []) if h.strip()
+        ]
+        if len(hosts) > MAX_IMAGE_HOSTS:
+            return {CONF_LW_IMAGE_HOSTS: "too_many_hosts"}
+        mosaic = {
+            "base_url": user_input[CONF_LW_MOSAIC_URL].strip().rstrip("/"),
+            "group_id": user_input.get(CONF_LW_MOSAIC_GROUP, cur["group_id"]).strip(),
+            "endpoint_id": (
+                user_input.get(CONF_LW_MOSAIC_ENDPOINT, cur["endpoint_id"]).strip()
+                or "pi-matrix"
+            ),
+        }
+        gallery = {
+            "palette": user_input.get(CONF_LW_GAL_PALETTE, cur["palette"]),
+            "dither": user_input.get(CONF_LW_GAL_DITHER, cur["dither"]),
+        }
+        key = (user_input.get(CONF_LW_MOSAIC_KEY) or "").strip()
+        same = (
+            mosaic == {k: cur[k] for k in ("base_url", "group_id", "endpoint_id")}
+            and gallery == {"palette": cur["palette"], "dither": cur["dither"]}
+            and hosts == cur["hosts"]
+            and not key
+        )
+        if same:
+            return {}
+        try:
+            await lw.async_set_mosaic(mosaic, gallery, hosts, key)
+        except InvalidField:
+            return {"base": "invalid_mosaic"}
+        except PiMatrixError:
+            return {"base": "cannot_connect"}
+        return {}
 
     async def _save_time(self, lw: Any, user_input: dict[str, Any]) -> dict[str, str]:
         """Write the time server lists to the unit if they changed."""
