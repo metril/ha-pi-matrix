@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.38"
+    "version": "0.1.39"
   },
   "servers": [
     {
@@ -3930,7 +3930,16 @@
         "enum": [
           "bayer",
           "floyd_steinberg",
-          "none"
+          "none",
+          "blue_noise"
+        ]
+      },
+      "LwDownscale": {
+        "type": "string",
+        "description": "Pixel-art downscale.",
+        "enum": [
+          "area",
+          "feature"
         ]
       },
       "LwDryer": {
@@ -4097,6 +4106,12 @@
             "description": "Contrast around mid lightness (0.5-1.5, default 1).",
             "default": 1.0
           },
+          "display_black_l": {
+            "type": "number",
+            "format": "double",
+            "description": "Faithful: effective black of the panel behind its diffuser (OKLab L, 0-0.4, default 0.12).",
+            "default": 0.12
+          },
           "dither": {
             "$ref": "#/components/schemas/LwDither",
             "default": "bayer"
@@ -4106,6 +4121,11 @@
             "format": "double",
             "description": "Dither strength (0-1, default 1).",
             "default": 1.0
+          },
+          "downscale": {
+            "$ref": "#/components/schemas/LwDownscale",
+            "description": "Pixel art downscale (area or feature-preserving).",
+            "default": "area"
           },
           "floor_day": {
             "type": "number",
@@ -4163,6 +4183,12 @@
             "$ref": "#/components/schemas/LwPalette",
             "default": "adaptive"
           },
+          "peak": {
+            "type": "number",
+            "format": "double",
+            "description": "Faithful: relative peak luminance (0.3-1, default 1).",
+            "default": 1.0
+          },
           "portrait": {
             "$ref": "#/components/schemas/LwPortrait",
             "description": "What to do with portrait photos.",
@@ -4172,6 +4198,12 @@
             "$ref": "#/components/schemas/LwCropAspect",
             "description": "Width over height of the `crop_fit` crop.",
             "default": "1:1"
+          },
+          "reflectance": {
+            "type": "number",
+            "format": "double",
+            "description": "Faithful: ambient light reflected off the diffuser (0-0.3, default 0.05).",
+            "default": 0.05
           },
           "saturation": {
             "type": "number",
@@ -4191,11 +4223,21 @@
             "description": "Unsharp mask before quantising (0-1, default 0.3).",
             "default": 0.3
           },
+          "style": {
+            "$ref": "#/components/schemas/LwStyle",
+            "description": "Pixel art (palette, dither) or faithful (full colour, display-adaptive tone curve).",
+            "default": "pixel_art"
+          },
           "tint": {
             "type": "number",
             "format": "double",
             "description": "Green to magenta shift (-1 to 1, default 0).",
             "default": 0.0
+          },
+          "tone_map": {
+            "$ref": "#/components/schemas/LwToneMap",
+            "description": "Faithful: tone curve.",
+            "default": "mantiuk_simple"
           },
           "warmth": {
             "type": "number",
@@ -4835,8 +4877,10 @@
               "brightness": 0.0,
               "colors": 24,
               "contrast": 1.0,
+              "display_black_l": 0.12,
               "dither": "bayer",
               "dither_strength": 1.0,
+              "downscale": "area",
               "floor_day": 0.4,
               "floor_night": 0.2,
               "focus": "auto",
@@ -4847,12 +4891,16 @@
               "motion": "off",
               "motion_speed": 1.0,
               "palette": "adaptive",
+              "peak": 1.0,
               "portrait": "crop_fit",
               "portrait_crop_aspect": "1:1",
+              "reflectance": 0.05,
               "saturation": 1.0,
               "shadow_gamma": 0.85,
               "sharpen": 0.3,
+              "style": "pixel_art",
               "tint": 0.0,
+              "tone_map": "mantiuk_simple",
               "warmth": 0.0
             }
           },
@@ -5367,6 +5415,14 @@
           }
         }
       },
+      "LwStyle": {
+        "type": "string",
+        "description": "How the Gallery turns a photo into pixels.",
+        "enum": [
+          "pixel_art",
+          "faithful"
+        ]
+      },
       "LwTempUnit": {
         "type": "string",
         "enum": [
@@ -5448,6 +5504,16 @@
             "default": null
           }
         }
+      },
+      "LwToneMap": {
+        "type": "string",
+        "description": "Faithful tone curve.",
+        "enum": [
+          "mantiuk_simple",
+          "reinhard",
+          "aces",
+          "hable"
+        ]
       },
       "LwUnits": {
         "type": "object",

@@ -1324,3 +1324,44 @@ async def test_gallery_fine_tuning_sliders_read_modify_write_and_reset(
     assert "gallery" not in fake_pi.lw_settings
     assert float(hass.states.get(bright).state) == 0.0
     assert float(hass.states.get(colors).state) == 24
+
+
+async def test_gallery_style_controls_read_modify_write_and_reset(
+    hass: HomeAssistant, fake_pi
+):
+    fake_pi.lw_settings = {"enabled": True, "gallery": {"motion": "ken_burns"}}
+    await start(hass, fake_pi)
+    style = "select.matrix_gallery_photo_style"
+    tone = "select.matrix_gallery_tone_curve"
+    dither = "select.matrix_gallery_dither"
+    black = "number.matrix_gallery_panel_black_level"
+    assert hass.states.get(style).state == "pixel_art"
+    assert hass.states.get(tone).state == "mantiuk_simple"
+    assert "blue_noise" in hass.states.get(dither).attributes["options"]
+    assert float(hass.states.get(black).state) == 0.12
+    for eid, opt in ((style, "faithful"), (tone, "hable"), (dither, "blue_noise")):
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {"entity_id": eid, "option": opt},
+            blocking=True,
+        )
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": black, "value": 0.2}, blocking=True
+    )
+    g = fake_pi.lw_settings["gallery"]
+    assert (g["style"], g["tone_map"], g["dither"]) == (
+        "faithful",
+        "hable",
+        "blue_noise",
+    )
+    assert (g["display_black_l"], g["motion"]) == (0.2, "ken_burns")
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.matrix_reset_gallery_defaults"},
+        blocking=True,
+    )
+    assert "gallery" not in fake_pi.lw_settings
+    assert hass.states.get(style).state == "pixel_art"
+    assert float(hass.states.get(black).state) == 0.12
