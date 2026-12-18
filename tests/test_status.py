@@ -264,3 +264,29 @@ async def test_preview_refreshes_on_library_change(hass: HomeAssistant, fake_pi)
             or s(hass, "image.matrix_preview").state != first
         ),
     )
+
+
+async def test_time_source_sensor(hass: HomeAssistant, fake_pi):
+    eid = "sensor.matrix_time_source"
+    await setup(hass, fake_pi)  # no ptp support reported: unavailable
+    assert hass.states.get(eid).state == "unavailable"
+    ptp = {
+        "enabled": True,
+        "available": True,
+        "state": "ptp",
+        "port_state": "slave",
+        "offset_ns": -120,
+        "gm_identity": "aa.bb",
+    }
+    fake_pi.state["time"] = {"source": "ptp", "synced": True, "ptp": ptp}
+    await fake_pi.push({"type": "full", "data": fake_pi.state})
+    await until(hass, lambda: hass.states.get(eid).state == "ptp")
+    a = hass.states.get(eid).attributes
+    assert a["ptp_state"] == "ptp" and a["offset_ns"] == -120
+    assert a["gm_identity"] == "aa.bb" and a["port_state"] == "slave"
+    fake_pi.state["time"] = {
+        "source": "ntp",
+        "ptp": {**ptp, "state": "no_master", "port_state": None},
+    }
+    await fake_pi.push({"type": "full", "data": fake_pi.state})
+    await until(hass, lambda: hass.states.get(eid).state == "ntp")
