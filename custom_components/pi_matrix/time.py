@@ -47,7 +47,7 @@ class LwNightTime(PiMatrixLwEntity, TimeEntity):
 
     async def async_set_value(self, value: time) -> None:
         await self._send(
-            self._lw.async_update_block(
-                "night", **{self._field: value.strftime("%H:%M")}
+            self._lw.async_patch_settings(
+                {"night": {self._field: value.strftime("%H:%M")}}
             )
         )

@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.49"
+    "version": "0.1.50"
   },
   "servers": [
     {
@@ -15,6 +15,93 @@
     }
   ],
   "paths": {
+    "/auth/challenge": {
+      "get": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Prove which tokens this unit holds, without revealing them. Lets a client that already\nhas a token confirm it is talking to the same unit (e.g. before following a new address).",
+        "operationId": "challenge",
+        "parameters": [
+          {
+            "name": "nonce",
+            "in": "query",
+            "description": "32-128 hex characters",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 challenges in a minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/token": {
+      "delete": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Revoke the bearer token used for this request. Other tokens are unaffected.",
+        "operationId": "revoke_token",
+        "responses": {
+          "204": {
+            "description": "Token revoked"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/capabilities": {
       "get": {
         "tags": [
@@ -145,6 +232,8 @@
         "tags": [
           "settings"
         ],
+        "summary": "Update one fan's settings.",
+        "description": "Partial update (JSON merge-patch, RFC 7396): only the fields sent change. Objects merge\nrecursively; arrays and scalars replace; `null` resets a field to its default. The merged\nresult is validated as a whole (422 on failure, nothing changes). `PATCH` is an alias.",
         "operationId": "put_fan",
         "parameters": [
           {
@@ -517,6 +606,8 @@
         "tags": [
           "living-window"
         ],
+        "summary": "Update the Living Window settings.",
+        "description": "Partial update (JSON merge-patch, RFC 7396): only the fields sent change. Objects merge\nrecursively; arrays and scalars replace; `null` resets a field to its default. The merged\nresult is validated as a whole (422 on failure, nothing changes). `PATCH` is an alias.\nThe Mosaic `api_key` is write-only and kept unless `api_key` or `clear_api_key` is sent.",
         "operationId": "put_settings",
         "requestBody": {
           "content": {
@@ -1515,6 +1606,8 @@
         "tags": [
           "settings"
         ],
+        "summary": "Update the panel settings.",
+        "description": "Partial update (JSON merge-patch, RFC 7396): only the fields sent change. Objects merge\nrecursively; arrays and scalars replace; `null` resets a field to its default. The merged\nresult is validated as a whole (422 on failure, nothing changes). `PATCH` is an alias.",
         "operationId": "put_panel",
         "requestBody": {
           "content": {
@@ -1757,6 +1850,8 @@
         "tags": [
           "settings"
         ],
+        "summary": "Update the power limiter settings.",
+        "description": "Partial update (JSON merge-patch, RFC 7396): only the fields sent change. Objects merge\nrecursively; arrays and scalars replace; `null` resets a field to its default. The merged\nresult is validated as a whole (422 on failure, nothing changes). `PATCH` is an alias.",
         "operationId": "put_power",
         "requestBody": {
           "content": {
@@ -2048,6 +2143,8 @@
         "tags": [
           "settings"
         ],
+        "summary": "Update the LED strip settings.",
+        "description": "Partial update (JSON merge-patch, RFC 7396): only the fields sent change. Objects merge\nrecursively; arrays and scalars replace; `null` resets a field to its default. The merged\nresult is validated as a whole (422 on failure, nothing changes). `PATCH` is an alias.",
         "operationId": "put_strip",
         "requestBody": {
           "content": {
@@ -2490,6 +2587,8 @@
         "tags": [
           "system"
         ],
+        "summary": "Update the automatic-update setting.",
+        "description": "Partial update (JSON merge-patch, RFC 7396): only the fields sent change. Objects merge\nrecursively; arrays and scalars replace; `null` resets a field to its default. The merged\nresult is validated as a whole (422 on failure, nothing changes). `PATCH` is an alias.",
         "operationId": "put_update",
         "requestBody": {
           "content": {
@@ -2674,7 +2773,8 @@
           "fans",
           "api_version",
           "living_window",
-          "unit_id"
+          "unit_id",
+          "settings_patch"
         ],
         "properties": {
           "api_version": {
@@ -2712,6 +2812,10 @@
           "panel": {
             "$ref": "#/components/schemas/PanelSize"
           },
+          "settings_patch": {
+            "type": "boolean",
+            "description": "`PUT`/`PATCH` on the settings endpoints are JSON merge-patches."
+          },
           "strip_effects": {
             "type": "array",
             "items": {
@@ -2722,6 +2826,30 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "unit_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ChallengeResponse": {
+        "type": "object",
+        "required": [
+          "unit_id",
+          "proofs",
+          "addr"
+        ],
+        "properties": {
+          "addr": {
+            "type": "string",
+            "description": "`ip:port` the request was received on (`[ip]:port` for IPv6). For debugging."
+          },
+          "proofs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One proof per stored token: hex HMAC-SHA256 over\n`pi-matrix-challenge:<nonce>|<addr>`, keyed with the ASCII hex SHA-256 of that token.\nA client that holds a token finds its proof in the list without the token ever leaving\nit. `addr` binds the proof to the socket address the request arrived on, so a relay\nthat forwards the challenge gets proofs for a different address."
           },
           "unit_id": {
             "type": "string"
@@ -3140,6 +3268,75 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Same JSON as `GET /lw/time`.",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/TimeStatus",
+                "description": "Same JSON as `GET /lw/time`."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "time"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Same JSON as `GET /lw/settings` (Mosaic key redacted).",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "description": "Same JSON as `GET /lw/settings` (Mosaic key redacted)."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "lw_settings"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The ride FTP estimate changed.",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "type": "object",
+                "description": "The ride FTP estimate changed.",
+                "properties": {
+                  "est_ftp_w": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "lw_ride"
+                ]
+              }
+            }
           }
         ],
         "description": "Adjacently tagged (`{\"type\": ..., \"data\": ...}`) because `Fans` carries an Option."
@@ -3320,6 +3517,9 @@
                 "type": "null"
               }
             ]
+          },
+          "lw_settings": {
+            "description": "The `GET /lw/settings` view (Mosaic key redacted)."
           },
           "panel": {
             "$ref": "#/components/schemas/PanelSettings"
@@ -6797,7 +6997,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Absent keeps the current cap. 1-100 % of hardware maximum.",
+            "description": "Absent keeps the current cap; null resets it. 1-100 % of hardware maximum.",
             "default": null,
             "minimum": 0
           },
@@ -6813,7 +7013,7 @@
               "null"
             ],
             "format": "float",
-            "description": "Absent keeps the current gamma. 1.0-3.0.",
+            "description": "Absent keeps the current gamma; null resets it. 1.0-3.0.",
             "default": null
           },
           "on": {
@@ -6824,7 +7024,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/OutputCurve",
-                "description": "Absent keeps the current curve."
+                "description": "Absent keeps the current curve; null resets it."
               },
               {
                 "type": "null"
@@ -7555,12 +7755,10 @@
       "UpdateSettings": {
         "type": "object",
         "description": "Nightly (03:xx) automatic OS update.",
-        "required": [
-          "auto"
-        ],
         "properties": {
           "auto": {
-            "type": "boolean"
+            "type": "boolean",
+            "default": true
           }
         }
       },

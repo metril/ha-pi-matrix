@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
-from .entity import PiMatrixEntity, PiMatrixLwEntity
+from .entity import LwEntity, PiMatrixEntity, PiMatrixLwEntity
 
 PARALLEL_UPDATES = 1
 
@@ -36,6 +36,7 @@ async def async_setup_entry(
 
 
 class AutoUpdateSwitch(PiMatrixEntity, SwitchEntity):
+    _data_keys = frozenset({"update"})
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
@@ -53,6 +54,7 @@ class AutoUpdateSwitch(PiMatrixEntity, SwitchEntity):
 
 
 class PowerLimiterSwitch(PiMatrixEntity, SwitchEntity):
+    _data_keys = frozenset({"power_settings"})
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
@@ -65,12 +67,7 @@ class PowerLimiterSwitch(PiMatrixEntity, SwitchEntity):
         )
 
     async def _set(self, on: bool) -> None:
-        settings = await self._fresh("power_settings")
-        settings["limiter_enabled"] = on
-        await self._put_settings(
-            "power_settings",
-            self.coordinator.client.put_power(settings),  # type: ignore[arg-type]
-        )
+        await self._patch("power_settings", {"limiter_enabled": on})
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set(True)
@@ -80,8 +77,8 @@ class PowerLimiterSwitch(PiMatrixEntity, SwitchEntity):
 
 
 class PanelReinitSwitch(PiMatrixEntity, SwitchEntity):
+    _data_keys = frozenset({"power_settings"})
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_icon = "mdi:refresh-auto"
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
         super().__init__(coordinator, "panel_reinit")
@@ -93,12 +90,7 @@ class PanelReinitSwitch(PiMatrixEntity, SwitchEntity):
         )
 
     async def _set(self, on: bool) -> None:
-        settings = await self._fresh("power_settings")
-        settings["panel_reinit"] = on
-        await self._put_settings(
-            "power_settings",
-            self.coordinator.client.put_power(settings),  # type: ignore[arg-type]
-        )
+        await self._patch("power_settings", {"panel_reinit": on})
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set(True)
@@ -107,17 +99,11 @@ class PanelReinitSwitch(PiMatrixEntity, SwitchEntity):
         await self._set(False)
 
 
-class LivingWindowSwitch(PiMatrixEntity, SwitchEntity):
-    _lw_device = True
+class LivingWindowSwitch(LwEntity, SwitchEntity):
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_icon = "mdi:window-open-variant"
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
         super().__init__(coordinator, "living_window")
-
-    @property
-    def _lw(self):
-        return self.coordinator.config_entry.runtime_data.living_window
 
     @property
     def is_on(self) -> bool | None:
@@ -130,56 +116,46 @@ class LivingWindowSwitch(PiMatrixEntity, SwitchEntity):
         await self._send(self._lw.async_set_enabled(False))
 
 
-class LwAdaptiveFloorSwitch(PiMatrixEntity, SwitchEntity):
+class LwAdaptiveFloorSwitch(LwEntity, SwitchEntity):
     """Drive the Living Window floor from the illuminance sensor instead of the clock."""
 
-    _lw_device = True
-
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_icon = "mdi:brightness-auto"
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
         super().__init__(coordinator, "lw_adaptive_floor")
-
-    @property
-    def _lw(self):
-        return self.coordinator.config_entry.runtime_data.living_window
 
     @property
     def is_on(self) -> bool | None:
         return bool(self._lw.floor.get("adaptive", False))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._send(self._lw.async_update_floor(adaptive=True))
+        await self._send(self._lw.async_patch_settings({"floor": {"adaptive": True}}))
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._send(self._lw.async_update_floor(adaptive=False))
+        await self._send(self._lw.async_patch_settings({"floor": {"adaptive": False}}))
 
 
-class LwPtpSwitch(PiMatrixEntity, SwitchEntity):
+class LwPtpSwitch(LwEntity, SwitchEntity):
     """Precision time (PTP) from a grandmaster on the wired network; NTP stays as the fallback."""
 
-    _lw_device = True
-
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_icon = "mdi:clock-check-outline"
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
         super().__init__(coordinator, "lw_ptp")
-
-    @property
-    def _lw(self):
-        return self.coordinator.config_entry.runtime_data.living_window
 
     @property
     def is_on(self) -> bool | None:
         return bool(self._lw.ptp.get("enabled", False))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._send(self._lw.async_set_ptp(True))
+        await self._send(
+            self._lw.async_patch_settings({"time": {"ptp": {"enabled": True}}})
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._send(self._lw.async_set_ptp(False))
+        await self._send(
+            self._lw.async_patch_settings({"time": {"ptp": {"enabled": False}}})
+        )
 
 
 # field, default
@@ -204,17 +180,16 @@ class LwClockSwitch(PiMatrixLwEntity, SwitchEntity):
         return bool(self._lw.block("clock").get(self._field, self._default))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._send(self._lw.async_update_block("clock", **{self._field: True}))
+        await self._send(self._lw.async_patch_settings({"clock": {self._field: True}}))
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._send(self._lw.async_update_block("clock", **{self._field: False}))
+        await self._send(self._lw.async_patch_settings({"clock": {self._field: False}}))
 
 
 class LwNightModeSwitch(PiMatrixLwEntity, SwitchEntity):
     """Night mode on or off; off keeps the panel in day mode (an explicit night force still applies)."""
 
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_icon = "mdi:weather-night"
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
         super().__init__(coordinator, "lw_night_mode")
@@ -224,7 +199,7 @@ class LwNightModeSwitch(PiMatrixLwEntity, SwitchEntity):
         return bool(self._lw.block("night").get("enabled", True))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._send(self._lw.async_update_block("night", enabled=True))
+        await self._send(self._lw.async_patch_settings({"night": {"enabled": True}}))
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._send(self._lw.async_update_block("night", enabled=False))
+        await self._send(self._lw.async_patch_settings({"night": {"enabled": False}}))

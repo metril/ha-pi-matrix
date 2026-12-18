@@ -250,3 +250,102 @@ async def test_malformed_code_not_sent(hass: HomeAssistant, fake_pi):
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": "12ab"})
     assert r["errors"] == {"base": "invalid_code"}
     assert ("POST", "/pair") not in [(c[0], c[1]) for c in fake_pi.calls]
+
+
+def loaded_entry(hass, connected=True):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="unit-0001",
+        data={"host": "192.0.2.9", "port": 8080, "token": TOKEN},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def discover(hass, fake_pi):
+    return await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_ZEROCONF},
+        data=zc(port=fake_pi.port),
+    )
+
+
+def test_challenge_proof_vector():
+    from custom_components.pi_matrix.api import challenge_proof
+
+    assert (
+        challenge_proof(TOKEN, "ab" * 16, "192.0.2.7:8080")
+        == "d76967d6a8cc18ab7badb008975f8f0ec9b4f2aac40afd42af8d527b07883a80"
+    )
+
+
+async def test_zeroconf_repoints_a_unit_that_proves_the_token(
+    hass: HomeAssistant, fake_pi
+):
+    entry = loaded_entry(hass, connected=True)
+    r = await discover(hass, fake_pi)
+    assert r["reason"] == "already_configured"
+    assert entry.data["host"] == "127.0.0.1"
+    assert entry.data["port"] == fake_pi.port
+    assert entry.data["token"] == TOKEN
+    assert any(c[1] == "/auth/challenge" for c in fake_pi.calls)
+
+
+async def test_zeroconf_does_not_repoint_on_wrong_proof(hass: HomeAssistant, fake_pi):
+    fake_pi.proof_token = "b" * 64
+    entry = loaded_entry(hass, connected=False)
+    r = await discover(hass, fake_pi)
+    assert r["reason"] == "already_configured"
+    assert entry.data["host"] == "192.0.2.9"
+    assert entry.data["port"] == 8080
+
+
+async def test_zeroconf_rejects_a_relayed_proof(hass: HomeAssistant, fake_pi):
+    # A spoofer forwards the nonce to the real unit, which answers for its own address.
+    fake_pi.proof_addr = "192.0.2.50:8080"
+    entry = loaded_entry(hass, connected=False)
+    r = await discover(hass, fake_pi)
+    assert r["reason"] == "already_configured"
+    assert entry.data["host"] == "192.0.2.9"
+    assert entry.data["port"] == 8080
+
+
+async def test_zeroconf_does_not_repoint_a_unit_without_the_endpoint(
+    hass: HomeAssistant, fake_pi
+):
+    fake_pi.challenge = False
+    entry = loaded_entry(hass, connected=False)
+    r = await discover(hass, fake_pi)
+    assert r["reason"] == "already_configured"
+    assert entry.data["host"] == "192.0.2.9"
+    assert entry.data["port"] == 8080
+
+
+async def test_zeroconf_same_address_asks_nothing(hass: HomeAssistant, fake_pi):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="unit-0001",
+        data={"host": "127.0.0.1", "port": fake_pi.port, "token": TOKEN},
+    )
+    entry.add_to_hass(hass)
+    r = await discover(hass, fake_pi)
+    assert r["reason"] == "already_configured"
+    assert not any(c[1] == "/auth/challenge" for c in fake_pi.calls)
+
+
+async def test_malformed_health_reply_is_cannot_connect(hass: HomeAssistant, fake_pi):
+    fake_pi.fail_next("/health", 200, [])
+    r = await start_user(hass, fake_pi)
+    assert r["type"] is FlowResultType.FORM
+    assert r["errors"] == {"base": "cannot_connect"}
+
+
+async def test_host_with_a_path_is_rejected(hass: HomeAssistant, fake_pi):
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {"host": "127.0.0.1/api?x=", "port": fake_pi.port}
+    )
+    assert r["errors"] == {"base": "invalid_host"}
+    assert not fake_pi.calls
