@@ -138,7 +138,8 @@
         "state": {
           "bayer": "Bayer",
           "floyd_steinberg": "Floyd-Steinberg",
-          "none": "None"
+          "none": "None",
+          "blue_noise": "Blue noise"
         }
       },
       "lw_gallery_motion": {
@@ -151,6 +152,29 @@
       },
       "lw_gallery_crop_aspect": {
         "name": "Gallery portrait crop shape"
+      },
+      "lw_gallery_style": {
+        "name": "Gallery photo style",
+        "state": {
+          "pixel_art": "Pixel art",
+          "faithful": "Faithful"
+        }
+      },
+      "lw_gallery_downscale": {
+        "name": "Gallery pixel-art downscale",
+        "state": {
+          "area": "Area",
+          "feature": "Keep thin features"
+        }
+      },
+      "lw_gallery_tone_map": {
+        "name": "Gallery tone curve",
+        "state": {
+          "mantiuk_simple": "Display-adaptive",
+          "reinhard": "Reinhard",
+          "aces": "ACES",
+          "hable": "Hable"
+        }
       }
     },
     "switch": {
@@ -291,6 +315,15 @@
       },
       "lw_gallery_highlight_rolloff": {
         "name": "Gallery highlight roll-off"
+      },
+      "lw_gallery_display_black_l": {
+        "name": "Gallery panel black level"
+      },
+      "lw_gallery_reflectance": {
+        "name": "Gallery panel reflectance"
+      },
+      "lw_gallery_peak": {
+        "name": "Gallery panel peak"
       }
     }
   },

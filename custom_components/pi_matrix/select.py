@@ -286,7 +286,10 @@ GALLERY_SELECTS = [
     ("landscape", ["crop", "fit"], "crop"),
     ("bar_fill", ["blur", "solid_dominant", "black"], "blur"),
     ("focus", ["auto", "center", "top", "upper_third"], "auto"),
-    ("dither", ["bayer", "floyd_steinberg", "none"], "bayer"),
+    ("style", ["pixel_art", "faithful"], "pixel_art"),
+    ("downscale", ["area", "feature"], "area"),
+    ("tone_map", ["mantiuk_simple", "reinhard", "aces", "hable"], "mantiuk_simple"),
+    ("dither", ["bayer", "blue_noise", "floyd_steinberg", "none"], "bayer"),
     ("motion", ["off", "ken_burns", "follow_mosaic"], "off"),
     ("portrait_crop_aspect", ["1:1", "4:5", "3:4"], "1:1"),
 ]
