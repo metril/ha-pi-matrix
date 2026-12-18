@@ -5,6 +5,8 @@ from typing import Any
 
 from aiohttp import WSMsgType, web
 
+from custom_components.pi_matrix.api import merge_patch
+
 PREFIX = "/api/v1"
 TOKEN = "a" * 64
 CODE = "123456"
@@ -37,6 +39,11 @@ class FakePi:
         self.pages: dict[str, dict] = {}
         self.playlists: dict[str, dict] = {}
         self.api_version: int | None = None  # set to 2 for Living Window
+        # The unit contract of a current unit: partial settings PUTs (RFC 7396) plus the
+        # `time`, `lw_settings` and `lw_ride` events. False behaves like an older unit
+        # (PUT replaces the object, no such events).
+        self.settings_patch = True
+        self.fan_settings: dict[int, dict[str, Any]] = {}
         self.lw_settings: dict[str, Any] = {"enabled": False}
         self.lw_control: list[dict[str, Any]] = []
         self.lw_key = ""
@@ -68,6 +75,7 @@ class FakePi:
         self.push_delay = 0.0
         self.ws_attempts = 0
         self._fail: dict[str, list[tuple[int, Any]]] = {}
+        self._gates: dict[str, asyncio.Event] = {}
         self._ws: list[web.WebSocketResponse] = []
         self._tasks: set[asyncio.Task] = set()
         self._runner: web.AppRunner | None = None
@@ -97,6 +105,11 @@ class FakePi:
         """Make the next request to `path` (without /api/v1) fail once."""
         self._fail.setdefault(path, []).append((status, body))
 
+    def hold(self, path: str) -> asyncio.Event:
+        """Park every request to `path` (once it is recorded in `calls`) until the event is set."""
+        gate = self._gates[path] = asyncio.Event()
+        return gate
+
     def revoke(self) -> None:
         """Make every later request 401 and close the open sockets."""
         self.revoked = True
@@ -108,6 +121,17 @@ class FakePi:
     async def push(self, event: dict[str, Any]) -> None:
         for ws in list(self._ws):
             await ws.send_json(event)
+
+    async def set_est_ftp(self, value: int | None) -> None:
+        """Change the unit's estimated FTP and announce it like the unit does."""
+        self.lw_est_ftp = value
+        if self.settings_patch:
+            await self.push({"type": "lw_ride", "data": {"est_ftp_w": value}})
+
+    def _write(self, old: dict[str, Any], body: Any) -> dict[str, Any]:
+        """A settings PUT: a merge patch on a current unit, a replace on an old one."""
+        body = body or {}
+        return merge_patch(old, body) if self.settings_patch else dict(body)
 
     async def _late(self, key: str, body: Any) -> None:
         await asyncio.sleep(self.push_delay)
@@ -133,6 +157,8 @@ class FakePi:
         self.calls.append((method, path, body))
         if path == "/events":
             self.ws_attempts += 1
+        if gate := self._gates.get(path):
+            await gate.wait()
 
         if queue := self._fail.get(path):
             status, fbody = queue.pop(0)
@@ -171,9 +197,14 @@ class FakePi:
             }
             if self.api_version is not None:
                 caps["api_version"] = self.api_version
+            if self.settings_patch:
+                caps["settings_patch"] = True
             return web.json_response(caps)
         if path.startswith("/lw/"):
             return self._lw(path, method, body)
+        if path == "/auth/token" and method == "DELETE":
+            self.revoked = True
+            return web.Response(status=204)
         if path == "/state":
             return web.json_response(self.state)
         if path in ("/panel", "/strip"):
@@ -185,7 +216,7 @@ class FakePi:
                 return web.json_response(
                     {"field": "content.id", "message": "unknown page"}, status=422
                 )
-            body = {**self.state.get(key, {}), **(body or {})}
+            body = self._write(self.state.get(key, {}), body)
             self.state[key] = body
             if self.push_delay:
                 task = asyncio.get_running_loop().create_task(self._late(key, body))
@@ -195,11 +226,13 @@ class FakePi:
                 await self.push({"type": key, "data": body})
             return web.json_response(body)
         if path.startswith("/fans/"):
-            if method == "GET":
-                return web.json_response(
-                    {"mode": {"mode": "auto"}, "curve": self.curve}
-                )
-            return web.json_response(body or {"mode": "auto"})
+            n = int(path.rsplit("/", 1)[1])
+            cur = self.fan_settings.setdefault(
+                n, {"mode": {"mode": "auto"}, "curve": self.curve}
+            )
+            if method == "PUT":
+                cur = self.fan_settings[n] = self._write(cur, body)
+            return web.json_response(cur)
         if path == "/pages":
             return web.json_response(list(self.pages.values()))
         if path.startswith("/pages/"):
@@ -226,7 +259,9 @@ class FakePi:
         if path in ("/system/reboot", "/system/shutdown"):
             return web.Response(status=202)
         if path == "/power" and method == "PUT":
-            self.state["power_settings"] = body
+            body = self.state["power_settings"] = self._write(
+                self.state["power_settings"], body
+            )
             await self.push({"type": "power_settings", "data": body})
             return web.json_response(body)
         if path == "/system/update":
@@ -239,7 +274,9 @@ class FakePi:
 
     def _lw(self, path: str, method: str, body: Any) -> web.StreamResponse:
         if path == "/lw/settings":
-            if method == "PUT":
+            if method in ("PUT", "PATCH"):
+                if self.settings_patch:
+                    body = merge_patch(self.lw_settings, body)
                 rot = body.get("rotation") or {}
                 mode = rot.get("mode", "fixed")
                 lists = {"pool": rot.get("pool")}
@@ -270,11 +307,19 @@ class FakePi:
                 if "mosaic" in body or self.lw_key:
                     body = {**body, "mosaic": m}
                 self.lw_settings = body
+                if self.settings_patch:
+                    self._spawn(
+                        self.push({"type": "lw_settings", "data": self.lw_settings})
+                    )
             return web.json_response(self.lw_settings)
         if path == "/lw/gallery/reset" and method == "POST":
             self.lw_settings = {
                 k: v for k, v in self.lw_settings.items() if k != "gallery"
             }
+            if self.settings_patch:
+                self._spawn(
+                    self.push({"type": "lw_settings", "data": self.lw_settings})
+                )
             return web.json_response(self.lw_settings)
         if path.startswith("/lw/images/") and method == "PUT":
             slot = path.rsplit("/", 1)[1]
@@ -326,11 +371,19 @@ class FakePi:
         self.pages[pid] = body
         return web.json_response(body)
 
+    def _spawn(self, coro) -> None:
+        task = asyncio.get_running_loop().create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
     async def _events(self, request: web.Request) -> web.StreamResponse:
         ws = web.WebSocketResponse(heartbeat=None)
         await ws.prepare(request)
         self._ws.append(ws)
-        await ws.send_json({"type": "full", "data": self.state})
+        full = dict(self.state)
+        if self.settings_patch and self.api_version is not None:
+            full["lw_settings"] = self.lw_settings
+        await ws.send_json({"type": "full", "data": full})
         try:
             async for msg in ws:
                 if msg.type in (WSMsgType.CLOSE, WSMsgType.ERROR):
