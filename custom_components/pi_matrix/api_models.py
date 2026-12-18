@@ -103,6 +103,7 @@ class LwAges(TypedDict):
     energy: NotRequired[int | None]
     house: NotRequired[int | None]
     lights_on: NotRequired[int | None]
+    media: NotRequired[int | None]
     night_force: NotRequired[int | None]
     site: NotRequired[int | None]
     washer: NotRequired[int | None]
@@ -220,9 +221,38 @@ class LwHourly(TypedDict):
     wind_mph: NotRequired[float | None]
 
 
+class LwImageAck(TypedDict):
+    rev: int
+    slot: str
+
+
+class LwImageInfo(TypedDict):
+    age_s: int
+    h: int
+    rev: int
+    w: int
+
+
+class LwImagesView(TypedDict):
+    gallery: NotRequired[LwImageInfo | None]
+    now_playing: NotRequired[LwImageInfo | None]
+    printer: NotRequired[LwImageInfo | None]
+
+
 class LwLeak(TypedDict):
     label: NotRequired[str]
     wet: NotRequired[bool | None]
+
+
+class LwMedia(TypedDict):
+    album: NotRequired[str | None]
+    art_rev: NotRequired[int | None]
+    artist: NotRequired[str]
+    duration_s: NotRequired[float | None]
+    position_at: NotRequired[str | None]
+    position_s: NotRequired[float | None]
+    state: NotRequired[str | None]
+    title: NotRequired[str]
 
 
 class LwNight(TypedDict):
@@ -653,6 +683,7 @@ class LwSnapshot(TypedDict):
     energy: NotRequired[LwEnergy | None]
     house: NotRequired[LwHouse | None]
     lights_on: NotRequired[bool | None]
+    media: NotRequired[LwMedia | None]
     night_force: NotRequired[bool | None]
     site: NotRequired[LwSite | None]
     units: NotRequired[LwUnits | None]
@@ -669,7 +700,9 @@ class LwStateView(TypedDict):
     dryer: NotRequired[LwDryer | None]
     energy: NotRequired[LwEnergy | None]
     house: NotRequired[LwHouse | None]
+    images: LwImagesView
     lights_on: NotRequired[bool | None]
+    media: NotRequired[LwMedia | None]
     night_force: NotRequired[bool | None]
     rev: int
     site: NotRequired[LwSite | None]

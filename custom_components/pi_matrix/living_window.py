@@ -68,6 +68,7 @@ from .const import (
     LW_MIN_API,
 )
 from .coordinator import PiMatrixCoordinator
+from .services import _fetch_image
 
 _LOGGER = logging.getLogger(__name__)
 _mono = time.monotonic
@@ -83,6 +84,9 @@ CALENDAR_WINDOW = timedelta(hours=24)
 MAX_LIST = 8
 MAX_STR = 64
 HOURLY_MAX = 8
+ART_MAX = 4 << 20
+ART_RETRY_S = 30.0
+SEEK_S = 5.0
 _BAD = (STATE_UNAVAILABLE, STATE_UNKNOWN, None, "")
 _COMPASS = {
     name: i * 22.5
@@ -128,6 +132,54 @@ def lux_block(state: State | None) -> dict[str, float] | None:
     if n is None or not math.isfinite(n):
         return None
     return {"lux": max(0.0, round(n, 1))}
+
+
+def pick_player(states: list[State | None]) -> State | None:
+    """The first playing player in priority order, else the first one that is available."""
+    live = [s for s in states if s is not None and s.state not in _BAD]
+    return next((s for s in live if s.state == "playing"), live[0] if live else None)
+
+
+def _str(v: Any) -> str:
+    return str(v)[:MAX_STR] if v not in (None, "") else ""
+
+
+def _iso(v: Any) -> str | None:
+    if not isinstance(v, datetime):
+        return None
+    return dt_util.as_utc(v).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def art_key(state: State | None) -> tuple[str, str] | None:
+    """Identity of the art of a playing player; None when it is not playing or has none."""
+    if state is None or state.state != "playing":
+        return None
+    a = state.attributes
+    pic = a.get("media_image_hash") or a.get("entity_picture")
+    return (state.entity_id, str(pic)) if pic else None
+
+
+def media_block(state: State | None, art_rev: int | None) -> dict[str, Any] | None:
+    """`media{}` from a player; None when there is no available player."""
+    if state is None:
+        return None
+    a = state.attributes
+    blk: dict[str, Any] = {
+        "state": state.state,
+        "title": _str(a.get("media_title")),
+        "artist": _str(a.get("media_artist") or a.get("media_album_artist")),
+    }
+    if album := _str(a.get("media_album_name")):
+        blk["album"] = album
+    if (dur := _num(a.get("media_duration"))) is not None:
+        blk["duration_s"] = max(0.0, dur)
+    if (pos := _num(a.get("media_position"))) is not None:
+        blk["position_s"] = max(0.0, pos)
+        if at := _iso(a.get("media_position_updated_at")):
+            blk["position_at"] = at
+    if art_rev is not None:
+        blk["art_rev"] = art_rev
+    return blk
 
 
 def _conv(conv: Any, v: Any, unit: str | None, to: str) -> float | None:
@@ -585,6 +637,12 @@ class LivingWindow:
         self._last_condition: str | None = None
         self._lux_last: float | None = None
         self._lux_timer: Callable[[], None] | None = None
+        self._art_lock = asyncio.Lock()
+        self._art_key: tuple[str, str] | None = None
+        self._art_rev: int | None = None
+        self._art_fail: tuple[tuple[str, str], float] | None = None
+        self._media_sig: tuple | None = None
+        self._media_pos: tuple[float, datetime] | None = None
 
     @staticmethod
     def _role_map(o: dict[str, Any]) -> dict[str, list[str]]:
@@ -623,6 +681,7 @@ class LivingWindow:
             ],
             "calendar": many(CONF_LW_CALENDARS),
             "ambient": one(CONF_LW_LUX),
+            "media": many(CONF_LW_MEDIA_PLAYERS),
         }
 
     def _find_ups_siblings(self) -> dict[str, dict[str, str]]:
@@ -692,10 +751,7 @@ class LivingWindow:
 
     @property
     def media_players(self) -> list[str]:
-        """Ordered media players; the first one playing wins.
-
-        TODO(M5): forward the winning player's state; only stored for now.
-        """
+        """Ordered media players; the first one playing wins."""
         entry = self._c.config_entry
         return list(entry.options.get(CONF_LW_MEDIA_PLAYERS) or [])
 
@@ -795,6 +851,8 @@ class LivingWindow:
         return self.settings.get("floor") or {}
 
     async def async_set_enabled(self, on: bool) -> None:
+        # The unit drops its images when disabled; upload again after enabling.
+        self._art_key = self._art_rev = self._art_fail = None
         changes: dict[str, Any] = {"enabled": on}
         if on:
             changes.update(self._site_want())
@@ -845,6 +903,8 @@ class LivingWindow:
         boot = (self._c.data or {}).get("boot_id")
         changed = boot != self._boot_id
         self._boot_id = boot
+        if changed:
+            self._art_key = self._art_rev = self._art_fail = None
         try:
             await self.async_refresh_settings()
             if changed:
@@ -994,12 +1054,108 @@ class LivingWindow:
             return calendar_block(self._cal_events)
         if block == "ambient":
             return lux_block(self._st(CONF_LW_LUX))
+        if block == "media":
+            st = self._picked()
+            same = art_key(st) == self._art_key
+            return media_block(st, self._art_rev if same else None)
         return lights_value(self.hass.states.get(self.lights_id or ""))
+
+    def _picked(self) -> State | None:
+        ids = self.media_players[:MAX_LIST]
+        return pick_player([self.hass.states.get(e) for e in ids])
+
+    def _player_entity(self, eid: str) -> Any:
+        comp = self.hass.data.get("media_player")
+        return comp.get_entity(eid) if comp is not None else None
+
+    async def _fetch_art(self, st: State) -> bytes | None:
+        """Art bytes from the player itself (no URL fetch), else an absolute picture URL."""
+        ent = self._player_entity(st.entity_id)
+        if ent is not None:
+            try:
+                res = await ent.async_get_media_image()
+            except (HomeAssistantError, OSError, TimeoutError) as err:
+                _LOGGER.debug("No art from %s: %s", st.entity_id, err)
+                res = None
+            if res and res[0]:
+                return bytes(res[0]) if len(res[0]) <= ART_MAX else None
+        pic = st.attributes.get("entity_picture")
+        if isinstance(pic, str) and pic.startswith(("http://", "https://")):
+            try:
+                return await _fetch_image(self.hass, pic)
+            except HomeAssistantError as err:
+                _LOGGER.debug("Art download failed for %s: %s", st.entity_id, err)
+        return None
+
+    async def _sync_art(self) -> None:
+        """Upload the art of the picked player when it changed; sets the revision `art_rev` quotes."""
+        if not self._roles["media"] or self.enabled is False:
+            return
+        async with self._art_lock:
+            st = self._picked()
+            key = art_key(st)
+            if st is None or key is None:
+                self._art_key = self._art_rev = None
+                return
+            if key == self._art_key and self._art_rev is not None:
+                return
+            fail = self._art_fail
+            if fail and fail[0] == key and _mono() - fail[1] < ART_RETRY_S:
+                return
+            data = await self._fetch_art(st)
+            if data:
+                try:
+                    ack = await self._client.put_lw_image("now_playing", data)
+                except PiMatrixError as err:
+                    _LOGGER.debug("Art upload failed: %s", err)
+                else:
+                    self._art_key, self._art_rev = key, int(ack["rev"])
+                    self._art_fail = None
+                    return
+            self._art_key, self._art_rev = key, None
+            self._art_fail = (key, _mono())
+
+    def _remember_media(self) -> None:
+        st = self._picked()
+        a = st.attributes if st else {}
+        self._media_sig = (
+            st.entity_id if st else None,
+            st.state if st else None,
+            a.get("media_title"),
+            a.get("media_artist"),
+            a.get("media_album_name"),
+            a.get("media_duration"),
+            art_key(st),
+        )
+        pos = _num(a.get("media_position"))
+        at = a.get("media_position_updated_at")
+        self._media_pos = (
+            (pos, at) if pos is not None and isinstance(at, datetime) else None
+        )
+
+    def _on_media_change(self) -> None:
+        """Forward `media` when what is shown changed or the position jumped (a seek)."""
+        before, pos = self._media_sig, self._media_pos
+        self._remember_media()
+        changed = self._media_sig != before
+        if not changed and pos and self._media_pos and self._media_sig:
+            st = self._picked()
+            if st is not None and st.state == "playing":
+                want = pos[0] + (dt_util.utcnow() - pos[1]).total_seconds()
+                now = self._media_pos
+                got = now[0] + (dt_util.utcnow() - now[1]).total_seconds()
+                changed = abs(got - want) > SEEK_S
+        if changed:
+            self._mark("media")
+        else:
+            self._media_pos = pos
 
     async def _push_full(self, refresh_forecast: bool = True) -> None:
         if refresh_forecast:
             await self._refresh_forecast(mark=False)
         await self._refresh_calendar(mark=False)
+        await self._sync_art()
+        self._remember_media()
         try:
             await self._client.put_lw_state(self.snapshot())  # type: ignore[arg-type]
         except PiMatrixError as err:
@@ -1017,8 +1173,10 @@ class LivingWindow:
         if self.enabled is False:
             return
         for block, ids in self._roles.items():
-            if eid in ids and block not in ("calendar", "ambient"):
+            if eid in ids and block not in ("calendar", "ambient", "media"):
                 self._mark(block)
+        if eid in self._roles["media"]:
+            self._on_media_change()
         if eid in self._roles["ambient"]:
             self._on_lux_change(event.data["new_state"])
         if eid == self.lights_id:
@@ -1066,6 +1224,8 @@ class LivingWindow:
         await self._send(blocks)
 
     async def _send(self, blocks: set[str]) -> None:
+        if "media" in blocks:
+            await self._sync_art()
         patch = {b: self._block(b) for b in sorted(blocks) if self._has(b)}
         patch = {b: v for b, v in patch.items() if v is not None or b != "ambient"}
         if not patch:
