@@ -5,7 +5,6 @@ from datetime import timedelta
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.pi_matrix.info_pages import (
     SAVE_DELAY_S,
@@ -14,6 +13,7 @@ from custom_components.pi_matrix.info_pages import (
     page_id,
 )
 
+from .ha import async_fire_time_changed
 from .test_controls import calls
 from .test_coordinator import fast_backoff, make_entry, until  # noqa: F401
 

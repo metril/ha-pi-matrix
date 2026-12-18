@@ -9,10 +9,6 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
 
 from custom_components.pi_matrix.api import PiMatrixError
 from custom_components.pi_matrix.living_window import (
@@ -43,6 +39,10 @@ from custom_components.pi_matrix.lw_blocks import (
     weather_block,
 )
 
+from .ha import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 from .test_controls import calls
 from .test_coordinator import fast_backoff, make_entry, until  # noqa: F401
 
