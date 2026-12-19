@@ -618,6 +618,12 @@ class Rgb(TypedDict):
     r: int
 
 
+type SampleMethod = Literal["mean", "vivid", "dominant"]
+
+
+type SampleRegion = Literal["auto", "bottom", "lower_third", "full"]
+
+
 type Source = Literal["override", "notification", "page", "playlist", "content"]
 
 
@@ -652,6 +658,10 @@ class StripSettings(TypedDict):
     color: NotRequired[Rgb]
     effect: NotRequired[StripEffect]
     on: NotRequired[bool]
+    sample_method: NotRequired[SampleMethod]
+    sample_region: NotRequired[SampleRegion]
+    saturation: NotRequired[float]
+    smoothing_ms: NotRequired[int]
 
 
 class TelemetrySettings(TypedDict):
