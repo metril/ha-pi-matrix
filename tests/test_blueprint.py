@@ -36,7 +36,9 @@ def test_blueprint_valid():
     }
 
 
-async def start(hass, fake_pi, *, targets=(PANEL, STRIP), without=True, sensors=(S1,)):
+async def start(
+    hass, fake_pi, *, targets=(PANEL, STRIP), without=True, sensors=(S1,), delay=None
+):
     dest = Path(hass.config.path("blueprints/automation/pi_matrix/presence.yaml"))
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(SRC, dest)
@@ -61,7 +63,7 @@ async def start(hass, fake_pi, *, targets=(PANEL, STRIP), without=True, sensors=
                     "input": {
                         "presence": list(sensors),
                         "targets": list(targets),
-                        "off_delay": {"minutes": 1},
+                        "off_delay": delay or {"minutes": 1},
                         "turn_on_without_snapshot": without,
                     },
                 },
@@ -81,8 +83,9 @@ async def put(hass, entity, on):
     await hass.async_block_till_done()
 
 
-async def elapse(hass):
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=2))
+async def elapse(hass, freezer):
+    freezer.move_to(dt_util.utcnow() + timedelta(minutes=2))
+    async_fire_time_changed(hass, dt_util.utcnow())
     await hass.async_block_till_done()
 
 
@@ -90,14 +93,14 @@ def st(hass, e):
     return hass.states.get(e).state
 
 
-async def test_away_and_restore(hass: HomeAssistant, fake_pi):
+async def test_away_and_restore(hass: HomeAssistant, fake_pi, freezer):
     await start(hass, fake_pi)
     await hass.services.async_call(
         "light", "turn_off", {"entity_id": STRIP}, blocking=True
     )
     await until(hass, lambda: st(hass, STRIP) == "off")
     await put(hass, S1, False)
-    await elapse(hass)
+    await elapse(hass, freezer)
     await until(hass, lambda: st(hass, PANEL) == "off")
     assert st(hass, STRIP) == "off"
     assert hass.states.get(SCENE) is not None
@@ -124,19 +127,37 @@ async def test_no_snapshot(hass: HomeAssistant, fake_pi, without):
         assert st(hass, PANEL) == "off"
 
 
-async def test_two_sensors(hass: HomeAssistant, fake_pi):
+async def test_two_sensors(hass: HomeAssistant, fake_pi, freezer):
     await start(hass, fake_pi, sensors=(S1, S2))
     await put(hass, S1, False)
-    await elapse(hass)
+    await elapse(hass, freezer)
     assert st(hass, PANEL) == "on" and st(hass, STRIP) == "on"
     await put(hass, S2, False)
-    await elapse(hass)
+    await elapse(hass, freezer)
     await until(hass, lambda: st(hass, PANEL) == "off" and st(hass, STRIP) == "off")
 
 
-async def test_panel_only(hass: HomeAssistant, fake_pi):
+async def test_panel_only(hass: HomeAssistant, fake_pi, freezer):
     await start(hass, fake_pi, targets=(PANEL,))
     await put(hass, S1, False)
-    await elapse(hass)
+    await elapse(hass, freezer)
     await until(hass, lambda: st(hass, PANEL) == "off")
     assert st(hass, STRIP) == "on"
+
+
+async def test_staggered_sensors(hass: HomeAssistant, fake_pi, freezer):
+    await start(hass, fake_pi, sensors=(S1, S2), delay={"minutes": 10})
+    t0 = dt_util.utcnow()
+
+    async def at(minutes):
+        freezer.move_to(t0 + timedelta(minutes=minutes))
+        async_fire_time_changed(hass, t0 + timedelta(minutes=minutes))
+        await hass.async_block_till_done()
+
+    await put(hass, S1, False)
+    await at(8)
+    await put(hass, S2, False)
+    await at(10)  # S1's delay is up, S2's is not
+    assert st(hass, PANEL) == "on" and st(hass, STRIP) == "on"
+    await at(18)
+    await until(hass, lambda: st(hass, PANEL) == "off" and st(hass, STRIP) == "off")
