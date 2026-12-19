@@ -1,0 +1,105 @@
+blueprint:
+  name: pi-matrix - turn off when nobody is home
+  author: metril
+  description: >-
+    Turns the pi-matrix panel, LED strip, or both off once every presence sensor
+    has been off for a while, and restores them when presence returns. The
+    state before leaving is saved in a scene, so a light that was already off
+    stays off.
+  domain: automation
+  source_url: https://github.com/metril/pi-matrix/blob/main/blueprints/automation/pi_matrix/presence.yaml
+  input:
+    presence:
+      name: Presence sensors
+      description: Binary sensors that are on while someone is present.
+      selector:
+        entity:
+          domain: binary_sensor
+          multiple: true
+    targets:
+      name: pi-matrix lights
+      description: The panel, LED strip, or both.
+      selector:
+        entity:
+          domain: light
+          integration: pi_matrix
+          multiple: true
+    off_delay:
+      name: Away delay
+      description: How long all sensors must stay off before the lights turn off.
+      default:
+        hours: 0
+        minutes: 10
+        seconds: 0
+      selector:
+        duration:
+    turn_on_without_snapshot:
+      name: Turn on without a saved state
+      description: >-
+        When presence returns and no saved state exists (for example Home
+        Assistant restarted while you were away), turn the lights on.
+      default: true
+      selector:
+        boolean:
+
+mode: queued
+max_exceeded: silent
+
+variables:
+  targets: !input targets
+  turn_on_without_snapshot: !input turn_on_without_snapshot
+  scene_id: "pi_matrix_presence_{{ this.entity_id.split('.')[1] }}"
+
+triggers:
+  - trigger: state
+    id: away
+    entity_id: !input presence
+    to: "off"
+    for: !input off_delay
+  - trigger: state
+    id: home
+    entity_id: !input presence
+    to: "on"
+
+conditions: []
+
+actions:
+  - choose:
+      - alias: Away
+        conditions:
+          - condition: trigger
+            id: away
+          - condition: state
+            entity_id: !input presence
+            state: "off"
+        sequence:
+          - action: scene.create
+            data:
+              scene_id: "{{ scene_id }}"
+              snapshot_entities: !input targets
+          - action: light.turn_off
+            target:
+              entity_id: !input targets
+      - alias: Home, restore the saved state
+        conditions:
+          - condition: trigger
+            id: home
+          - condition: template
+            value_template: "{{ states['scene.' ~ scene_id] is not none }}"
+        sequence:
+          - action: scene.turn_on
+            target:
+              entity_id: "scene.{{ scene_id }}"
+          - action: scene.delete
+            target:
+              entity_id: "scene.{{ scene_id }}"
+      - alias: Home, no saved state
+        conditions:
+          - condition: trigger
+            id: home
+          - condition: template
+            value_template: "{{ turn_on_without_snapshot }}"
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: !input targets
