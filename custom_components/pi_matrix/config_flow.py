@@ -561,7 +561,9 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
                     existing is not None
                     and (existing.data.get(CONF_HOST), existing.data.get(CONF_PORT))
                     != (self._host, self._port)
-                    and await self._holds_token(existing.data.get(CONF_TOKEN))
+                    and await self._holds_token(
+                        existing.data.get(CONF_TOKEN), allow_unsupported=True
+                    )
                 ):
                     self._abort_if_unique_id_configured(
                         updates={CONF_HOST: self._host, CONF_PORT: self._port}
@@ -600,7 +602,9 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 await self.async_set_unique_id(health["unit_id"])
                 self._abort_if_unique_id_mismatch()
-                if not await self._holds_token(entry.data.get(CONF_TOKEN)):
+                if not await self._holds_token(
+                    entry.data.get(CONF_TOKEN), allow_unsupported=True
+                ):
                     errors["base"] = "host_not_verified"
                 else:
                     return self.async_update_reload_and_abort(
@@ -646,9 +650,16 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
         self.context["title_placeholders"] = {"name": self._title}
         return await self.async_step_zeroconf_confirm()
 
-    async def _holds_token(self, token: str | None) -> bool:
-        """Whether the unit at the discovered address proves it holds `token`."""
-        return await self._client().holds_token(token)
+    async def _holds_token(
+        self, token: str | None, allow_unsupported: bool = False
+    ) -> bool:
+        """Whether the unit at the address proves it holds `token`. A unit too old to be
+        challenged passes only when `allow_unsupported` (a user-initiated change)."""
+        try:
+            res = await self._client().holds_token(token)
+        except PiMatrixError:
+            return False
+        return allow_unsupported if res is None else res
 
     async def async_step_zeroconf_confirm(
         self, user_input: dict[str, Any] | None = None

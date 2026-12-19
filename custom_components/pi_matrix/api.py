@@ -3,16 +3,20 @@
 import asyncio
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import re
 import secrets
+import socket
 from collections import defaultdict
 from collections.abc import AsyncGenerator, Mapping
 from typing import Any
 from urllib.parse import quote
 
 import aiohttp
+from aiohttp.abc import AbstractResolver
+from aiohttp.resolver import DefaultResolver
 from yarl import URL
 
 from .api_models import (
@@ -95,6 +99,46 @@ class InvalidHost(PiMatrixError):
     """The host is not a bare host name or address."""
 
 
+class _FirstAddress(AbstractResolver):
+    """Resolves with the system resolver but offers only the first address, and keeps it."""
+
+    def __init__(self) -> None:
+        self._inner = DefaultResolver()
+        self.peer: tuple[str, int] | None = None
+
+    async def resolve(self, host: str, port: int = 0, family: int = socket.AF_INET):
+        found = await self._inner.resolve(host, port, family)
+        found = found[:1]
+        if found:
+            self.peer = (found[0]["host"], found[0]["port"])
+        return found
+
+    async def close(self) -> None:
+        await self._inner.close()
+
+
+class Unsupported(PiMatrixError):
+    """The unit has no such endpoint (an older version)."""
+
+
+def peer_addrs(peer: Any) -> list[str]:
+    """The `SocketAddr` display forms of a connection's peer, as the unit would print it.
+
+    A unit listening dual-stack sees an IPv4 peer as an IPv4-mapped IPv6 address, so both
+    forms are offered. Empty when the peer is unknown.
+    """
+    try:
+        ip = ipaddress.ip_address(str(peer[0]).partition("%")[0])
+        port = int(peer[1])
+    except TypeError, IndexError, ValueError:
+        return []
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped:
+            return [f"{ip.ipv4_mapped}:{port}", f"[{ip}]:{port}"]
+        return [f"[{ip}]:{port}"]
+    return [f"{ip}:{port}", f"[::ffff:{ip}]:{port}"]
+
+
 def challenge_proof(token: str, nonce: str, addr: str) -> str:
     """What a unit holding `token` answers to `challenge(nonce)` received on `addr`.
 
@@ -173,7 +217,6 @@ class PiMatrixClient:
     ) -> None:
         self._session = session
         self._base = build_base(host, port)
-        self._addr = f"{host}:{port}"
         self._token = token
         # Set from /capabilities: the unit takes partial settings bodies (merge patch).
         self.settings_patch = False
@@ -250,31 +293,62 @@ class PiMatrixClient:
     async def health(self) -> Health:
         return await self._req("GET", "/health", expect=dict, require=("unit_id",))
 
-    async def challenge(self, nonce: str) -> list[str]:
-        """The unit's proofs that it holds tokens: hex HMAC-SHA256 of the nonce, one per token.
+    async def challenge(self, nonce: str) -> tuple[list[str], list[str]]:
+        """The unit's proofs (hex HMAC-SHA256 of the nonce, one per token) and the addresses
+        the unit may have seen us connect to, derived from this connection's own peer.
 
-        Unauthenticated. A 404 (a unit without this endpoint) is a `PiMatrixError`.
+        Unauthenticated: no bearer is sent. A 404 (a unit without the endpoint) is
+        `Unsupported`. Nothing the response says about its address is trusted.
         """
-        res = await self._req(
-            "GET", "/auth/challenge", params={"nonce": nonce}, expect=dict
-        )
-        proofs = res.get("proofs")
+        url = URL(self._base + "/auth/challenge")
+        try:
+            peer: Any = (ipaddress.ip_address(url.host or ""), url.port)
+        except ValueError:
+            peer = None
+        resolver = _FirstAddress()
+        try:
+            # A session of its own: the connection is pinned to one resolved address, which
+            # is then exactly the peer the unit sees. No bearer is ever sent.
+            async with (
+                aiohttp.ClientSession(
+                    connector=aiohttp.TCPConnector(resolver=resolver, force_close=True)
+                ) as session,
+                session.get(
+                    url,
+                    params={"nonce": nonce},
+                    timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
+                ) as resp,
+            ):
+                if resp.status == 404:
+                    raise Unsupported
+                await self._raise(resp)
+                res = await _body(resp)
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise CannotConnect(str(err) or type(err).__name__) from err
+        peer = peer or resolver.peer
+        proofs = res.get("proofs") if isinstance(res, dict) else None
         if not isinstance(proofs, list) or not all(isinstance(p, str) for p in proofs):
             raise BadResponse("unexpected challenge response")
-        return proofs
+        return proofs, peer_addrs(peer)
 
-    async def holds_token(self, token: str | None = None) -> bool:
-        """Whether the unit at this address proves it holds `token` (default: ours)."""
+    async def holds_token(self, token: str | None = None) -> bool | None:
+        """True: the unit proves it holds `token` (default: ours). False: it answered and
+        does not. None: it has no challenge endpoint. Outages raise `PiMatrixError`."""
         token = token or self._token
         if not token:
             return False
         nonce = secrets.token_hex(16)
         try:
-            proofs = await self.challenge(nonce)
-        except PiMatrixError:  # unreachable or too old to know the endpoint
+            proofs, addrs = await self.challenge(nonce)
+        except Unsupported:
+            return None
+        except BadResponse:
             return False
-        want = challenge_proof(token, nonce, self._addr)
-        return any(hmac.compare_digest(want, p) for p in proofs)
+        return any(
+            hmac.compare_digest(challenge_proof(token, nonce, addr), p)
+            for addr in addrs
+            for p in proofs
+        )
 
     async def pair_start(self) -> None:
         await self._req("POST", "/pair/start", allow=(409,))

@@ -52,6 +52,11 @@ class PiMatrixRuntime:
     living_window: LivingWindow | None = None
 
 
+def _stable(caps: Mapping[str, Any]) -> dict[str, Any]:
+    """Capabilities without the figures that change on their own (media usage)."""
+    return {k: v for k, v in dict(caps).items() if k != "media_used"}
+
+
 def _failed(err: Exception) -> UpdateFailed:
     """Wrap an error so the coordinator log line is never blank."""
     return UpdateFailed(f"{type(err).__name__}: {err}".rstrip(": "))
@@ -93,7 +98,10 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Own registry (the base class's `_listeners` is private): id -> (callback, keys).
         self._subs: dict[int, tuple[CALLBACK_TYPE, frozenset[str] | None]] = {}
         self._sub_seq = 0
-        self._proved = True  # first connect was authenticated by setup; re-proved after
+        self._proved = False  # re-proved before every connection
+        self._proof_supported = (
+            False  # the unit answered a challenge once: never downgrade
+        )
 
     def async_add_full_listener(self, cb: Callable[[], None]) -> Callable[[], None]:
         """Call `cb` on every `full` event (first connect and each reconnect)."""
@@ -201,7 +209,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except PiMatrixError as err:
             _LOGGER.debug("Capabilities after restart unreadable: %s", err)
             return
-        if dict(caps) != dict(self.capabilities):
+        if _stable(caps) != _stable(self.capabilities):
             _LOGGER.info("Unit capabilities changed after a restart, reloading")
             self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
 
@@ -212,9 +220,15 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         while True:
             err: Exception | None = None
             try:
-                if not self._proved and not await self.client.holds_token():
-                    raise PiMatrixError("host did not prove it holds the token")
-                self._proved = True
+                if not self._proved:
+                    held = await self.client.holds_token()
+                    if held is None and not self._proof_supported:
+                        pass  # an older unit without the endpoint
+                    elif not held:
+                        raise PiMatrixError("host did not prove it holds the token")
+                    else:
+                        self._proof_supported = True
+                    self._proved = True
                 async with contextlib.aclosing(self.client.events()) as stream:
                     async for event in stream:
                         if event["type"] == "full":
