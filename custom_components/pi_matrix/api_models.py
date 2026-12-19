@@ -510,6 +510,10 @@ class MediaUsage(TypedDict):
 type NetInterface = Literal["ethernet", "wifi", "none"]
 
 
+class NetworkSettings(TypedDict):
+    allowed_hosts: NotRequired[list[str]]
+
+
 class NetworkStatus(TypedDict):
     country: NotRequired[str | None]
     interface: NetInterface
@@ -1182,6 +1186,7 @@ class LwSettings(TypedDict):
 class Settings(TypedDict):
     fans: NotRequired[list[FanSettings]]
     living_window: NotRequired[LwSettings]
+    network: NotRequired[NetworkSettings]
     panel: NotRequired[PanelSettings]
     power: NotRequired[PowerSettings]
     strip: NotRequired[StripSettings]
