@@ -717,11 +717,6 @@ class WxDerived(TypedDict):
     wx: NotRequired[str | None]
 
 
-class BackupMedia(TypedDict):
-    data_b64: str
-    info: MediaInfo
-
-
 class Capabilities(TypedDict):
     api_version: int
     content_types: list[str]
@@ -1160,11 +1155,6 @@ class FullState(TypedDict):
     update: UpdateStatus
 
 
-class Library(TypedDict):
-    pages: NotRequired[list[Page]]
-    playlists: NotRequired[list[Playlist]]
-
-
 class LwSettings(TypedDict):
     clock: NotRequired[LwClock]
     dryer_typical_min: NotRequired[int]
@@ -1189,14 +1179,6 @@ class Settings(TypedDict):
     strip: NotRequired[StripSettings]
     telemetry: NotRequired[TelemetrySettings]
     update: NotRequired[UpdateSettings]
-
-
-class Backup(TypedDict):
-    app_version: str
-    format: int
-    library: Library
-    media: list[BackupMedia]
-    settings: Settings
 
 
 class Event1(TypedDict):
