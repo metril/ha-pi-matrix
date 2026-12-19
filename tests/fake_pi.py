@@ -95,7 +95,7 @@ class FakePi:
     async def start(self) -> None:
         app = web.Application()
         app.router.add_route("*", PREFIX + "/{tail:.*}", self._handle)
-        self._runner = web.AppRunner(app)
+        self._runner = web.AppRunner(app, access_log=None)
         await self._runner.setup()
         site = web.TCPSite(self._runner, self.host, 0)
         await site.start()
