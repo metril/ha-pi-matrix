@@ -48,6 +48,8 @@ max_exceeded: silent
 variables:
   targets: !input targets
   turn_on_without_snapshot: !input turn_on_without_snapshot
+  presence: !input presence
+  off_delay: !input off_delay
   scene_id: "pi_matrix_presence_{{ this.entity_id.split('.')[1] }}"
 
 triggers:
@@ -69,9 +71,19 @@ actions:
         conditions:
           - condition: trigger
             id: away
-          - condition: state
-            entity_id: !input presence
-            state: "off"
+          - alias: Every sensor has been off for the whole delay
+            condition: template
+            value_template: >-
+              {% set d = off_delay %}
+              {% set secs = (
+                   d.get('days', 0) * 86400 + d.get('hours', 0) * 3600
+                   + d.get('minutes', 0) * 60 + d.get('seconds', 0)
+                 ) if d is mapping else as_timedelta(d).total_seconds() %}
+              {% set s = expand(presence) %}
+              {{ s | length == presence | length
+                 and s | rejectattr('state', 'eq', 'off') | list | length == 0
+                 and s | selectattr('last_changed', 'le',
+                       now() - timedelta(seconds=secs)) | list | length == s | length }}
         sequence:
           - action: scene.create
             data:
