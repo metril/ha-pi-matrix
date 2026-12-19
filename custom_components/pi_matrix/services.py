@@ -9,12 +9,11 @@ from urllib.parse import urljoin, urlsplit
 
 import aiohttp
 import voluptuous as vol
-from aiohttp.abc import AbstractResolver, ResolveResult
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 
-from .api import PiMatrixError, RateLimited
+from .api import PiMatrixError, PinnedResolver, RateLimited
 from .api_models import PageData
 from .const import DOMAIN
 from .coordinator import PiMatrixConfigEntry
@@ -118,35 +117,6 @@ def _forbidden(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     )
 
 
-class _PinnedResolver(AbstractResolver):
-    """Resolves the one vetted host to the addresses that were checked, never via DNS."""
-
-    def __init__(self, addrs: list[str]) -> None:
-        self._addrs = addrs
-
-    async def resolve(
-        self, host: str, port: int = 0, family: socket.AddressFamily = socket.AF_INET
-    ) -> list[ResolveResult]:
-        out: list[ResolveResult] = []
-        for a in self._addrs:
-            fam = socket.AF_INET6 if ":" in a else socket.AF_INET
-            if family in (socket.AF_UNSPEC, fam):
-                out.append(
-                    ResolveResult(
-                        hostname=host,
-                        host=a,
-                        port=port,
-                        family=fam,
-                        proto=0,
-                        flags=socket.AI_NUMERICHOST,
-                    )
-                )
-        return out
-
-    async def close(self) -> None:
-        return None
-
-
 async def _resolve(hass: HomeAssistant, host: str) -> list[str]:
     """Every address `host` resolves to (numeric forms such as 127.1 or 0x7f000001 included)."""
     infos = await hass.loop.getaddrinfo(host, None, type=socket.SOCK_STREAM)
@@ -197,7 +167,7 @@ async def fetch_image(hass: HomeAssistant, url: str) -> bytes:
                 _check_url(url)
                 addrs = await _guard(hass, url)
                 connector = aiohttp.TCPConnector(
-                    resolver=_PinnedResolver(addrs) if addrs else None
+                    resolver=PinnedResolver(addrs) if addrs else None
                 )
                 async with (
                     aiohttp.ClientSession(connector=connector) as session,
