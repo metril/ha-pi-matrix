@@ -85,6 +85,7 @@ class FanReporting(TypedDict):
 
 class FanSettings(TypedDict):
     curve: NotRequired[list[CurvePoint]]
+    hysteresis_c: NotRequired[float]
     mode: NotRequired[FanMode]
 
 
