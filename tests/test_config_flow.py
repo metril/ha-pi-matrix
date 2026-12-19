@@ -194,6 +194,7 @@ async def test_reauth_replaces_token(hass: HomeAssistant, fake_pi):
     assert r["reason"] == "reauth_successful"
     assert entry.data["token"] == TOKEN
     assert entry.data["host"] == "127.0.0.1"
+    assert entry.data["proof_supported"] is False  # fresh pairing is the trust anchor
 
 
 async def test_reauth_different_unit(hass: HomeAssistant, fake_pi):

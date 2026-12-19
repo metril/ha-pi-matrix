@@ -413,24 +413,17 @@ async def test_select_refreshes_after_revision_reset(hass: HomeAssistant, fake_p
     ent = "select.matrix_playlist"
     n = len(calls(fake_pi, "GET", "/playlists"))
     await fake_pi.push({"type": "library", "data": {"revision": 50}})
-    await until(
-        hass,
-        lambda: (
-            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
-            or len(calls(fake_pi, "GET", "/playlists")) > n
-        ),
-    )
+    await hass.async_block_till_done()
+    # One jump per step: a second jump while the read is in flight would time it out.
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await until(hass, lambda: len(calls(fake_pi, "GET", "/playlists")) > n)
     await hass.async_block_till_done()
     # unit reboots: revision counter restarts low, with a new playlist
     fake_pi.playlists["r"] = {"id": "r", "name": "Ride", "items": []}
     await fake_pi.push({"type": "library", "data": {"revision": 3}})
-    await until(
-        hass,
-        lambda: (
-            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=62))
-            or "Ride" in hass.states.get(ent).attributes["options"]
-        ),
-    )
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=62))
+    await until(hass, lambda: "Ride" in hass.states.get(ent).attributes["options"])
 
 
 async def test_light_ignores_stale_cache_on_a_legacy_unit(hass: HomeAssistant, fake_pi):
