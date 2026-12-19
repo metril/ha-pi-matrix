@@ -28,7 +28,6 @@ from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
 from .entity import PiMatrixEntity, PiMatrixLwEntity
 
 PARALLEL_UPDATES = 0
-RPM_STEP = 50
 
 
 def fan_reading(data: Any, index: int) -> dict[str, Any] | None:
@@ -41,8 +40,7 @@ def _fan_rpm(index: int) -> Callable[[Any], StateType]:
     def fn(data: Any) -> StateType:
         reading = fan_reading(data, index)
         rpm = reading.get("rpm") if reading else None
-        # The tach jitters by a few tens of RPM; older units publish every tick.
-        return None if rpm is None else round(rpm / RPM_STEP) * RPM_STEP
+        return rpm
 
     return fn
 
