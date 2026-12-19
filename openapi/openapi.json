@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.54"
+    "version": "0.1.55"
   },
   "servers": [
     {
@@ -7814,7 +7814,7 @@
       },
       "StatsReporting": {
         "type": "object",
-        "description": "When a changed `stats` value is worth an event. A value publishes once it differs by at\nleast its delta from the last published one (hysteresis); every field also republishes\nafter `heartbeat_s`. Uptime alone never publishes.",
+        "description": "When a changed `stats` value is worth an event. Each field is gated on its own: it is\nupdated in the event once it differs by at least its delta from the value last published\n(hysteresis), so an event never carries jitter below a field's delta. After `heartbeat_s` an\nevent goes out with the previously published values and the current uptime; the heartbeat does\nnot refresh gated fields, since a drift under the delta is within tolerance by definition.\nUptime alone never publishes. `/state` always serves the latest sample.",
         "properties": {
           "disk_pct_delta": {
             "type": "number",
@@ -7825,7 +7825,7 @@
           "heartbeat_s": {
             "type": "integer",
             "format": "int32",
-            "description": "Seconds after which stats publish even if nothing moved, 30 to 3600.",
+            "description": "Seconds after which stats publish even if nothing moved, 30 to 3600. Refreshes uptime only; gated fields keep their published values.",
             "default": 300,
             "minimum": 0
           },
