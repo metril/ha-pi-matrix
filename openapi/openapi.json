@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.56"
+    "version": "0.1.57"
   },
   "servers": [
     {
@@ -7455,6 +7455,25 @@
           }
         }
       },
+      "SampleMethod": {
+        "type": "string",
+        "description": "How a zone's pixels collapse to one colour.",
+        "enum": [
+          "mean",
+          "vivid",
+          "dominant"
+        ]
+      },
+      "SampleRegion": {
+        "type": "string",
+        "description": "Which band of the panel the `scene` strip samples.",
+        "enum": [
+          "auto",
+          "bottom",
+          "lower_third",
+          "full"
+        ]
+      },
       "Settings": {
         "type": "object",
         "properties": {
@@ -7607,7 +7626,11 @@
                 "r": 255
               },
               "effect": "solid",
-              "on": false
+              "on": false,
+              "sample_method": "vivid",
+              "sample_region": "auto",
+              "saturation": 1.0,
+              "smoothing_ms": 200
             }
           },
           "telemetry": {
@@ -7883,6 +7906,28 @@
           "on": {
             "type": "boolean",
             "default": false
+          },
+          "sample_method": {
+            "$ref": "#/components/schemas/SampleMethod",
+            "default": "vivid"
+          },
+          "sample_region": {
+            "$ref": "#/components/schemas/SampleRegion",
+            "description": "Sampling band for effect `scene`.",
+            "default": "auto"
+          },
+          "saturation": {
+            "type": "number",
+            "format": "float",
+            "description": "Chroma scale, 0.0-2.0.",
+            "default": 1.0
+          },
+          "smoothing_ms": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Smoothing time constant in ms, 0-2000 (0 = off).",
+            "default": 200,
+            "minimum": 0
           }
         }
       },
