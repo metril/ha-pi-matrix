@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.53"
+    "version": "0.1.54"
   },
   "servers": [
     {
@@ -3590,6 +3590,12 @@
                 "temp_c": 70.0
               }
             ]
+          },
+          "hysteresis_c": {
+            "type": "number",
+            "format": "float",
+            "description": "Auto mode only: the speed falls only once the curve at this many degrees above the\ncurrent temperature is lower; rises are immediate. 0 to 10 degC, 0 turns it off.",
+            "default": 2.0
           },
           "mode": {
             "$ref": "#/components/schemas/FanMode",
@@ -7473,6 +7479,7 @@
                     "temp_c": 70.0
                   }
                 ],
+                "hysteresis_c": 2.0,
                 "mode": {
                   "mode": "auto"
                 }
@@ -7492,6 +7499,7 @@
                     "temp_c": 70.0
                   }
                 ],
+                "hysteresis_c": 2.0,
                 "mode": {
                   "mode": "auto"
                 }
