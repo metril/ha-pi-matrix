@@ -14,7 +14,6 @@ from custom_components.pi_matrix.api import PiMatrixError
 from custom_components.pi_matrix.living_window import (
     CALENDAR_EVERY,
     DEBOUNCE_S,
-    FORECAST_EVERY,
     FULL_EVERY,
     KEEPALIVE_EVERY,
     RIDE_END_READ_S,
@@ -39,10 +38,7 @@ from custom_components.pi_matrix.lw_blocks import (
     weather_block,
 )
 
-from .ha import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
+from .ha import CLOCK, MockConfigEntry, async_fire_time_changed
 from .test_controls import calls
 from .test_coordinator import fast_backoff, make_entry, until  # noqa: F401
 
@@ -53,6 +49,12 @@ NOW = datetime(2030, 6, 15, 12, 0, tzinfo=dt_util.UTC)
 
 def fire(hass, secs):
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=secs))
+
+
+def flush(hass, gap=5.0):
+    """Fire past a held change's gap and then its debounce."""
+    fire(hass, gap + 0.1)
+    fire(hass, gap + DEBOUNCE_S + 0.2)
 
 
 def wx_state(state="rainy", **attrs):
@@ -144,6 +146,18 @@ async def enable_disabled(hass, entry):
     await hass.async_block_till_done()
 
 
+async def catalog_loaded(hass, entry):
+    """The selects load the catalog in the background; wait for it."""
+    lw = entry.runtime_data.living_window
+    if lw is not None:
+        for _ in range(500):
+            if lw._catalog is not None or (lw.settings and not lw.enabled):
+                break
+            await asyncio.sleep(0.01)
+            await hass.async_block_till_done()
+        await hass.async_block_till_done()
+
+
 async def start(hass, fake_pi, options=None, api=2, enable=False, legacy=False):
     """Set up the entry; `legacy` makes the fake an older unit (no `settings_patch`)."""
     fake_pi.settings_patch = not legacy
@@ -153,8 +167,10 @@ async def start(hass, fake_pi, options=None, api=2, enable=False, legacy=False):
     hass.config_entries.async_update_entry(entry, options=options or {})
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+    await catalog_loaded(hass, entry)
     if enable:
         await enable_disabled(hass, entry)
+        await catalog_loaded(hass, entry)
     return entry
 
 
@@ -232,13 +248,13 @@ async def test_periodic_and_boot_id_pushes(hass: HomeAssistant, fake_pi, forecas
     entry = await start(hass, fake_pi, {"lw_weather": WX})
     await until(hass, lambda: len(calls(fake_pi, "PUT", "/lw/state")) == 1)
     n = len(forecasts)
-    fire(hass, FORECAST_EVERY.total_seconds() + 1)  # also past the 15 min mark
+    fire(hass, FULL_EVERY.total_seconds() + 1)  # the one refresh path: the full push
     await until(hass, lambda: len(forecasts) > n)
     await until(hass, lambda: len(calls(fake_pi, "PUT", "/lw/state")) == 2)
     # The refreshed forecast is unchanged, so nothing is re-sent.
     await settle(hass)
     assert calls(fake_pi, "PATCH", "/lw/state") == []
-    fire(hass, 2 * FULL_EVERY.total_seconds() + 5)
+    fire(hass, 3 * FULL_EVERY.total_seconds() + 5)
     await until(hass, lambda: len(calls(fake_pi, "PUT", "/lw/state")) == 3)
 
     # same boot_id on reconnect: no extra full push
@@ -1711,26 +1727,26 @@ async def test_printer_finish_then_unavailable_sends_null(hass: HomeAssistant, f
     assert put["state"] == "printing" and put["nozzle_c"] == 215.0
 
     set_printer(hass, "finish", progress=("100", {}))
-    fire(hass, DEBOUNCE_S + 0.1)
+    flush(hass)
     await until(hass, lambda: patches(fake_pi, "printer"))
     assert patches(fake_pi, "printer")[-1]["state"] == "finish"
 
     # Roughly four minutes later every entity goes unavailable: the block is cleared.
     for st in printer_states("unavailable").values():
         hass.states.async_set(st.entity_id, "unavailable")
-    fire(hass, DEBOUNCE_S + 0.1)
+    flush(hass)
     await until(hass, lambda: len(patches(fake_pi, "printer")) == 2)
     assert patches(fake_pi, "printer")[-1] is None
     # A repeated null is not sent again; idle between jobs is a null after a job.
     set_printer(hass, "idle")
-    fire(hass, DEBOUNCE_S + 0.1)
+    flush(hass)
     await settle(hass)
     assert len(patches(fake_pi, "printer")) == 2
     set_printer(hass)
-    fire(hass, DEBOUNCE_S + 0.1)
+    flush(hass)
     await until(hass, lambda: len(patches(fake_pi, "printer")) == 3)
     set_printer(hass, "idle")
-    fire(hass, DEBOUNCE_S + 0.1)
+    flush(hass)
     await until(hass, lambda: len(patches(fake_pi, "printer")) == 4)
     assert patches(fake_pi, "printer")[-1] is None
 
@@ -1744,12 +1760,12 @@ async def test_vacuum_forwards_and_clears(hass: HomeAssistant, fake_pi):
     put = calls(fake_pi, "PUT", "/lw/state")[0]["vacuum"]
     assert (put["state"], put["activity"]) == ("docked", "charging")
     hass.states.async_set("sensor.test_vac_status", "emptying_the_bin")
-    fire(hass, DEBOUNCE_S + 0.1)
+    flush(hass)
     await until(hass, lambda: patches(fake_pi, "vacuum"))
     assert patches(fake_pi, "vacuum")[-1]["activity"] == "emptying"
     hass.states.async_set("vacuum.test_vac", "unavailable")
     hass.states.async_set("sensor.test_vac_status", "unavailable")
-    fire(hass, DEBOUNCE_S + 0.1)
+    flush(hass)
     await until(hass, lambda: patches(fake_pi, "vacuum")[-1] is None)
     assert patches(fake_pi, "vacuum")[-1] is None
 
@@ -1786,19 +1802,19 @@ async def test_printer_thumbnail_put_and_revision(
 
     # Progress changes do not upload it again.
     set_printer(hass, progress=("63", {}))
-    fire(hass, DEBOUNCE_S + 0.1)
+    flush(hass)
     await until(hass, lambda: patches(fake_pi, "printer"))
     assert patches(fake_pi, "printer")[-1]["thumb_rev"] == 1 and ent.calls == 1
 
     # A new image: uploaded once, the revision follows.
     hass.states.async_set("image.test_pr_thumb", "2030-06-15T13:00:00+00:00")
-    fire(hass, DEBOUNCE_S + 0.1)
+    flush(hass)
     await until(hass, lambda: len(patches(fake_pi, "printer")) == 2)
     assert patches(fake_pi, "printer")[-1]["thumb_rev"] == 2 and ent.calls == 2
 
     # No job: no thumbnail is quoted.
     set_printer(hass, "idle")
-    fire(hass, DEBOUNCE_S + 0.1)
+    flush(hass)
     await until(hass, lambda: len(patches(fake_pi, "printer")) == 3)
     assert patches(fake_pi, "printer")[-1] is None and ent.calls == 2
 
@@ -2034,6 +2050,32 @@ async def test_ride_keepalive_every_4_s_while_active_and_est_ftp_sensor(
     assert len(patches(fake_pi, "ride")) == k
 
 
+async def test_ride_keepalive_on_every_4_s_tick_with_send_latency(
+    hass: HomeAssistant, fake_pi
+):
+    """The keepalive's own send must not make the next tick skip (the unit drops it at 10 s)."""
+    fake_pi.lw_settings["enabled"] = True
+    set_ride(hass)
+    entry = await start(hass, fake_pi, R_, legacy=True)
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    await settle(hass)
+    lw = entry.runtime_data.living_window
+    real = lw._client.patch_lw_state
+
+    async def slow(patch):
+        CLOCK[0] += 0.3  # a realistic send latency
+        return await real(patch)
+
+    lw._client.patch_lw_state = slow
+    n = len(patches(fake_pi, "ride"))
+    step = RIDE_KEEPALIVE_EVERY.total_seconds()
+    for i in range(1, 6):
+        fire(hass, step * i + 0.1)
+        await until(hass, lambda i=i: len(patches(fake_pi, "ride")) == n + i)
+        await settle(hass)
+    assert len(patches(fake_pi, "ride")) == n + 5
+
+
 async def test_ride_nothing_while_disabled(hass: HomeAssistant, fake_pi):
     fake_pi.lw_settings["enabled"] = False
     set_ride(hass)
@@ -2083,6 +2125,7 @@ async def test_ride_est_read_only_on_the_true_to_false_transition(
     set_ride(hass, "off")
     await start(hass, fake_pi, R_, legacy=True)
     await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    await settle(hass)
     base = len(calls(fake_pi, "GET", "/lw/state"))
     # Inactive PATCHes (finals changing) without a ride before them: no read-back.
     set_ride(hass, "off", final_calories=("500", {}))
@@ -2168,6 +2211,7 @@ async def test_unit_side_settings_change_is_picked_up(
     now = [1000.0]
     monkeypatch.setattr(lwmod, "_mono", lambda: now[0])
     entry = await start(hass, fake_pi, legacy=True)
+    await settle(hass)  # the first settings read has finished
     sw = "switch.matrix_living_window_enabled"
     assert hass.states.get(sw).state == "off"
     fake_pi.lw_settings["enabled"] = True  # changed on the unit

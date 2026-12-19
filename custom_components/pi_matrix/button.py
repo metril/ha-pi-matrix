@@ -35,6 +35,7 @@ class RebootButton(PiMatrixEntity, ButtonEntity):
     _attr_device_class = ButtonDeviceClass.RESTART
 
     _attr_entity_category = EntityCategory.CONFIG
+    _data_keys = frozenset()
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
         super().__init__(coordinator, "reboot")
@@ -45,6 +46,7 @@ class RebootButton(PiMatrixEntity, ButtonEntity):
 
 class ShutdownButton(PiMatrixEntity, ButtonEntity):
     _attr_entity_category = EntityCategory.CONFIG
+    _data_keys = frozenset()
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
         super().__init__(coordinator, "shutdown")

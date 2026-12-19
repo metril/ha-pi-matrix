@@ -15,13 +15,17 @@ from .api_models import Playlist
 from .const import CONF_LW_MEDIA_PLAYERS
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
 from .entity import LwEntity, PiMatrixEntity, PiMatrixLwEntity
-from .errors import invalid
+from .errors import ha_error, invalid
 
 if TYPE_CHECKING:
     from .living_window import LivingWindow
 
 PARALLEL_UPDATES = 1
-DEBOUNCE_S = 2.0
+# Older units bump the library revision on every info-page value push; a unit with
+# `settings_patch` does not (its page data patches are RAM-only).
+DEBOUNCE_S = 30.0
+DEBOUNCE_FAST_S = 2.0
+LW_TOGGLE_S = 2.0  # Living Window turned on or off: its playlists come and go
 
 
 async def async_setup_entry(
@@ -51,6 +55,7 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
         self._labels: dict[str, str] = {}  # playlist id -> option label
         self._revision: int | None = None
         self._loading = False
+        self._loaded = False  # options known (otherwise unavailable, not "unknown")
         self._timer: CALLBACK_TYPE | None = None
         self._lw_on: bool | None = None
 
@@ -60,18 +65,26 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        await self._refresh()
+        self.coordinator.config_entry.async_create_background_task(
+            self.hass, self._refresh(), "pi_matrix playlists"
+        )
 
     async def async_will_remove_from_hass(self) -> None:
         if self._timer:
             self._timer()
             self._timer = None
 
+    @property
+    def available(self) -> bool:
+        return super().available and self._loaded
+
     @callback
-    def _schedule(self) -> None:
+    def _schedule(self, delay: float | None = None) -> None:
         """Coalesce a burst of library events into one refresh."""
+        if delay is None:
+            delay = DEBOUNCE_FAST_S if self.coordinator.settings_patch else DEBOUNCE_S
         if self._timer is None:
-            self._timer = async_call_later(self.hass, DEBOUNCE_S, self._fire)
+            self._timer = async_call_later(self.hass, delay, self._fire)
 
     @callback
     def _fire(self, _now: datetime) -> None:
@@ -84,31 +97,34 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
         if self._loading:
             return
         self._loading = True
+        revision = self.coordinator.data["library_revision"]
+        lw_on = bool(self._lw and self._lw.enabled)
+        # Marked as seen now: updates while this read is in flight must not queue another.
+        self._revision, self._lw_on = revision, lw_on
         try:
-            revision = self.coordinator.data["library_revision"]
             try:
                 playlists = await self.coordinator.client.playlists()
             except PiMatrixError:
+                self._revision = self._lw_on = None
                 return  # retried on the next coordinator update
         finally:
             self._loading = False
-        lw_on = bool(self._lw and self._lw.enabled)
         extra: list[Playlist] = []
         if lw_on:
             try:
-                cat = await self.coordinator.client.lw_catalog()
+                assert self._lw is not None
+                cat = await self._lw.async_catalog()
                 extra = [
                     {"id": p["id"], "name": p["name"], "items": []}
                     for p in cat.get("playlists", [])
                 ]
             except PiMatrixError:
                 pass
-        self._lw_on = lw_on
         # Built-in lw-* playlists are only offered while Living Window is on.
         playlists = [p for p in playlists if lw_on or not p.get("builtin")]
         have = {p["id"] for p in playlists}
-        self._revision = revision
         self._labels = _labels(playlists + [p for p in extra if p["id"] not in have])
+        self._loaded = True
         self.async_write_ha_state()
         if self.coordinator.data["library_revision"] != revision:
             self._schedule()  # changed while loading
@@ -116,10 +132,12 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         lw_on = bool(self._lw and self._lw.enabled)
-        if (
-            self.coordinator.data["library_revision"] != self._revision
-            or lw_on != self._lw_on
-        ):
+        if lw_on != self._lw_on:
+            if self._timer:
+                self._timer()
+                self._timer = None
+            self._schedule(LW_TOGGLE_S)
+        elif self.coordinator.data["library_revision"] != self._revision:
             self._schedule()
         super()._handle_coordinator_update()
 
@@ -135,6 +153,8 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
         return self._labels.get(content["id"])
 
     async def async_select_option(self, option: str) -> None:
+        if not self._loaded:
+            raise ha_error("options_loading")
         pid = next((i for i, label in self._labels.items() if label == option), None)
         if pid is None:
             raise invalid("unknown_playlist", option=option)
@@ -169,6 +189,7 @@ class LwWorldSelect(_LwSelect, RestoreEntity):
         self._worlds: list[str] = []
         self._prev_mode = DEFAULT_ROTATION_MODE
         self._loading = False
+        self._loaded = False
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -176,7 +197,9 @@ class LwWorldSelect(_LwSelect, RestoreEntity):
             self._prev_mode = last.attributes.get("previous_mode") or self._prev_mode
         self._lw_note_mode()
         if self._lw.enabled:
-            await self._load()
+            self.coordinator.config_entry.async_create_background_task(
+                self.hass, self._load(), "pi_matrix lw worlds"
+            )
 
     def _lw_note_mode(self) -> None:
         mode = (self._lw.settings.get("rotation") or {}).get("mode")
@@ -186,13 +209,18 @@ class LwWorldSelect(_LwSelect, RestoreEntity):
     async def _load(self) -> None:
         self._loading = True
         try:
-            cat = await self.coordinator.client.lw_catalog()
+            cat = await self._lw.async_catalog()
             self._worlds = [w["id"] for w in cat.get("worlds", [])]
         except PiMatrixError:
             return
         finally:
             self._loading = False
+        self._loaded = True
         self.async_write_ha_state()
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._loaded
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -221,6 +249,8 @@ class LwWorldSelect(_LwSelect, RestoreEntity):
         return ROTATION
 
     async def async_select_option(self, option: str) -> None:
+        if not self._loaded:
+            raise ha_error("options_loading")
         if option not in self.options:
             raise invalid("unknown_world", option=option)
         rot = (
@@ -329,22 +359,30 @@ class LwLookSelect(_LwSelect):
         super().__init__(coordinator, "lw_gallery_look")
         self._looks: list[str] = []
         self._loading = False
+        self._loaded = False
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         if self._lw.enabled:
-            await self._load()
+            self.coordinator.config_entry.async_create_background_task(
+                self.hass, self._load(), "pi_matrix lw looks"
+            )
 
     async def _load(self) -> None:
         self._loading = True
         try:
-            cat = await self.coordinator.client.lw_catalog()
+            cat = await self._lw.async_catalog()
             self._looks = [x["id"] for x in cat.get("looks", [])]
         except PiMatrixError:
             return
         finally:
             self._loading = False
+        self._loaded = True
         self.async_write_ha_state()
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._loaded
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -364,6 +402,8 @@ class LwLookSelect(_LwSelect):
         return look if look in self._looks else None
 
     async def async_select_option(self, option: str) -> None:
+        if not self._loaded:
+            raise ha_error("options_loading")
         if option not in self._looks:
             raise invalid("unknown_look", option=option)
         await self._send(self._lw.async_patch_settings({"gallery": {"look": option}}))
