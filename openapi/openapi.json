@@ -2261,11 +2261,16 @@
         "operationId": "get_backup",
         "responses": {
           "200": {
-            "description": "Settings, library and persistent media. Never tokens, Wi-Fi or SSH keys.",
+            "description": "Streamed tar: manifest.json (settings, library, media list), then media/<id>.<png|gif>. Never tokens, Wi-Fi or SSH keys.",
             "content": {
-              "application/json": {
+              "application/x-tar": {
                 "schema": {
-                  "$ref": "#/components/schemas/Backup"
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
                 }
               }
             }
@@ -2399,10 +2404,16 @@
         ],
         "operationId": "restore",
         "requestBody": {
+          "description": "A tar from GET /system/backup, or a legacy (format 1) JSON backup; at most 80 MiB",
           "content": {
-            "application/json": {
+            "application/x-tar": {
               "schema": {
-                "$ref": "#/components/schemas/Backup"
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
               }
             }
           },
@@ -2422,7 +2433,7 @@
             }
           },
           "413": {
-            "description": "Over 96 MiB",
+            "description": "Over 80 MiB",
             "content": {
               "application/json": {
                 "schema": {
@@ -2857,56 +2868,6 @@
   },
   "components": {
     "schemas": {
-      "Backup": {
-        "type": "object",
-        "required": [
-          "format",
-          "app_version",
-          "settings",
-          "library",
-          "media"
-        ],
-        "properties": {
-          "app_version": {
-            "type": "string"
-          },
-          "format": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Always 1.",
-            "minimum": 0
-          },
-          "library": {
-            "$ref": "#/components/schemas/Library"
-          },
-          "media": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BackupMedia"
-            },
-            "description": "Persistent media only."
-          },
-          "settings": {
-            "$ref": "#/components/schemas/Settings"
-          }
-        }
-      },
-      "BackupMedia": {
-        "type": "object",
-        "required": [
-          "info",
-          "data_b64"
-        ],
-        "properties": {
-          "data_b64": {
-            "type": "string",
-            "description": "The stored file (PNG or GIF), base64."
-          },
-          "info": {
-            "$ref": "#/components/schemas/MediaInfo"
-          }
-        }
-      },
       "Capabilities": {
         "type": "object",
         "required": [
@@ -3759,25 +3720,6 @@
         "properties": {
           "target": {
             "$ref": "#/components/schemas/UpdateTarget"
-          }
-        }
-      },
-      "Library": {
-        "type": "object",
-        "properties": {
-          "pages": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Page"
-            },
-            "default": []
-          },
-          "playlists": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Playlist"
-            },
-            "default": []
           }
         }
       },
