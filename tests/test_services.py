@@ -48,7 +48,8 @@ async def img_server(socket_enabled, monkeypatch):
     async def guard(hass, url):
         # The test server is on loopback; anything else (redirect targets) is still checked.
         if not url.startswith(base):
-            await real(hass, url)
+            return await real(hass, url)
+        return None
 
     monkeypatch.setattr(services, "_guard", guard)
     yield base
@@ -246,3 +247,40 @@ async def test_fetch_refuses_name_resolving_to_loopback(hass, monkeypatch):
 
 async def test_guard_allows_private_lan_address(hass):
     await services._guard(hass, "http://192.168.1.20:8123/local/a.png")
+
+
+@pytest.mark.parametrize("ip", ["172.17.0.2", "172.30.32.1", "172.30.33.9"])
+async def test_guard_refuses_container_networks(hass, ip):
+    with pytest.raises(ServiceValidationError) as err:
+        await services._guard(hass, f"http://{ip}/a.png")
+    assert err.value.translation_key == "bad_redirect"
+
+
+async def test_guard_allows_other_172_lan(hass):
+    assert await services._guard(hass, "http://172.20.0.5/a.png") == ["172.20.0.5"]
+
+
+async def test_fetch_connects_to_the_vetted_address(hass, monkeypatch):
+    """A name that resolves again to loopback after the check is not followed."""
+    from aiohttp import web
+
+    async def img(_):
+        return web.Response(body=b"PNG", content_type="image/png")
+
+    app = web.Application()
+    app.router.add_get("/a.png", img)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", 0).start()
+    port = runner.addresses[0][1]
+
+    async def vet(_hass, url):
+        return ["127.0.0.1"]  # what the guard vetted for rebind.example
+
+    monkeypatch.setattr(services, "_guard", vet)
+    try:
+        # rebind.example does not resolve in DNS; only the pinned address can work.
+        data = await services.fetch_image(hass, f"http://rebind.example:{port}/a.png")
+    finally:
+        await runner.cleanup()
+    assert data == b"PNG"

@@ -49,6 +49,7 @@
       "cannot_connect": "Cannot reach the pi-matrix.",
       "invalid_code": "Wrong, malformed or expired code. Enter the 6 digits shown on the panels.",
       "too_many_attempts": "Too many attempts. Wait a while and try again.",
+      "host_not_verified": "That address did not prove it is this pi-matrix.",
       "invalid_host": "Enter a host name or IP address only, without a path or credentials."
     },
     "abort": {

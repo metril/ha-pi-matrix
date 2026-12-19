@@ -206,3 +206,51 @@ async def test_restart_with_changed_settings_protocol_reloads(
     await until(hass, lambda: entry.runtime_data.coordinator is not c)
     assert not entry.runtime_data.coordinator.settings_patch
     assert not entry.runtime_data.client.settings_patch
+
+
+async def test_restart_with_any_capability_change_reloads(hass: HomeAssistant, fake_pi):
+    fake_pi.state["boot_id"] = "boot-1"
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    fake_pi.api_version = 7  # settings_patch unchanged
+    fake_pi.state["boot_id"] = "boot-2"
+    await fake_pi.drop_ws()
+    await until(hass, lambda: entry.runtime_data.coordinator is not c)
+
+
+async def test_reconnect_to_host_failing_proof_withholds_token(
+    hass: HomeAssistant, fake_pi
+):
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    fake_pi.proof_token = "b" * 64
+    fake_pi.calls.clear()
+    await fake_pi.drop_ws()
+    await until(
+        hass, lambda: any(call[1] == "/auth/challenge" for call in fake_pi.calls)
+    )
+    await asyncio.sleep(0.05)
+    assert not c.connected
+    assert not [call for call in fake_pi.calls if call[1] == "/events"]
+
+
+async def test_set_key_while_unavailable_does_not_publish(hass: HomeAssistant, fake_pi):
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    c.last_update_success = False
+    seen = []
+    c.async_add_listener(lambda: seen.append(1))
+    c.async_set_key("panel", {"on": False})
+    assert not seen
+    assert c.data["panel"] == {"on": False}
+    assert not c.last_update_success
+
+
+async def test_malformed_ws_frames_are_skipped(hass: HomeAssistant, fake_pi):
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    for bad in ([1, 2], "x", {"no": "type"}, 5):
+        await fake_pi.push(bad)
+    await fake_pi.push({"type": "panel", "data": {"on": False}})
+    await until(hass, lambda: c.data["panel"] == {"on": False})
+    assert c.connected
