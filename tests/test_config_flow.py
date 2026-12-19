@@ -194,6 +194,7 @@ async def test_reauth_replaces_token(hass: HomeAssistant, fake_pi):
     assert r["reason"] == "reauth_successful"
     assert entry.data["token"] == TOKEN
     assert entry.data["host"] == "127.0.0.1"
+    assert entry.data["proof_supported"] is False  # fresh pairing is the trust anchor
 
 
 async def test_reauth_different_unit(hass: HomeAssistant, fake_pi):
@@ -349,3 +350,37 @@ async def test_host_with_a_path_is_rejected(hass: HomeAssistant, fake_pi):
     )
     assert r["errors"] == {"base": "invalid_host"}
     assert not fake_pi.calls
+
+
+async def test_reconfigure_refuses_unproven_host(hass: HomeAssistant, fake_pi):
+    fake_pi.proof_token = "b" * 64
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="unit-0001",
+        data={"host": "192.0.2.9", "port": 8080, "token": TOKEN},
+    )
+    entry.add_to_hass(hass)
+    r = await entry.start_reconfigure_flow(hass)
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {"host": fake_pi.host, "port": fake_pi.port}
+    )
+    assert r["type"] is FlowResultType.FORM
+    assert r["errors"] == {"base": "host_not_verified"}
+    assert entry.data["host"] == "192.0.2.9"
+
+
+async def test_user_flow_does_not_repoint_on_unproven_host(
+    hass: HomeAssistant, fake_pi
+):
+    fake_pi.proof_token = "b" * 64
+    entry = loaded_entry(hass)
+    r = await start_user(hass, fake_pi)
+    assert r["type"] is FlowResultType.ABORT
+    assert entry.data["host"] == "192.0.2.9"
+
+
+async def test_user_flow_repoints_on_proven_host(hass: HomeAssistant, fake_pi):
+    entry = loaded_entry(hass)
+    r = await start_user(hass, fake_pi)
+    assert r["type"] is FlowResultType.ABORT
+    assert entry.data["host"] == fake_pi.host

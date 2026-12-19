@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import AuthError, PiMatrixClient, PiMatrixError
+from .api import AuthError, PiMatrixClient, PiMatrixError, WrongHost
 from .api_models import Capabilities
 from .const import DOMAIN
 
@@ -50,6 +50,11 @@ class PiMatrixRuntime:
     client: PiMatrixClient
     info_pages: InfoPages | None = None
     living_window: LivingWindow | None = None
+
+
+def _stable(caps: Mapping[str, Any]) -> dict[str, Any]:
+    """Capabilities without the figures that change on their own (media usage)."""
+    return {k: v for k, v in dict(caps).items() if k != "media_used"}
 
 
 def _failed(err: Exception) -> UpdateFailed:
@@ -90,6 +95,10 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._reauth_started = False
         self._task: asyncio.Task | None = None
         self._full_listeners: list[Callable[[], None]] = []
+        # Own registry (the base class's `_listeners` is private): id -> (callback, keys).
+        self._subs: dict[int, tuple[CALLBACK_TYPE, frozenset[str] | None]] = {}
+        self._sub_seq = 0
+        self._wrong_since: float | None = None
 
     def async_add_full_listener(self, cb: Callable[[], None]) -> Callable[[], None]:
         """Call `cb` on every `full` event (first connect and each reconnect)."""
@@ -97,15 +106,29 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return lambda: self._full_listeners.remove(cb)
 
     @callback
+    def async_add_listener(
+        self, update_callback: CALLBACK_TYPE, context: Any = None
+    ) -> Callable[[], None]:
+        """Register a listener, keyed by `context` (a frozenset of state keys) or for all."""
+        self._sub_seq += 1
+        sid = self._sub_seq
+        self._subs[sid] = (
+            update_callback,
+            context if isinstance(context, frozenset) else None,
+        )
+
+        @callback
+        def remove() -> None:
+            self._subs.pop(sid, None)
+
+        return remove
+
+    @callback
     def async_update_listeners(self) -> None:
         """Notify the listeners whose keys changed (all of them after a `full` or an error)."""
         changed, self._changed = self._changed, None
-        for update_callback, context in list(self._listeners.values()):
-            if (
-                changed is None
-                or not isinstance(context, frozenset)
-                or context & changed
-            ):
+        for update_callback, keys in list(self._subs.values()):
+            if changed is None or keys is None or keys & changed:
                 try:
                     update_callback()
                 except Exception:
@@ -125,8 +148,13 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @callback
     def async_set_key(self, key: str, value: Any) -> None:
         """Store a reply (such as a PUT result) ahead of the push that follows it."""
-        if self.data is not None and self.data.get(key) != value:
-            self._publish({**self.data, key: value}, {key})
+        if self.data is None or self.data.get(key) == value:
+            return
+        if not self.last_update_success:
+            # Unavailable: keep the value for when the link returns, publish nothing.
+            self.data = {**self.data, key: value}
+            return
+        self._publish({**self.data, key: value}, {key})
 
     def apply(self, event: Mapping[str, Any]) -> None:
         """Merge one event into the state and notify the listeners of what changed."""
@@ -178,7 +206,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except PiMatrixError as err:
             _LOGGER.debug("Capabilities after restart unreadable: %s", err)
             return
-        if bool(dict(caps).get("settings_patch")) != self.settings_patch:
+        if _stable(caps) != _stable(self.capabilities):
             _LOGGER.info("Unit capabilities changed after a restart, reloading")
             self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
 
@@ -192,6 +220,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 async with contextlib.aclosing(self.client.events()) as stream:
                     async for event in stream:
                         if event["type"] == "full":
+                            self._wrong_since = None
                             step = 0
                             outage_start = None
                             reported = False
@@ -214,10 +243,19 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 _LOGGER.exception("Bad event from the Pi, reconnecting")
                 err = exc
             self.connected = False
+            await self.client.unpin()  # the next connection proves the host again
             err = err or PiMatrixError("event stream closed")
             now = time.monotonic()
             if outage_start is None:
                 outage_start = now
+            if isinstance(err, WrongHost):
+                self._wrong_since = self._wrong_since or now
+                if now - self._wrong_since >= OUTAGE_GRACE:
+                    self.auth_failed = True
+                    if self.setup_done:
+                        self.request_reauth()
+            else:
+                self._wrong_since = None
             if not reported and now - outage_start >= OUTAGE_GRACE:
                 reported = True
                 self.async_set_update_error(_failed(err))

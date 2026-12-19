@@ -12,9 +12,8 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import PiMatrixError, RateLimited
+from .api import PiMatrixError, PinnedResolver, RateLimited
 from .api_models import PageData
 from .const import DOMAIN
 from .coordinator import PiMatrixConfigEntry
@@ -94,11 +93,28 @@ def _check_url(url: str) -> None:
         raise invalid("image_scheme")
 
 
+# Docker's default bridge and the Home Assistant Supervisor's internal network.
+_INTERNAL_NETS = (
+    ipaddress.ip_network("172.17.0.0/16"),
+    ipaddress.ip_network("172.30.32.0/23"),
+)
+
+
 def _forbidden(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    """Loopback, link-local, unspecified and multicast addresses; private LAN ranges are fine."""
+    """Loopback, link-local, unspecified, multicast and container-internal addresses;
+    private LAN ranges are fine."""
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
-    return ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast
+    return (
+        ip.is_loopback
+        or ip.is_link_local
+        or ip.is_unspecified
+        or ip.is_multicast
+        or (
+            isinstance(ip, ipaddress.IPv4Address)
+            and any(ip in n for n in _INTERNAL_NETS)
+        )
+    )
 
 
 async def _resolve(hass: HomeAssistant, host: str) -> list[str]:
@@ -119,11 +135,11 @@ def _literal(host: str) -> str | None:
         return None
 
 
-async def _guard(hass: HomeAssistant, url: str) -> None:
+async def _guard(hass: HomeAssistant, url: str) -> list[str] | None:
     """Refuse a URL whose host is, or resolves to, an address that must not be fetched.
 
-    Runs on every hop, the first included. The check and the connection resolve separately,
-    so a hostile DNS server could still answer differently the second time.
+    Runs on every hop, the first included. Returns the vetted addresses; the caller connects
+    to exactly those, so a DNS answer that changes afterwards cannot bypass the check.
     """
     host = (urlsplit(url).hostname or "").strip("[]").rstrip(".")
     if not host or host.lower() == "localhost":
@@ -140,17 +156,23 @@ async def _guard(hass: HomeAssistant, url: str) -> None:
         bad = True
     if bad:
         raise invalid("bad_redirect")
+    return addrs
 
 
 async def fetch_image(hass: HomeAssistant, url: str) -> bytes:
     """Fetch an image over http(s): bounded size and time, safe redirects, image content only."""
-    session = async_get_clientsession(hass)
     try:
         async with asyncio.timeout(FETCH_TIMEOUT):
             for _hop in range(MAX_REDIRECTS + 1):
                 _check_url(url)
-                await _guard(hass, url)
-                async with session.get(url, allow_redirects=False) as resp:
+                addrs = await _guard(hass, url)
+                connector = aiohttp.TCPConnector(
+                    resolver=PinnedResolver(addrs) if addrs else None
+                )
+                async with (
+                    aiohttp.ClientSession(connector=connector) as session,
+                    session.get(url, allow_redirects=False) as resp,
+                ):
                     if resp.status in (301, 302, 303, 307, 308):
                         loc = resp.headers.get("Location")
                         if not loc:

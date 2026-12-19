@@ -45,6 +45,7 @@ class FakePi:
         self.settings_patch = True
         # False: a unit without `GET /auth/challenge` (404).
         self.challenge = True
+        self.auth_headers: list[str | None] = []  # the Authorization of every request
         # The token the unit proves it holds when challenged (None: it holds `token`).
         self.proof_token: str | None = None
         # The address the unit believes it was reached on (None: its real one).
@@ -161,8 +162,11 @@ class FakePi:
         elif request.can_read_body:
             body = await request.read()
         self.calls.append((method, path, body))
+        self.auth_headers.append(request.headers.get("Authorization"))
         if path == "/events":
             self.ws_attempts += 1
+        if path == "/auth/challenge" and not self.challenge:
+            return web.json_response({"error": "not found"}, status=404)
         if gate := self._gates.get(path):
             await gate.wait()
 
