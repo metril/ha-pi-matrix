@@ -1,5 +1,6 @@
 """Control entity tests against the fake Pi."""
 
+import asyncio
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -118,6 +119,7 @@ async def test_playlist_select(hass: HomeAssistant, fake_pi):
     }
     await setup(hass, fake_pi)
     ent = "select.matrix_playlist"
+    await until(hass, lambda: len(hass.states.get(ent).attributes["options"]) == 3)
     st = hass.states.get(ent)
     assert st.attributes["options"] == ["Day (a)", "Day (b)", "Night"]
     assert st.state == "Night"
@@ -126,7 +128,7 @@ async def test_playlist_select(hass: HomeAssistant, fake_pi):
     await until(
         hass,
         lambda: (
-            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
             or "New" in hass.states.get(ent).attributes["options"]
         ),
     )
@@ -142,6 +144,9 @@ async def test_playlist_select(hass: HomeAssistant, fake_pi):
 async def test_playlist_none_when_not_playlist(hass: HomeAssistant, fake_pi):
     fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
     await setup(hass, fake_pi)
+    await until(
+        hass, lambda: hass.states.get("select.matrix_playlist").state != "unavailable"
+    )
     assert hass.states.get("select.matrix_playlist").state == "unknown"
 
 
@@ -233,6 +238,12 @@ async def test_back_to_back_calls_both_stick(hass: HomeAssistant, fake_pi):
         "content": {"type": "blank"},
     }
     await setup(hass, fake_pi)
+    await until(
+        hass,
+        lambda: (
+            hass.states.get("select.matrix_playlist").attributes["options"] == ["Day"]
+        ),
+    )
     fake_pi.push_delay = 0.1
     await svc(hass, "select", "select_option", "select.matrix_playlist", option="Day")
     await svc(hass, "light", "turn_on", "light.matrix_panel", brightness=255)
@@ -245,6 +256,7 @@ async def test_back_to_back_calls_both_stick(hass: HomeAssistant, fake_pi):
 
 
 async def test_library_burst_coalesced(hass: HomeAssistant, fake_pi):
+    fake_pi.settings_patch = False  # an older unit: 30 s select debounce
     fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
     entry = await setup(hass, fake_pi)
     c = entry.runtime_data.coordinator
@@ -255,17 +267,67 @@ async def test_library_burst_coalesced(hass: HomeAssistant, fake_pi):
             writes.append(e) if e.data["entity_id"] == "image.matrix_preview" else None
         ),
     )
+    await until(hass, lambda: calls(fake_pi, "GET", "/playlists"))
+    for _ in range(5):  # let the other first reads (info pages) land
+        await asyncio.sleep(0.02)
+        await hass.async_block_till_done()
     n = len(calls(fake_pi, "GET", "/playlists"))
     for rev in range(2, 12):
         await fake_pi.push({"type": "library", "data": {"revision": rev}})
     await until(hass, lambda: c.data["library_revision"] == 11)
     assert len(calls(fake_pi, "GET", "/playlists")) == n  # debounced
     assert not writes
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=16))
+    await until(hass, lambda: len(writes) == 1)  # image throttled to 15 s
+    assert len(calls(fake_pi, "GET", "/playlists")) == n
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
     await until(hass, lambda: len(calls(fake_pi, "GET", "/playlists")) == n + 1)
-    assert not writes  # image throttled to 15 s
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=20))
-    await until(hass, lambda: len(writes) == 1)
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(("patch_caps", "wait"), [(True, 3), (False, 31)])
+async def test_playlist_select_debounce_by_unit_capability(
+    hass: HomeAssistant, fake_pi, patch_caps, wait
+):
+    fake_pi.settings_patch = patch_caps
+    fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
+    entry = await setup(hass, fake_pi)
+    await until(hass, lambda: calls(fake_pi, "GET", "/playlists"))
+    for _ in range(5):  # let the other first reads (info pages) land
+        await asyncio.sleep(0.02)
+        await hass.async_block_till_done()
+    n = len(calls(fake_pi, "GET", "/playlists"))
+    await fake_pi.push({"type": "library", "data": {"revision": 50}})
+    c = entry.runtime_data.coordinator
+    await until(hass, lambda: c.data["library_revision"] == 50)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))
+    await hass.async_block_till_done()
+    assert len(calls(fake_pi, "GET", "/playlists")) == n
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=wait))
+    await until(hass, lambda: len(calls(fake_pi, "GET", "/playlists")) == n + 1)
+
+
+async def test_playlist_select_unavailable_until_options_load(
+    hass: HomeAssistant, fake_pi
+):
+    fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
+    gate = fake_pi.hold("/playlists")
+    entry = await setup(hass, fake_pi)
+    await until(hass, lambda: calls(fake_pi, "GET", "/playlists"))
+    assert hass.states.get("select.matrix_playlist").state == "unavailable"
+    ent = next(
+        e
+        for e in hass.data["select"].entities
+        if e.entity_id == "select.matrix_playlist"
+    )
+    with pytest.raises(HomeAssistantError) as err:
+        await ent.async_select_option("Day")
+    assert err.value.translation_key == "options_loading"
+    gate.set()
+    await until(
+        hass, lambda: hass.states.get("select.matrix_playlist").state != "unavailable"
+    )
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 
@@ -300,7 +362,7 @@ async def test_select_refreshes_after_revision_reset(hass: HomeAssistant, fake_p
     await until(
         hass,
         lambda: (
-            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
             or len(calls(fake_pi, "GET", "/playlists")) > n
         ),
     )
@@ -311,7 +373,7 @@ async def test_select_refreshes_after_revision_reset(hass: HomeAssistant, fake_p
     await until(
         hass,
         lambda: (
-            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=62))
             or "Ride" in hass.states.get(ent).attributes["options"]
         ),
     )

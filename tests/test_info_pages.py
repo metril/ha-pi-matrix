@@ -85,19 +85,113 @@ async def test_state_change_patch(hass, fake_pi):
     assert len(patches(fake_pi, "ha_sensor_a")) == 1
 
 
-async def test_rate_limit(hass, fake_pi):
+async def burst(hass, fake_pi, on_screen):
     hass.states.async_set("sensor.a", "0", {"friendly_name": "T"})
-    await start(hass, fake_pi, ["sensor.a"])
+    hass.states.async_set("sensor.b", "0", {"friendly_name": "T"})
+    entry = await start(hass, fake_pi, ["sensor.a", "sensor.b"])
     await until(hass, lambda: "ha" in fake_pi.playlists)
+    c = entry.runtime_data.coordinator
+    c.async_set_key("display", {"page": on_screen, "queued": 0})
     for i in range(1, 11):
         hass.states.async_set("sensor.a", str(i), {"friendly_name": "T"})
     await until(hass, lambda: len(patches(fake_pi, "ha_sensor_a")) >= 1)
-    fire(hass)
+    return c
+
+
+async def test_on_screen_page_floor_5s(hass, fake_pi):
+    await burst(hass, fake_pi, "ha_sensor_a")
+    fire(hass, 6)
     await until(hass, lambda: len(patches(fake_pi, "ha_sensor_a")) == 2)
     assert patches(fake_pi, "ha_sensor_a")[-1] == {"value": "10"}
-    fire(hass)
+    fire(hass, 12)
     await hass.async_block_till_done()
     assert len(patches(fake_pi, "ha_sensor_a")) == 2
+
+
+async def test_off_screen_page_coalesced_30s(hass, fake_pi):
+    await burst(hass, fake_pi, "ha_sensor_b")
+    fire(hass, 6)
+    await hass.async_block_till_done()
+    assert len(patches(fake_pi, "ha_sensor_a")) == 1
+    fire(hass, 31)
+    await until(hass, lambda: len(patches(fake_pi, "ha_sensor_a")) == 2)
+    assert patches(fake_pi, "ha_sensor_a")[-1] == {"value": "10"}
+
+
+async def test_held_value_sent_when_page_comes_on_screen(hass, fake_pi):
+    c = await burst(hass, fake_pi, "ha_sensor_b")
+    assert len(patches(fake_pi, "ha_sensor_a")) == 1
+    c.async_set_key("display", {"page": "ha_sensor_a", "queued": 0})
+    await until(hass, lambda: len(patches(fake_pi, "ha_sensor_a")) == 2)
+    assert patches(fake_pi, "ha_sensor_a")[-1] == {"value": "10"}
+
+
+async def off_screen_sent(hass, fake_pi):
+    """Page a sent once while b is on screen: its 30 s off-screen cooldown is armed."""
+    hass.states.async_set("sensor.a", "0", {"friendly_name": "T"})
+    hass.states.async_set("sensor.b", "0", {"friendly_name": "T"})
+    entry = await start(hass, fake_pi, ["sensor.a", "sensor.b"])
+    await until(hass, lambda: "ha" in fake_pi.playlists)
+    c = entry.runtime_data.coordinator
+    c.async_set_key("display", {"page": "ha_sensor_b", "queued": 0})
+    hass.states.async_set("sensor.a", "1", {"friendly_name": "T"})
+    await until(hass, lambda: len(patches(fake_pi, "ha_sensor_a")) == 1)
+    return c
+
+
+async def test_cooldown_cut_when_page_comes_on_screen_with_nothing_held(hass, fake_pi):
+    c = await off_screen_sent(hass, fake_pi)
+    fire(hass, 2)
+    c.async_set_key("display", {"page": "ha_sensor_a", "queued": 0})
+    hass.states.async_set("sensor.a", "2", {"friendly_name": "T"})
+    await hass.async_block_till_done()
+    assert len(patches(fake_pi, "ha_sensor_a")) == 1  # held for the 5 s floor
+    fire(hass, 3.5)  # 5.5 s after the send, far short of the 30 s
+    await until(hass, lambda: len(patches(fake_pi, "ha_sensor_a")) == 2)
+    assert patches(fake_pi, "ha_sensor_a")[-1] == {"value": "2"}
+
+
+async def test_on_screen_value_sent_at_once_when_floor_has_passed(hass, fake_pi):
+    c = await off_screen_sent(hass, fake_pi)
+    fire(hass, 6)
+    c.data["display"] = {"page": "ha_sensor_a", "queued": 0}  # no listener wake-up
+    hass.states.async_set("sensor.a", "2", {"friendly_name": "T"})
+    await until(hass, lambda: len(patches(fake_pi, "ha_sensor_a")) == 2)
+    assert patches(fake_pi, "ha_sensor_a")[-1] == {"value": "2"}
+
+
+async def test_preview_refreshes_after_on_screen_value_push(hass, fake_pi):
+    hass.states.async_set("sensor.a", "0", {"friendly_name": "T"})
+    entry = await start(hass, fake_pi, ["sensor.a"])
+    await until(hass, lambda: "ha" in fake_pi.playlists)
+    c = entry.runtime_data.coordinator
+    c.async_set_key("display", {"page": "ha_sensor_a", "queued": 0})
+    fire(hass, 16)
+    await hass.async_block_till_done()
+    ent = hass.states.get("image.matrix_preview")
+    before = ent.state
+    hass.states.async_set("sensor.a", "5", {"friendly_name": "T"})
+    await until(hass, lambda: len(patches(fake_pi, "ha_sensor_a")) == 1)
+    await hass.async_block_till_done()
+    assert hass.states.get("image.matrix_preview").state == before  # throttled
+    fire(hass, 16)
+    await until(hass, lambda: hass.states.get("image.matrix_preview").state != before)
+
+
+async def test_reconcile_patches_when_only_value_differs(hass, fake_pi):
+    hass.states.async_set("sensor.a", "1", {"friendly_name": "T"})
+    hass.states.async_set("sensor.b", "1", {"friendly_name": "T"})
+    await start(hass, fake_pi, ["sensor.a", "sensor.b"])
+    await until(hass, lambda: len(fake_pi.pages) == 2)
+    fake_pi.pages["ha_sensor_a"]["value"] = "stale"
+    fake_pi.pages["ha_sensor_b"]["label"] = "old"
+    fake_pi.calls.clear()
+    await fake_pi.drop_ws()
+    await until(hass, lambda: fake_pi.pages["ha_sensor_b"]["label"] == "T")
+    assert fake_pi.pages["ha_sensor_a"]["value"] == "1"
+    assert calls(fake_pi, "PUT", "/pages/ha_sensor_b")
+    assert not calls(fake_pi, "PUT", "/pages/ha_sensor_a")
+    assert calls(fake_pi, "PATCH", "/pages/ha_sensor_a/data") == [{"value": "1"}]
 
 
 async def test_label_change_puts_page(hass, fake_pi):

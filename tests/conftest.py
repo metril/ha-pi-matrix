@@ -3,10 +3,12 @@
 import pytest
 import pytest_asyncio
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.util import dt as dt_util
 
 from custom_components.pi_matrix.const import DOMAIN
 
 from .fake_pi import FakePi
+from .ha import CLOCK, T0
 
 
 @pytest.fixture(autouse=True)
@@ -20,6 +22,19 @@ def auto_enable(request, socket_enabled):
         request.getfixturevalue("enable_custom_integrations")
     except pytest.FixtureLookupError:
         pass
+
+
+@pytest.fixture(autouse=True)
+def mono_clock(monkeypatch):
+    """Drive the forwarder's rate limits from fired time jumps instead of the wall clock."""
+    CLOCK[0] = 1000.0
+    T0[0] = dt_util.utcnow()
+    monkeypatch.setattr(
+        "custom_components.pi_matrix.living_window._mono", lambda: CLOCK[0]
+    )
+    monkeypatch.setattr(
+        "custom_components.pi_matrix.info_pages._mono", lambda: CLOCK[0]
+    )
 
 
 @pytest_asyncio.fixture

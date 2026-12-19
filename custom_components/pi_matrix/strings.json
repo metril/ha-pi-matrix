@@ -819,6 +819,9 @@
     "notification_queue_full": {
       "message": "The notification queue is full."
     },
+    "options_loading": {
+      "message": "The options are still loading. Try again in a moment."
+    },
     "unknown_playlist": {
       "message": "Unknown playlist: {option}"
     },

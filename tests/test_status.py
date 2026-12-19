@@ -282,7 +282,7 @@ async def test_time_source_sensor(hass: HomeAssistant, fake_pi):
     await fake_pi.push({"type": "full", "data": fake_pi.state})
     await until(hass, lambda: hass.states.get(eid).state == "ptp")
     a = hass.states.get(eid).attributes
-    assert a["ptp_state"] == "ptp" and a["offset_ns"] == -120
+    assert a["ptp_state"] == "ptp" and "offset_ns" not in a
     assert a["gm_identity"] == "aa.bb" and a["port_state"] == "slave"
     fake_pi.state["time"] = {
         "source": "ntp",

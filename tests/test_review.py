@@ -110,6 +110,7 @@ async def test_world_select_does_not_clobber_rotation(
         "rotation": {"mode": "daily_shuffle", "pool": ["lakeside"]},
     }
     await start(hass, fake_pi, {}, legacy=legacy)
+    await settle(hass)  # the first settings read has finished
     eid = lw_entity(hass, "select", "lw_world")
     # Edited on the unit after Home Assistant last looked: the cache is stale.
     fake_pi.lw_settings["rotation"]["pool"] = ["harbor", "lakeside"]

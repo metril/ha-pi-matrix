@@ -474,6 +474,11 @@ def _temp(state: State | None, default_unit: str) -> float | None:
     )
 
 
+def _whole(value: float | None) -> int | None:
+    """Whole degrees: tenths only make the block change (and PATCH) more often."""
+    return None if value is None else round(value)
+
+
 def printer_block(
     state: State | None,
     stage: State | None,
@@ -499,8 +504,8 @@ def printer_block(
         "eta_s": _minutes_to(remaining, "s"),
         "layer": _number(layer),
         "layers": _number(layers),
-        "nozzle_c": _temp(nozzle, default_temp),
-        "bed_c": _temp(bed, default_temp),
+        "nozzle_c": _whole(_temp(nozzle, default_temp)),
+        "bed_c": _whole(_temp(bed, default_temp)),
         "stage": _text(stage),
         "error": _ok_text(error),
     }
