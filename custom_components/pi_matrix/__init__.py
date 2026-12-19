@@ -55,7 +55,9 @@ PLATFORMS: list[Platform] = [
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
-def _client(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> PiMatrixClient:
+def _client(
+    hass: HomeAssistant, entry: PiMatrixConfigEntry, remember_proof: bool = True
+) -> PiMatrixClient:
     session = async_get_clientsession(hass)
 
     @callback
@@ -72,7 +74,7 @@ def _client(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> PiMatrixClient:
         entry.data[CONF_TOKEN],
         resolver=hass.data.get(DATA_RESOLVER),  # the one the shared session uses (mDNS)
         proof_supported=bool(entry.data.get(CONF_PROOF_SUPPORTED)),
-        on_proof_supported=remember,
+        on_proof_supported=remember if remember_proof else None,
     )
 
 
@@ -162,7 +164,7 @@ def _check_lw_api(
 async def async_remove_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> None:
     created = await async_load_created(hass, entry.entry_id)
     try:
-        client = _client(hass, entry)
+        client = _client(hass, entry, remember_proof=False)  # the entry is going away
     except PiMatrixError:
         client = None
     if client is not None:

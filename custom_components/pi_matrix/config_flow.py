@@ -58,6 +58,7 @@ from .const import (
     CONF_LW_UPS,
     CONF_LW_WEATHER,
     CONF_LW_WINDOWS,
+    CONF_PROOF_SUPPORTED,
     DEFAULT_PORT,
     DOMAIN,
     MAX_IMAGE_HOSTS,
@@ -708,7 +709,8 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _finish(self, token: str) -> ConfigFlowResult:
         if self.source == "reauth":
             return self.async_update_reload_and_abort(
-                self._get_reauth_entry(), data_updates={CONF_TOKEN: token}
+                self._get_reauth_entry(),
+                data_updates={CONF_TOKEN: token, CONF_PROOF_SUPPORTED: False},
             )
         return self.async_create_entry(
             title=self._title,

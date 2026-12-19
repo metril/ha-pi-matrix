@@ -461,3 +461,54 @@ async def test_restart_with_only_media_usage_change_keeps_entry(hass, fake_pi):
     )
     await hass.async_block_till_done()
     assert entry.runtime_data.coordinator is c
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+async def test_challenge_non_200_is_an_outage_not_a_wrong_host(hass, fake_pi, status):
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    from custom_components.pi_matrix.api import CannotConnect, PiMatrixClient, WrongHost
+
+    fake_pi.fail_next("/auth/challenge", status, {})
+    client = PiMatrixClient(
+        async_get_clientsession(hass), fake_pi.host, fake_pi.port, TOKEN
+    )
+    try:
+        with pytest.raises(CannotConnect) as err:
+            await client.capabilities()
+        assert not isinstance(err.value, WrongHost)
+        assert client.pinned is None
+        await client.capabilities()  # the retry proves and works
+    finally:
+        await client.close()
+
+
+async def test_retired_session_closes_only_when_idle_and_closed_client_refuses(
+    hass, fake_pi
+):
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    from custom_components.pi_matrix.api import CannotConnect, PiMatrixClient
+
+    client = PiMatrixClient(
+        async_get_clientsession(hass), fake_pi.host, fake_pi.port, TOKEN
+    )
+    session = await client._lease()
+    await client.unpin()  # retired while a request is in flight
+    await client._close_retired()
+    assert not session.closed
+    await client._release(session)
+    assert session.closed
+    await client.capabilities()  # re-proves on a new session
+    assert client.pinned
+    await client.close()
+    with pytest.raises(CannotConnect):
+        await client.capabilities()
+
+
+async def test_removal_client_does_not_touch_the_entry(hass, fake_pi):
+    from custom_components.pi_matrix import _client
+
+    entry = make_entry(hass, port=fake_pi.port)
+    assert _client(hass, entry, remember_proof=False)._on_proof_supported is None
+    assert _client(hass, entry)._on_proof_supported is not None
