@@ -95,6 +95,7 @@ SENSORS: tuple[PiMatrixSensorDescription, ...] = (
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
         value_fn=_stat("temp_c", 1),
     ),
     PiMatrixSensorDescription(
@@ -134,7 +135,7 @@ SENSORS: tuple[PiMatrixSensorDescription, ...] = (
         translation_key="disk",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=_stat("disk_used_pct", 1),
+        value_fn=_stat("disk_used_pct", 2),
     ),
     PiMatrixSensorDescription(
         key="power_limit",
