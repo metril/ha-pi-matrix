@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.51"
+    "version": "0.1.52"
   },
   "servers": [
     {
@@ -1284,10 +1284,62 @@
       }
     },
     "/pages/{id}": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "One page with its current live data (a page list can be a revision behind live values).",
+        "operationId": "get_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
       "put": {
         "tags": [
           "library"
         ],
+        "summary": "Creates or replaces a page. Live data (text, value, percent, points) pushed by\n`PATCH /pages/{id}/data` is kept in memory only. If the body's data fields equal the last\nsaved ones (a client echoing what it loaded), the page keeps its current live data, so a\nstale copy cannot overwrite a newer value. A body whose data differs from the saved data\nis taken as an edit and replaces the live data.",
         "operationId": "put_page",
         "parameters": [
           {

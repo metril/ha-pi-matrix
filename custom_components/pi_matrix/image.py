@@ -29,7 +29,7 @@ class PreviewImage(PiMatrixEntity, ImageEntity):
     """PNG of the panel; refetched only after a display or panel change."""
 
     _attr_content_type = "image/png"
-    _data_keys = frozenset({"display", "panel", "library_revision"})
+    _data_keys = frozenset({"display", "panel", "library_revision", "info_value"})
 
     def __init__(self, hass: HomeAssistant, coordinator: PiMatrixCoordinator) -> None:
         PiMatrixEntity.__init__(self, coordinator, "preview")
@@ -37,6 +37,7 @@ class PreviewImage(PiMatrixEntity, ImageEntity):
         self._seen: tuple[Any, Any] = self._signature()
         self._library = (self.coordinator.data or {}).get("library_revision")
         self._page = self._page_now()
+        self._info_rev = self._info_now()
         self._timer: CALLBACK_TYPE | None = None
         self._attr_image_last_updated: datetime | None = dt_util.utcnow()
 
@@ -55,8 +56,13 @@ class PreviewImage(PiMatrixEntity, ImageEntity):
         self._timer = None
         self._library = (self.coordinator.data or {}).get("library_revision")
         self._page = self._page_now()
+        self._info_rev = self._info_now()
         self._invalidate()
         self.async_write_ha_state()
+
+    def _info_now(self) -> int:
+        pages = getattr(self.coordinator.config_entry.runtime_data, "info_pages", None)
+        return pages.value_rev if pages is not None else 0
 
     def _page_now(self) -> Any:
         return ((self.coordinator.data or {}).get("display") or {}).get("page")
@@ -76,8 +82,9 @@ class PreviewImage(PiMatrixEntity, ImageEntity):
         elif self._timer is None and (
             (self.coordinator.data or {}).get("library_revision") != self._library
             or self._page_now() != self._page
+            or self._info_now() != self._info_rev
         ):
-            # Library changes and plain page flips are throttled.
+            # Library changes, info value pushes and plain page flips are throttled.
             self._timer = async_call_later(
                 self.hass, LIBRARY_REFRESH_S, self._library_due
             )

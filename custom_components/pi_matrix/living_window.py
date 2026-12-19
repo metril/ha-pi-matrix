@@ -85,7 +85,8 @@ KEEPALIVE_EVERY = timedelta(seconds=60)
 KEEPALIVE_BLOCKS = ("energy", "house", "ambient")
 # The unit drops the ride block after 10 s, so it is refreshed every 4 s while a ride is on.
 RIDE_KEEPALIVE_EVERY = timedelta(seconds=4)
-# A ride block sent this recently already refreshed the unit's timeout.
+# A ride block sent by a state change (not a keepalive) this recently already refreshed the
+# unit's timeout. Keepalive sends never count: they would make the next tick skip (8 s gaps).
 RIDE_FRESH_S = 4.0
 # The FTP estimate is read back every 15th keepalive (a minute) during a ride, and 2 s after it ends.
 RIDE_EST_EVERY = 15
@@ -1057,7 +1058,8 @@ class LivingWindow:
                 return
             self._last_sent.update(patch)
             if "ride" in patch:
-                self._ride_sent_at = _mono()
+                if not keepalive:
+                    self._ride_sent_at = _mono()
                 ride = patch["ride"]
                 was = self._ride_sent_active
                 self._ride_sent_active = None if ride is None else ride.get("active")

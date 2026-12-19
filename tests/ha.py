@@ -16,14 +16,16 @@ except ImportError:  # pragma: no cover - the minimum-HA CI job
     )
 
 # The integration's monotonic clock under test (see the `mono_clock` fixture): it moves
-# with every fired time jump, so rate limits behave as they would in real time.
+# at the time HA fires (an absolute target, not summed deltas), so `_mono` gates line up
+# with timer time.
 CLOCK = [1000.0]
+T0: list[datetime] = [dt_util.utcnow()]
 
 
 def async_fire_time_changed(hass, datetime_: datetime | None = None, fire_all=False):
     if datetime_ is not None:
-        CLOCK[0] += max(0.0, (datetime_ - dt_util.utcnow()).total_seconds())
+        CLOCK[0] = max(CLOCK[0], 1000.0 + (datetime_ - T0[0]).total_seconds())
     return _fire(hass, datetime_, fire_all)
 
 
-__all__ = ["CLOCK", "MockConfigEntry", "async_fire_time_changed"]
+__all__ = ["CLOCK", "T0", "MockConfigEntry", "async_fire_time_changed"]
