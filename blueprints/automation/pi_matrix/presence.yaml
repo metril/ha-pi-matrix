@@ -1,4 +1,6 @@
 blueprint:
+  homeassistant:
+    min_version: 2024.10.0
   name: pi-matrix - turn off when nobody is home
   author: metril
   description: >-
@@ -6,6 +8,15 @@ blueprint:
     has been off for a while, and restores them when presence returns. The
     state before leaving is saved in a scene, so a light that was already off
     stays off.
+
+
+    A sensor that is unavailable or unknown never turns the lights off, so a
+    sensor stuck unavailable keeps them on (fail-safe).
+
+
+    Home Assistant restarting while you are away: the lights turn off after
+    the delay again, but the saved state is lost, so a light you had switched
+    off by hand before leaving may come back on when you return.
   domain: automation
   source_url: https://github.com/metril/pi-matrix/blob/main/blueprints/automation/pi_matrix/presence.yaml
   input:
@@ -51,44 +62,66 @@ variables:
   presence: !input presence
   off_delay: !input off_delay
   scene_id: "pi_matrix_presence_{{ this.entity_id.split('.')[1] }}"
+  scene_entity: "scene.pi_matrix_presence_{{ this.entity_id.split('.')[1] }}"
+  secs: >-
+    {% set d = off_delay %}
+    {{ (d.get('days', 0) * 86400 + d.get('hours', 0) * 3600
+        + d.get('minutes', 0) * 60 + d.get('seconds', 0))
+       if d is mapping else as_timedelta(d).total_seconds() }}
 
 triggers:
   - trigger: state
     id: away
     entity_id: !input presence
     to: "off"
+    not_from: [unavailable, unknown]
     for: !input off_delay
   - trigger: state
     id: home
     entity_id: !input presence
     to: "on"
+    not_from: [unavailable, unknown]
+  - trigger: homeassistant
+    id: restart
+    event: start
 
 conditions: []
 
 actions:
+  - if:
+      - condition: trigger
+        id: restart
+    then:
+      - delay: !input off_delay
   - choose:
       - alias: Away
         conditions:
           - condition: trigger
-            id: away
+            id: [away, restart]
           - alias: Every sensor has been off for the whole delay
             condition: template
             value_template: >-
-              {% set d = off_delay %}
-              {% set secs = (
-                   d.get('days', 0) * 86400 + d.get('hours', 0) * 3600
-                   + d.get('minutes', 0) * 60 + d.get('seconds', 0)
-                 ) if d is mapping else as_timedelta(d).total_seconds() %}
               {% set s = expand(presence) %}
               {{ s | length == presence | length
                  and s | rejectattr('state', 'eq', 'off') | list | length == 0
                  and s | selectattr('last_changed', 'le',
-                       now() - timedelta(seconds=secs)) | list | length == s | length }}
+                       now() - timedelta(seconds=secs - 1)) | list | length
+                     == s | length }}
         sequence:
-          - action: scene.create
-            data:
-              scene_id: "{{ scene_id }}"
-              snapshot_entities: !input targets
+          # Keep the first snapshot; after a restart it is lost, and snapshotting
+          # lights that are already off would keep them off on return.
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ states[scene_entity] is none
+                     and not (trigger.id == 'restart'
+                              and expand(targets) | rejectattr('state', 'eq', 'off')
+                                  | list | length == 0) }}
+            then:
+              - action: scene.create
+                data:
+                  scene_id: "{{ scene_id }}"
+                  snapshot_entities: !input targets
           - action: light.turn_off
             target:
               entity_id: !input targets
@@ -97,20 +130,32 @@ actions:
           - condition: trigger
             id: home
           - condition: template
-            value_template: "{{ states['scene.' ~ scene_id] is not none }}"
+            value_template: "{{ states[scene_entity] is not none }}"
         sequence:
           - action: scene.turn_on
             target:
-              entity_id: "scene.{{ scene_id }}"
+              entity_id: "{{ scene_entity }}"
           - action: scene.delete
             target:
-              entity_id: "scene.{{ scene_id }}"
-      - alias: Home, no saved state
+              entity_id: "{{ scene_entity }}"
+      - alias: Home after an away with no saved state
         conditions:
           - condition: trigger
             id: home
           - condition: template
             value_template: "{{ turn_on_without_snapshot }}"
+          - condition: template
+            value_template: >-
+              {% set t = now() - timedelta(seconds=secs - 1) %}
+              {% set o = expand(presence | reject('eq', trigger.entity_id) | list) %}
+              {{ trigger.from_state.state == 'off'
+                 and trigger.from_state.last_changed <= t
+                 and o | length == presence | length - 1
+                 and o | rejectattr('state', 'eq', 'off') | list | length == 0
+                 and o | selectattr('last_changed', 'le', t) | list | length
+                     == o | length
+                 and expand(targets) | rejectattr('state', 'eq', 'off')
+                     | list | length == 0 }}
         sequence:
           - action: light.turn_on
             target:
