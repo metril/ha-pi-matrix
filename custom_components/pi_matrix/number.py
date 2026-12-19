@@ -75,8 +75,12 @@ class StripSaturationNumber(PiMatrixEntity, NumberEntity):
         super().__init__(coordinator, "strip_saturation")
 
     @property
+    def available(self) -> bool:
+        return super().available and "saturation" in self.coordinator.data["strip"]
+
+    @property
     def native_value(self) -> float | None:
-        return self.coordinator.data["strip"].get("saturation", 1.0)
+        return self.coordinator.data["strip"].get("saturation")
 
     async def async_set_native_value(self, value: float) -> None:
         await self._patch("strip", {"saturation": float(value)})
@@ -97,8 +101,12 @@ class StripSmoothingNumber(PiMatrixEntity, NumberEntity):
         super().__init__(coordinator, "strip_smoothing")
 
     @property
+    def available(self) -> bool:
+        return super().available and "smoothing_ms" in self.coordinator.data["strip"]
+
+    @property
     def native_value(self) -> float | None:
-        return self.coordinator.data["strip"].get("smoothing_ms", 200)
+        return self.coordinator.data["strip"].get("smoothing_ms")
 
     async def async_set_native_value(self, value: float) -> None:
         await self._patch("strip", {"smoothing_ms": int(value)})
