@@ -31,7 +31,8 @@ PLAYLIST_ID = "ha"
 PLAYLIST_NAME = "Home Assistant"
 SAVE_DELAY_S = 5
 PREFIX = "ha_"
-RATE_S = 1.0
+RATE_S = 5.0  # floor between pushes for the page on screen
+OFFSCREEN_S = 30.0  # pages not on screen are coalesced this long
 VALUE_LEN = 16
 _BAD = re.compile(r"[^a-z0-9_-]")
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
@@ -138,6 +139,9 @@ class InfoPages:
                 )
             )
         self._unsubs.append(self._c.async_add_full_listener(self._on_full))
+        self._unsubs.append(
+            self._c.async_add_listener(self._on_display, frozenset({"display"}))
+        )
         # The entities may not exist yet at boot; sync once HA has started.
         self._unsubs.append(async_at_started(self.hass, self._started))
 
@@ -208,9 +212,20 @@ class InfoPages:
             ):
                 self._pages[entity_id] = page
                 return True
+            only_value = current is not None and all(
+                current.get(k) == v for k, v in page.items() if k != "value"
+            )
             current = None
             try:
-                await self._client.put_page(page)
+                if only_value:
+                    try:  # no full rewrite (and SD write) for a stale value
+                        await self._client.patch_page_data(
+                            page["id"], {"value": page["value"]}
+                        )
+                    except PiMatrixError:
+                        await self._client.put_page(page)
+                else:
+                    await self._client.put_page(page)
             except QuotaFull:
                 if not self._warned_full:
                     self._warned_full = True
@@ -334,7 +349,24 @@ class InfoPages:
             if pending is not None and eid in self._pages:
                 self._push_value(eid, pid, pending)
 
-        self._timers[pid] = async_call_later(self.hass, RATE_S, _cooldown)
+        gap = RATE_S if pid == self._on_screen() else OFFSCREEN_S
+        self._timers[pid] = async_call_later(self.hass, gap, _cooldown)
+
+    def _on_screen(self) -> str | None:
+        return ((self._c.data or {}).get("display") or {}).get("page")
+
+    @callback
+    def _on_display(self) -> None:
+        """A page that just came on screen gets its held value at once."""
+        pid = self._on_screen()
+        if pid is None or pid not in self._pending:
+            return
+        eid = next((e for e, p in self._pages.items() if p["id"] == pid), None)
+        if eid is None:
+            return
+        if cancel := self._timers.pop(pid, None):
+            cancel()
+        self._push_value(eid, pid, self._pending.pop(pid))
 
     async def _patch(self, eid: str, pid: str, value: str) -> None:
         lock = self._patch_locks.setdefault(pid, asyncio.Lock())
