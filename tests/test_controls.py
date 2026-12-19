@@ -353,6 +353,47 @@ async def test_brightness_cap_number(hass: HomeAssistant, fake_pi):
     await until(hass, lambda: hass.states.get(entity_id).state == "70")
 
 
+async def test_strip_sampling_entities(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    reg = er.async_get(hass)
+    ids = {
+        "select.matrix_strip_sample_region": "auto",
+        "select.matrix_strip_colour_pick": "vivid",
+        "number.matrix_strip_saturation": "1.0",
+        "number.matrix_strip_smoothing": "200",
+    }
+    for entity_id, state in ids.items():
+        assert hass.states.get(entity_id).state == state
+        assert reg.async_get(entity_id).entity_category == "config"
+    await svc(
+        hass,
+        "select",
+        "select_option",
+        "select.matrix_strip_sample_region",
+        option="lower_third",
+    )
+    assert calls(fake_pi, "PUT", "/strip")[-1] == {"sample_region": "lower_third"}
+    await svc(
+        hass,
+        "select",
+        "select_option",
+        "select.matrix_strip_colour_pick",
+        option="dominant",
+    )
+    assert calls(fake_pi, "PUT", "/strip")[-1] == {"sample_method": "dominant"}
+    await svc(hass, "number", "set_value", "number.matrix_strip_saturation", value=1.5)
+    assert calls(fake_pi, "PUT", "/strip")[-1] == {"saturation": 1.5}
+    await svc(hass, "number", "set_value", "number.matrix_strip_smoothing", value=500)
+    assert calls(fake_pi, "PUT", "/strip")[-1] == {"smoothing_ms": 500}
+    await until(
+        hass,
+        lambda: (
+            hass.states.get("select.matrix_strip_sample_region").state == "lower_third"
+            and hass.states.get("number.matrix_strip_smoothing").state == "500"
+        ),
+    )
+
+
 async def test_select_refreshes_after_revision_reset(hass: HomeAssistant, fake_pi):
     fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
     await setup(hass, fake_pi)

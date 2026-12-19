@@ -78,6 +78,10 @@ MAIN_UNIQUE_IDS = {
     ("select", "playlist"),
     ("light", "panel"),
     ("number", "brightness_cap"),
+    ("select", "strip_sample_region"),
+    ("select", "strip_sample_method"),
+    ("number", "strip_saturation"),
+    ("number", "strip_smoothing"),
     ("switch", "auto_update"),
     ("button", "reboot"),
 }

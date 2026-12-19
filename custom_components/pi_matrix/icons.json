@@ -19,6 +19,12 @@
     "select": {
       "playlist": {
         "default": "mdi:playlist-play"
+      },
+      "strip_sample_region": {
+        "default": "mdi:crop"
+      },
+      "strip_sample_method": {
+        "default": "mdi:eyedropper"
       }
     },
     "switch": {
@@ -57,6 +63,12 @@
     "number": {
       "brightness_cap": {
         "default": "mdi:brightness-percent"
+      },
+      "strip_saturation": {
+        "default": "mdi:palette"
+      },
+      "strip_smoothing": {
+        "default": "mdi:timer-sand"
       }
     }
   }

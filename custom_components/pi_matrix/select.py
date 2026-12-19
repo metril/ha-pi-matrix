@@ -34,7 +34,11 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data.coordinator
-    entities: list[SelectEntity] = [PlaylistSelect(coordinator)]
+    entities: list[SelectEntity] = [
+        PlaylistSelect(coordinator),
+        StripSampleSelect(coordinator, "sample_region", SAMPLE_REGIONS, "auto"),
+        StripSampleSelect(coordinator, "sample_method", SAMPLE_METHODS, "vivid"),
+    ]
     if entry.runtime_data.living_window is not None:
         entities += [
             LwWorldSelect(coordinator),
@@ -169,6 +173,37 @@ def _labels(playlists: list[Playlist]) -> dict[str, str]:
         p["id"]: p["name"] if counts[p["name"]] == 1 else f"{p['name']} ({p['id']})"
         for p in playlists
     }
+
+
+SAMPLE_REGIONS = ["auto", "bottom", "lower_third", "full"]
+SAMPLE_METHODS = ["mean", "vivid", "dominant"]
+
+
+class StripSampleSelect(PiMatrixEntity, SelectEntity):
+    """Where on the display, and how, the strip's scene effect picks its colour."""
+
+    _data_keys = frozenset({"strip"})
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(
+        self,
+        coordinator: PiMatrixCoordinator,
+        field: str,
+        options: list[str],
+        default: str,
+    ) -> None:
+        super().__init__(coordinator, f"strip_{field}")
+        self._field = field
+        self._default = default
+        self._attr_options = options
+
+    @property
+    def current_option(self) -> str:
+        v = self.coordinator.data["strip"].get(self._field, self._default)
+        return v if v in self._attr_options else self._default
+
+    async def async_select_option(self, option: str) -> None:
+        await self._patch("strip", {self._field: option})
 
 
 ROTATION = "rotation"
