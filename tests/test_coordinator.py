@@ -254,3 +254,117 @@ async def test_malformed_ws_frames_are_skipped(hass: HomeAssistant, fake_pi):
     await fake_pi.push({"type": "panel", "data": {"on": False}})
     await until(hass, lambda: c.data["panel"] == {"on": False})
     assert c.connected
+
+
+def test_peer_addrs_formats():
+    from custom_components.pi_matrix.api import peer_addrs
+
+    assert peer_addrs(("192.0.2.7", 8080)) == [
+        "192.0.2.7:8080",
+        "[::ffff:192.0.2.7]:8080",
+    ]
+    assert peer_addrs(("fe80::1%eth0", 80, 0, 2)) == ["[fe80::1]:80"]
+    assert peer_addrs(("::ffff:192.0.2.7", 80, 0, 0)) == [
+        "192.0.2.7:80",
+        "[::ffff:192.0.2.7]:80",
+    ]
+    assert peer_addrs(None) == []
+
+
+async def test_holds_token_uses_peer_address_not_config_host(
+    hass, fake_pi, monkeypatch
+):
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    from custom_components.pi_matrix import api as api_mod
+    from custom_components.pi_matrix.api import PiMatrixClient
+
+    session = async_get_clientsession(hass)
+    # Configured by hostname (and with stray case): the proof still matches.
+    client = PiMatrixClient(session, "pi-matrix.local", fake_pi.port, TOKEN)
+    client._base = f"http://pi-matrix.local:{fake_pi.port}/api/v1"
+
+    class Dns:
+        async def resolve(self, host, port=0, family=0):
+            assert host == "pi-matrix.local"
+            return [
+                {
+                    "hostname": host,
+                    "host": "127.0.0.1",
+                    "port": port,
+                    "family": 2,
+                    "proto": 0,
+                    "flags": 0,
+                },
+                {  # a second answer is never used
+                    "hostname": host,
+                    "host": "192.0.2.1",
+                    "port": port,
+                    "family": 2,
+                    "proto": 0,
+                    "flags": 0,
+                },
+            ]
+
+        async def close(self):
+            pass
+
+    monkeypatch.setattr(api_mod, "DefaultResolver", Dns)
+    assert await client.holds_token() is True
+    fake_pi.proof_token = "b" * 64
+    assert await client.holds_token() is False
+    fake_pi.proof_token = None
+    fake_pi.proof_addr = "192.0.2.50:1"  # a relayed proof
+    assert await client.holds_token() is False
+
+
+async def test_holds_token_tristate(hass, fake_pi):
+    import pytest as _pt
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    from custom_components.pi_matrix.api import CannotConnect, PiMatrixClient
+
+    s = async_get_clientsession(hass)
+    client = PiMatrixClient(s, "127.0.0.1", fake_pi.port, TOKEN)
+    fake_pi.challenge = False
+    assert await client.holds_token() is None
+    await fake_pi.stop()
+    with _pt.raises(CannotConnect):
+        await client.holds_token()
+
+
+async def test_old_unit_without_challenge_still_reconnects(hass, fake_pi):
+    fake_pi.challenge = False
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    await fake_pi.drop_ws()
+    fake_pi.state["panel"] = {**fake_pi.state["panel"], "brightness": 7}
+    await until(hass, lambda: c.connected and c.data["panel"]["brightness"] == 7)
+
+
+async def test_supported_unit_cannot_downgrade_to_404(hass, fake_pi):
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    await until(hass, lambda: c._proof_supported)
+    fake_pi.challenge = False
+    fake_pi.calls.clear()
+    await fake_pi.drop_ws()
+    await until(
+        hass, lambda: any(call[1] == "/auth/challenge" for call in fake_pi.calls)
+    )
+    await asyncio.sleep(0.05)
+    assert not [call for call in fake_pi.calls if call[1] == "/events"]
+
+
+async def test_restart_with_only_media_usage_change_keeps_entry(hass, fake_pi):
+    fake_pi.state["boot_id"] = "boot-1"
+    entry = await setup(hass, fake_pi)
+    c = entry.runtime_data.coordinator
+    c.capabilities = {**c.capabilities, "media_used": {"items": 99, "bytes": 1}}
+    fake_pi.state["boot_id"] = "boot-2"
+    await fake_pi.drop_ws()
+    await until(
+        hass, lambda: len([x for x in fake_pi.calls if x[1] == "/capabilities"]) >= 2
+    )
+    await hass.async_block_till_done()
+    assert entry.runtime_data.coordinator is c

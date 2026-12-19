@@ -163,6 +163,8 @@ class FakePi:
         self.calls.append((method, path, body))
         if path == "/events":
             self.ws_attempts += 1
+        if path == "/auth/challenge" and not self.challenge:
+            return web.json_response({"error": "not found"}, status=404)
         if gate := self._gates.get(path):
             await gate.wait()
 
