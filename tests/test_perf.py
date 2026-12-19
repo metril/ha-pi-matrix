@@ -28,10 +28,10 @@ from .test_review import lw_entity
 DESC = {d.key: d for d in SENSORS}
 
 
-def test_fan_rpm_rounds_to_50():
+def test_fan_rpm_is_not_rounded():
     fn = DESC["fan_1_rpm"].value_fn
-    for rpm, want in ((1237, 1250), (1262, 1250), (1274, 1250), (1276, 1300), (0, 0)):
-        assert fn({"fans": {"fans": [{"rpm": rpm}]}}) == want
+    for rpm in (1237, 1262, 1825, 0):
+        assert fn({"fans": {"fans": [{"rpm": rpm}]}}) == rpm
     assert fn({"fans": {"fans": []}}) is None
     assert fn({"fans": {"fans": [{"rpm": None}]}}) is None
 
