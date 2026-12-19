@@ -2185,6 +2185,101 @@
         ]
       }
     },
+    "/settings/network": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get the network access settings.",
+        "operationId": "get_network_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Update the network access settings (extra allowed `Host` names).",
+        "description": "Partial update (JSON merge-patch, RFC 7396); arrays replace. 422 on invalid names.\n`PATCH` is an alias.",
+        "operationId": "put_network_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetworkSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/setup": {
       "post": {
         "tags": [
@@ -6738,6 +6833,20 @@
           "none"
         ]
       },
+      "NetworkSettings": {
+        "type": "object",
+        "description": "Network access to the unit's own API.",
+        "properties": {
+          "allowed_hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Extra DNS names the unit answers to in the `Host` header (for example behind a reverse\nproxy), at most 16, lowercase. The unit's own name, `.local` names, its IP addresses and\n`<name>.<search domain>` are always allowed.",
+            "default": []
+          }
+        }
+      },
       "NetworkStatus": {
         "type": "object",
         "required": [
@@ -7664,6 +7773,12 @@
                   "transport": "udpv4"
                 }
               }
+            }
+          },
+          "network": {
+            "$ref": "#/components/schemas/NetworkSettings",
+            "default": {
+              "allowed_hosts": []
             }
           },
           "panel": {
