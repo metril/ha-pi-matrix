@@ -12,7 +12,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import AuthError, PiMatrixClient, PiMatrixError
+from .api import AuthError, PiMatrixClient, PiMatrixError, WrongHost
 from .api_models import Capabilities
 from .const import DOMAIN
 
@@ -98,10 +98,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Own registry (the base class's `_listeners` is private): id -> (callback, keys).
         self._subs: dict[int, tuple[CALLBACK_TYPE, frozenset[str] | None]] = {}
         self._sub_seq = 0
-        self._proved = False  # re-proved before every connection
-        self._proof_supported = (
-            False  # the unit answered a challenge once: never downgrade
-        )
+        self._wrong_since: float | None = None
 
     def async_add_full_listener(self, cb: Callable[[], None]) -> Callable[[], None]:
         """Call `cb` on every `full` event (first connect and each reconnect)."""
@@ -220,18 +217,10 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         while True:
             err: Exception | None = None
             try:
-                if not self._proved:
-                    held = await self.client.holds_token()
-                    if held is None and not self._proof_supported:
-                        pass  # an older unit without the endpoint
-                    elif not held:
-                        raise PiMatrixError("host did not prove it holds the token")
-                    else:
-                        self._proof_supported = True
-                    self._proved = True
                 async with contextlib.aclosing(self.client.events()) as stream:
                     async for event in stream:
                         if event["type"] == "full":
+                            self._wrong_since = None
                             step = 0
                             outage_start = None
                             reported = False
@@ -254,11 +243,19 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 _LOGGER.exception("Bad event from the Pi, reconnecting")
                 err = exc
             self.connected = False
-            self._proved = False
+            await self.client.unpin()  # the next connection proves the host again
             err = err or PiMatrixError("event stream closed")
             now = time.monotonic()
             if outage_start is None:
                 outage_start = now
+            if isinstance(err, WrongHost):
+                self._wrong_since = self._wrong_since or now
+                if now - self._wrong_since >= OUTAGE_GRACE:
+                    self.auth_failed = True
+                    if self.setup_done:
+                        self.request_reauth()
+            else:
+                self._wrong_since = None
             if not reported and now - outage_start >= OUTAGE_GRACE:
                 reported = True
                 self.async_set_update_error(_failed(err))

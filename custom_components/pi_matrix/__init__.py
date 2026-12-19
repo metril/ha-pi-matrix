@@ -3,7 +3,7 @@
 import asyncio
 
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryError,
@@ -12,11 +12,20 @@ from homeassistant.exceptions import (
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import (
+    DATA_RESOLVER,
+    async_get_clientsession,
+)
 from homeassistant.helpers.typing import ConfigType
 
-from .api import AuthError, CannotConnect, PiMatrixClient, PiMatrixError
-from .const import CONF_INFO_ENTITIES, DEFAULT_PORT, DOMAIN, SETUP_TIMEOUT
+from .api import AuthError, CannotConnect, PiMatrixClient, PiMatrixError, WrongHost
+from .const import (
+    CONF_INFO_ENTITIES,
+    CONF_PROOF_SUPPORTED,
+    DEFAULT_PORT,
+    DOMAIN,
+    SETUP_TIMEOUT,
+)
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator, PiMatrixRuntime
 from .entity import _device_kwargs, main_device_info
 from .info_pages import (
@@ -47,11 +56,23 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 def _client(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> PiMatrixClient:
+    session = async_get_clientsession(hass)
+
+    @callback
+    def remember() -> None:
+        # Never accept a unit without the challenge endpoint again, across restarts.
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_PROOF_SUPPORTED: True}
+        )
+
     return PiMatrixClient(
-        async_get_clientsession(hass),
+        session,
         entry.data[CONF_HOST],
         entry.data.get(CONF_PORT, DEFAULT_PORT),
         entry.data[CONF_TOKEN],
+        resolver=hass.data.get(DATA_RESOLVER),  # the one the shared session uses (mDNS)
+        proof_supported=bool(entry.data.get(CONF_PROOF_SUPPORTED)),
+        on_proof_supported=remember,
     )
 
 
@@ -70,11 +91,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
             translation_placeholders={"host": str(entry.data[CONF_HOST])},
         ) from err
     try:
+        await client.prove()  # no bearer leaves HA before the host has proven itself
         caps = await client.capabilities()
-    except AuthError as err:
+    except (AuthError, WrongHost) as err:
+        # The host answered but cannot prove it holds the token: revoked token or another
+        # unit. Re-pairing sends no bearer, so asking the user is safe either way.
+        await client.close()
         raise ConfigEntryAuthFailed from err
     except (CannotConnect, PiMatrixError) as err:
+        await client.close()
         raise ConfigEntryNotReady(str(err)) from err
+    entry.async_on_unload(client.close)
 
     coordinator = PiMatrixCoordinator(hass, entry, client, caps)
     coordinator.async_start()
@@ -83,10 +110,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
             await coordinator.got_first_full.wait()
     except TimeoutError as err:
         await coordinator.async_stop()
+        await client.close()
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN, translation_key="no_state"
         ) from err
     if coordinator.auth_failed:
+        await client.close()
         raise ConfigEntryAuthFailed
     coordinator.setup_done = True
     entry.runtime_data = PiMatrixRuntime(coordinator, client)
@@ -137,8 +166,11 @@ async def async_remove_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) ->
     except PiMatrixError:
         client = None
     if client is not None:
-        await async_cleanup(client, created)
-        await client.revoke_token()  # best effort: the token dies with the entry
+        try:
+            await async_cleanup(client, created)
+            await client.revoke_token()  # best effort: the token dies with the entry
+        finally:
+            await client.close()
     await async_remove_store(hass, entry.entry_id)
 
 

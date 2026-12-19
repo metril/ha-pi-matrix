@@ -271,51 +271,144 @@ def test_peer_addrs_formats():
     assert peer_addrs(None) == []
 
 
-async def test_holds_token_uses_peer_address_not_config_host(
-    hass, fake_pi, monkeypatch
-):
+class Dns:
+    """A resolver that answers `pi-matrix.local` with fixed addresses."""
+
+    def __init__(self, *addrs):
+        self.addrs = addrs
+        self.closed = False
+
+    async def resolve(self, host, port=0, family=0):
+        assert host == "pi-matrix.local"
+        return [
+            {
+                "hostname": host,
+                "host": a,
+                "port": port,
+                "family": 2,
+                "proto": 0,
+                "flags": 0,
+            }
+            for a in self.addrs
+        ]
+
+    async def close(self):
+        self.closed = True
+
+
+async def impostor(port, host="127.0.0.2"):
+    """A server on another loopback address that records every request header."""
+    from aiohttp import web
+
+    seen = []
+
+    async def handle(request):
+        seen.append(request.headers.get("Authorization"))
+        return web.json_response({"proofs": ["0" * 64]})
+
+    app = web.Application()
+    app.router.add_route("*", "/{tail:.*}", handle)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, host, port).start()
+    return runner, seen
+
+
+@pytest.mark.usefixtures("loopback_range")
+async def test_proof_uses_peer_address_and_skips_impostor(hass, fake_pi):
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-    from custom_components.pi_matrix import api as api_mod
     from custom_components.pi_matrix.api import PiMatrixClient
 
-    session = async_get_clientsession(hass)
-    # Configured by hostname (and with stray case): the proof still matches.
-    client = PiMatrixClient(session, "pi-matrix.local", fake_pi.port, TOKEN)
-    client._base = f"http://pi-matrix.local:{fake_pi.port}/api/v1"
+    runner, seen = await impostor(fake_pi.port)
+    try:
+        client = PiMatrixClient(
+            async_get_clientsession(hass),
+            "pi-matrix.local",
+            fake_pi.port,
+            TOKEN,
+            resolver=Dns("127.0.0.2", "127.0.0.1"),
+        )
+        try:
+            caps = await client.capabilities()
+            assert caps["unit_id"]
+            assert client.pinned == "127.0.0.1"
+            assert client.proof_supported
+            assert fake_pi.auth_headers[-1].startswith("Bearer ")  # the real one
+            assert all(h is None for h in seen)  # the impostor never did
+        finally:
+            await client.close()
+    finally:
+        await runner.cleanup()
 
-    class Dns:
-        async def resolve(self, host, port=0, family=0):
-            assert host == "pi-matrix.local"
-            return [
-                {
-                    "hostname": host,
-                    "host": "127.0.0.1",
-                    "port": port,
-                    "family": 2,
-                    "proto": 0,
-                    "flags": 0,
-                },
-                {  # a second answer is never used
-                    "hostname": host,
-                    "host": "192.0.2.1",
-                    "port": port,
-                    "family": 2,
-                    "proto": 0,
-                    "flags": 0,
-                },
-            ]
 
-        async def close(self):
-            pass
+@pytest.mark.usefixtures("loopback_range")
+async def test_impostor_alone_never_sees_the_bearer(hass, fake_pi):
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-    monkeypatch.setattr(api_mod, "DefaultResolver", Dns)
-    assert await client.holds_token() is True
+    from custom_components.pi_matrix.api import CannotConnect, PiMatrixClient, WrongHost
+
+    runner, seen = await impostor(fake_pi.port)
+    try:
+        client = PiMatrixClient(
+            async_get_clientsession(hass),
+            "pi-matrix.local",
+            fake_pi.port,
+            TOKEN,
+            resolver=Dns("127.0.0.2"),
+        )
+        with pytest.raises(WrongHost):
+            await client.capabilities()
+        with pytest.raises(CannotConnect):
+            await client.state()
+        assert seen and all(h is None for h in seen)
+    finally:
+        await runner.cleanup()
+
+
+async def test_unproven_host_gets_no_bearer_from_setup(hass, fake_pi):
     fake_pi.proof_token = "b" * 64
-    assert await client.holds_token() is False
-    fake_pi.proof_token = None
-    fake_pi.proof_addr = "192.0.2.50:1"  # a relayed proof
-    assert await client.holds_token() is False
+    entry = await setup(hass, fake_pi)
+    assert entry.state is ConfigEntryState.SETUP_ERROR  # asks to re-pair
+    assert fake_pi.auth_headers
+    assert all(h is None for h in fake_pi.auth_headers)
+
+
+async def test_proof_supported_persists_and_blocks_downgrade_after_reload(
+    hass, fake_pi
+):
+    entry = await setup(hass, fake_pi)
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.data["proof_supported"] is True
+    await hass.config_entries.async_unload(entry.entry_id)
+    fake_pi.challenge = False
+    fake_pi.auth_headers.clear()
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert all(h is None for h in fake_pi.auth_headers)
+
+
+async def test_legacy_unit_is_pinned_unproven_until_it_proves_once(hass, fake_pi):
+    fake_pi.challenge = False
+    entry = await setup(hass, fake_pi)
+    assert entry.state is ConfigEntryState.LOADED
+    assert "proof_supported" not in entry.data
+
+
+async def test_reauth_after_grace_of_failed_proof(hass, fake_pi):
+    entry = await setup(hass, fake_pi)
+    with patch.object(coord_mod, "OUTAGE_GRACE", 0):
+        fake_pi.proof_token = "b" * 64
+        await fake_pi.drop_ws()
+        await until(
+            hass,
+            lambda: any(
+                f["context"]["source"] == "reauth"
+                for f in hass.config_entries.flow.async_progress()
+            ),
+        )
+    assert entry.runtime_data.coordinator.auth_failed
 
 
 async def test_holds_token_tristate(hass, fake_pi):
@@ -345,7 +438,7 @@ async def test_old_unit_without_challenge_still_reconnects(hass, fake_pi):
 async def test_supported_unit_cannot_downgrade_to_404(hass, fake_pi):
     entry = await setup(hass, fake_pi)
     c = entry.runtime_data.coordinator
-    await until(hass, lambda: c._proof_supported)
+    await until(hass, lambda: c.client.proof_supported)
     fake_pi.challenge = False
     fake_pi.calls.clear()
     await fake_pi.drop_ws()

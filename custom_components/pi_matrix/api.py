@@ -10,12 +10,12 @@ import re
 import secrets
 import socket
 from collections import defaultdict
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Callable, Mapping
 from typing import Any
 from urllib.parse import quote
 
 import aiohttp
-from aiohttp.abc import AbstractResolver
+from aiohttp.abc import AbstractResolver, ResolveResult
 from aiohttp.resolver import DefaultResolver
 from yarl import URL
 
@@ -99,22 +99,37 @@ class InvalidHost(PiMatrixError):
     """The host is not a bare host name or address."""
 
 
-class _FirstAddress(AbstractResolver):
-    """Resolves with the system resolver but offers only the first address, and keeps it."""
+class PinnedResolver(AbstractResolver):
+    """Resolves every name to `addrs`, never via DNS. Mutable so a client can re-pin."""
 
-    def __init__(self) -> None:
-        self._inner = DefaultResolver()
-        self.peer: tuple[str, int] | None = None
+    def __init__(self, addrs: list[str] | None = None) -> None:
+        self.addrs: list[str] = addrs or []
 
-    async def resolve(self, host: str, port: int = 0, family: int = socket.AF_INET):
-        found = await self._inner.resolve(host, port, family)
-        found = found[:1]
-        if found:
-            self.peer = (found[0]["host"], found[0]["port"])
-        return found
+    async def resolve(
+        self, host: str, port: int = 0, family: socket.AddressFamily = socket.AF_INET
+    ) -> list[ResolveResult]:
+        out: list[ResolveResult] = []
+        for a in self.addrs:
+            fam = socket.AF_INET6 if ":" in a else socket.AF_INET
+            if family in (socket.AF_UNSPEC, fam):
+                out.append(
+                    ResolveResult(
+                        hostname=host,
+                        host=a,
+                        port=port,
+                        family=fam,
+                        proto=0,
+                        flags=socket.AI_NUMERICHOST,
+                    )
+                )
+        return out
 
     async def close(self) -> None:
-        await self._inner.close()
+        return None
+
+
+class WrongHost(CannotConnect):
+    """The host answered but did not prove it holds our token."""
 
 
 class Unsupported(PiMatrixError):
@@ -214,10 +229,28 @@ class PiMatrixClient:
         host: str,
         port: int = DEFAULT_PORT,
         token: str | None = None,
+        *,
+        resolver: AbstractResolver | None = None,
+        proof_supported: bool = False,
+        on_proof_supported: Callable[[], None] | None = None,
     ) -> None:
         self._session = session
         self._base = build_base(host, port)
+        url = URL(self._base)
+        self._host = url.host or ""
+        self._port = url.port or port
         self._token = token
+        # With a token, every request goes through a session of our own whose connector
+        # only reaches `_pinned`: the address that proved it holds the token. The bearer
+        # is never sent anywhere else. Without a token the shared session is used.
+        self._resolver = resolver
+        self._pinned = PinnedResolver()
+        self._own: aiohttp.ClientSession | None = None
+        self._retired: list[aiohttp.ClientSession] = []
+        self._prove_lock = asyncio.Lock()
+        # Once a unit has proven it can be challenged, a 404 is never accepted again.
+        self.proof_supported = proof_supported
+        self._on_proof_supported = on_proof_supported
         # Set from /capabilities: the unit takes partial settings bodies (merge patch).
         self.settings_patch = False
         self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -262,8 +295,9 @@ class PiMatrixClient:
         require: tuple[str, ...] = (),
         timeout: float = REQUEST_TIMEOUT,
     ) -> Any:
+        session = await self._authed_session() if self._token else self._session
         try:
-            async with self._session.request(
+            async with session.request(
                 method,
                 self._base + path,
                 json=json_body,
@@ -279,6 +313,7 @@ class PiMatrixClient:
                     return await _read(resp)
                 res = await _body(resp)
         except (aiohttp.ClientError, TimeoutError) as err:
+            self._retire()
             raise CannotConnect(str(err) or type(err).__name__) from err
         if expect is not None and not (
             isinstance(res, expect)
@@ -293,25 +328,70 @@ class PiMatrixClient:
     async def health(self) -> Health:
         return await self._req("GET", "/health", expect=dict, require=("unit_id",))
 
-    async def challenge(self, nonce: str) -> tuple[list[str], list[str]]:
-        """The unit's proofs (hex HMAC-SHA256 of the nonce, one per token) and the addresses
-        the unit may have seen us connect to, derived from this connection's own peer.
+    @property
+    def pinned(self) -> str | None:
+        return self._pinned.addrs[0] if self._own and self._pinned.addrs else None
 
-        Unauthenticated: no bearer is sent. A 404 (a unit without the endpoint) is
-        `Unsupported`. Nothing the response says about its address is trusted.
-        """
+    def _retire(self) -> None:
+        """Forget the proven address so the next request re-proves. The old session is only
+        closed once a new address is pinned, so requests in flight on it can finish."""
+        if self._own is not None:
+            self._retired.append(self._own)
+        self._own = None
+        self._pinned.addrs = []
+
+    async def unpin(self) -> None:
+        """Forget the proven address: the next request re-proves the host first."""
+        self._retire()
+
+    async def _close_retired(self) -> None:
+        retired, self._retired = self._retired, []
+        for session in retired:
+            await session.close()
+
+    async def close(self) -> None:
+        self._retire()
+        await self._close_retired()
+
+    async def _authed_session(self) -> aiohttp.ClientSession:
+        if self._own is None:
+            await self.prove()
+        assert self._own is not None
+        return self._own
+
+    async def _candidates(self) -> list[str]:
+        """The addresses the configured host resolves to, in the resolver's order."""
+        try:
+            return [str(ipaddress.ip_address(self._host))]
+        except ValueError:
+            pass
+        resolver = self._resolver or DefaultResolver()
+        try:
+            found = await resolver.resolve(self._host, self._port, socket.AF_UNSPEC)
+        except OSError as err:
+            raise CannotConnect(str(err) or type(err).__name__) from err
+        finally:
+            if self._resolver is None:
+                await resolver.close()
+        out: list[str] = []
+        for f in found:
+            if f["host"] not in out:
+                out.append(f["host"])
+        if not out:
+            raise CannotConnect(f"{self._host} did not resolve")
+        return out
+
+    async def _challenge_at(self, ip: str, token: str) -> bool | None:
+        """Challenge the unit at `ip` over an unauthenticated connection to exactly that
+        address. True: proven. False: answered wrongly. None: no such endpoint."""
+        nonce = secrets.token_hex(16)
         url = URL(self._base + "/auth/challenge")
         try:
-            peer: Any = (ipaddress.ip_address(url.host or ""), url.port)
-        except ValueError:
-            peer = None
-        resolver = _FirstAddress()
-        try:
-            # A session of its own: the connection is pinned to one resolved address, which
-            # is then exactly the peer the unit sees. No bearer is ever sent.
             async with (
                 aiohttp.ClientSession(
-                    connector=aiohttp.TCPConnector(resolver=resolver, force_close=True)
+                    connector=aiohttp.TCPConnector(
+                        resolver=PinnedResolver([ip]), force_close=True
+                    )
                 ) as session,
                 session.get(
                     url,
@@ -320,35 +400,78 @@ class PiMatrixClient:
                 ) as resp,
             ):
                 if resp.status == 404:
-                    raise Unsupported
+                    return None
                 await self._raise(resp)
                 res = await _body(resp)
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CannotConnect(str(err) or type(err).__name__) from err
-        peer = peer or resolver.peer
         proofs = res.get("proofs") if isinstance(res, dict) else None
         if not isinstance(proofs, list) or not all(isinstance(p, str) for p in proofs):
-            raise BadResponse("unexpected challenge response")
-        return proofs, peer_addrs(peer)
-
-    async def holds_token(self, token: str | None = None) -> bool | None:
-        """True: the unit proves it holds `token` (default: ours). False: it answered and
-        does not. None: it has no challenge endpoint. Outages raise `PiMatrixError`."""
-        token = token or self._token
-        if not token:
-            return False
-        nonce = secrets.token_hex(16)
-        try:
-            proofs, addrs = await self.challenge(nonce)
-        except Unsupported:
-            return None
-        except BadResponse:
             return False
         return any(
             hmac.compare_digest(challenge_proof(token, nonce, addr), p)
-            for addr in addrs
+            for addr in peer_addrs((ip, self._port))
             for p in proofs
         )
+
+    async def _probe(self, token: str) -> tuple[str | None, bool | None]:
+        """(address, result) of challenging each candidate in order: the first to prove wins;
+        else False if any answered wrongly, None if any lacked the endpoint. Raises
+        `CannotConnect` when none answered."""
+        wrong = False
+        legacy: str | None = None
+        err: CannotConnect | None = None
+        for ip in await self._candidates():
+            try:
+                res = await self._challenge_at(ip, token)
+            except CannotConnect as e:
+                err = e
+                continue
+            except PiMatrixError:  # 429 and the like: not an answer
+                res = False
+            if res:
+                return ip, True
+            if res is None:
+                legacy = legacy or ip
+            else:
+                wrong = True
+        if wrong:
+            return None, False
+        if legacy:
+            return legacy, None
+        raise err or CannotConnect("no address answered")
+
+    async def holds_token(self, token: str | None = None) -> bool | None:
+        """True: a unit at the host proves it holds `token` (default: ours). False: units
+        answered and none does. None: no challenge endpoint. Outages raise `CannotConnect`."""
+        token = token or self._token
+        if not token:
+            return False
+        return (await self._probe(token))[1]
+
+    async def prove(self) -> None:
+        """Pin the first address of the host that proves it holds our token; until then no
+        request carrying the bearer is made. A unit without the challenge endpoint is
+        pinned unproven only if it has never been seen to support it."""
+        async with self._prove_lock:
+            if self._own is not None or not self._token:
+                return
+            ip, res = await self._probe(self._token)
+            if res is True:
+                if not self.proof_supported:
+                    self.proof_supported = True
+                    if self._on_proof_supported:
+                        self._on_proof_supported()
+            elif res is None and not self.proof_supported:
+                pass  # a legacy unit
+            else:
+                raise WrongHost(f"{self._host} did not prove it holds the token")
+            assert ip is not None
+            self._pinned.addrs = [ip]
+            self._own = aiohttp.ClientSession(
+                connector=aiohttp.TCPConnector(resolver=self._pinned)
+            )
+        await self._close_retired()
 
     async def pair_start(self) -> None:
         await self._req("POST", "/pair/start", allow=(409,))
@@ -482,9 +605,28 @@ class PiMatrixClient:
 
     async def events(self) -> AsyncGenerator[Event]:
         """Yield events until the socket closes; raises AuthError on a 401."""
+        if not self._token:
+            async for event in self._events(self._session):
+                yield event
+            return
+        await self._authed_session()
+        # The socket gets a session of its own, pinned to the proven address, so a
+        # failing request never tears it down and its end never breaks a request.
+        session = aiohttp.ClientSession(
+            connector=aiohttp.TCPConnector(
+                resolver=PinnedResolver(list(self._pinned.addrs))
+            )
+        )
+        try:
+            async for event in self._events(session):
+                yield event
+        finally:
+            await session.close()
+
+    async def _events(self, session: aiohttp.ClientSession) -> AsyncGenerator[Event]:
         try:
             async with asyncio.timeout(REQUEST_TIMEOUT):
-                ws = await self._session.ws_connect(
+                ws = await session.ws_connect(
                     self._base + "/events",
                     headers=self._headers,
                     heartbeat=None,
