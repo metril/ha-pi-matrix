@@ -36,8 +36,8 @@ def test_fan_rpm_rounds_to_50():
     assert fn({"fans": {"fans": [{"rpm": None}]}}) is None
 
 
-def test_stats_round_to_one_decimal():
-    stats = {"temp_c": 51.234, "mem_used_pct": 40.26, "disk_used_pct": 12.04}
+def test_stats_rounding_and_temperature_precision():
+    stats = {"temp_c": 51.234, "mem_used_pct": 40.26, "disk_used_pct": 12.046}
     got = {
         k: DESC[n].value_fn({"stats": stats})
         for k, n in (
@@ -46,8 +46,9 @@ def test_stats_round_to_one_decimal():
             ("disk_used_pct", "disk"),
         )
     }
-    assert got == {"temp_c": 51.2, "mem_used_pct": 40.3, "disk_used_pct": 12.0}
+    assert got == {"temp_c": 51.2, "mem_used_pct": 40.3, "disk_used_pct": 12.05}
     assert DESC["temperature"].value_fn({"stats": {}}) is None
+    assert DESC["temperature"].suggested_display_precision == 1
 
 
 def test_gap_covers_the_chatty_blocks():

@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.52"
+    "version": "0.1.53"
   },
   "servers": [
     {
@@ -2758,6 +2758,101 @@
           }
         ]
       }
+    },
+    "/telemetry": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get the reporting thresholds.",
+        "operationId": "get_telemetry",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelemetrySettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Update the reporting thresholds.",
+        "description": "How much a Pi reading must move before a `stats` event is sent, the heartbeat, and the fan\nRPM averaging window (also the minimum gap between RPM-only `fans` events). Partial update\n(JSON merge-patch, RFC 7396): only the fields sent change; objects merge recursively; `null`\nresets a field to its default. The merged result is validated as a whole (422 on failure,\nnothing changes). The fan window applies live. `PATCH` is an alias.",
+        "operationId": "put_telemetry",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelemetrySettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelemetrySettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -3456,6 +3551,18 @@
           "rpm": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "FanReporting": {
+        "type": "object",
+        "properties": {
+          "rpm_window_s": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Seconds of tach pulses averaged for the reported RPM, and the minimum gap between\nevents that differ only in RPM. Fault detection does not depend on it. 2 to 60.",
+            "default": 10,
             "minimum": 0
           }
         }
@@ -7495,6 +7602,21 @@
               "on": false
             }
           },
+          "telemetry": {
+            "$ref": "#/components/schemas/TelemetrySettings",
+            "default": {
+              "fans": {
+                "rpm_window_s": 10
+              },
+              "stats": {
+                "disk_pct_delta": 0.009999999776482582,
+                "heartbeat_s": 300,
+                "load_delta": 0.25,
+                "mem_pct_delta": 0.5,
+                "temp_c_delta": 1.0
+              }
+            }
+          },
           "update": {
             "$ref": "#/components/schemas/UpdateSettings",
             "default": {
@@ -7682,6 +7804,43 @@
           }
         }
       },
+      "StatsReporting": {
+        "type": "object",
+        "description": "When a changed `stats` value is worth an event. A value publishes once it differs by at\nleast its delta from the last published one (hysteresis); every field also republishes\nafter `heartbeat_s`. Uptime alone never publishes.",
+        "properties": {
+          "disk_pct_delta": {
+            "type": "number",
+            "format": "float",
+            "description": "Disk used step in percentage points, 0.001 to 5.",
+            "default": 0.009999999776482582
+          },
+          "heartbeat_s": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Seconds after which stats publish even if nothing moved, 30 to 3600.",
+            "default": 300,
+            "minimum": 0
+          },
+          "load_delta": {
+            "type": "number",
+            "format": "float",
+            "description": "1-minute load average step, 0.01 to 5.",
+            "default": 0.25
+          },
+          "mem_pct_delta": {
+            "type": "number",
+            "format": "float",
+            "description": "Memory used step in percentage points, 0.1 to 20.",
+            "default": 0.5
+          },
+          "temp_c_delta": {
+            "type": "number",
+            "format": "float",
+            "description": "SoC temperature step in deg C, 0.1 to 10.",
+            "default": 1.0
+          }
+        }
+      },
       "StripEffect": {
         "type": "string",
         "enum": [
@@ -7716,6 +7875,28 @@
           "on": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "TelemetrySettings": {
+        "type": "object",
+        "description": "How often live readings are reported (events, Home Assistant).",
+        "properties": {
+          "fans": {
+            "$ref": "#/components/schemas/FanReporting",
+            "default": {
+              "rpm_window_s": 10
+            }
+          },
+          "stats": {
+            "$ref": "#/components/schemas/StatsReporting",
+            "default": {
+              "disk_pct_delta": 0.009999999776482582,
+              "heartbeat_s": 300,
+              "load_delta": 0.25,
+              "mem_pct_delta": 0.5,
+              "temp_c_delta": 1.0
+            }
           }
         }
       },
