@@ -118,6 +118,7 @@ async def test_playlist_select(hass: HomeAssistant, fake_pi):
     }
     await setup(hass, fake_pi)
     ent = "select.matrix_playlist"
+    await until(hass, lambda: len(hass.states.get(ent).attributes["options"]) == 3)
     st = hass.states.get(ent)
     assert st.attributes["options"] == ["Day (a)", "Day (b)", "Night"]
     assert st.state == "Night"
@@ -126,7 +127,7 @@ async def test_playlist_select(hass: HomeAssistant, fake_pi):
     await until(
         hass,
         lambda: (
-            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
             or "New" in hass.states.get(ent).attributes["options"]
         ),
     )
@@ -233,6 +234,12 @@ async def test_back_to_back_calls_both_stick(hass: HomeAssistant, fake_pi):
         "content": {"type": "blank"},
     }
     await setup(hass, fake_pi)
+    await until(
+        hass,
+        lambda: (
+            hass.states.get("select.matrix_playlist").attributes["options"] == ["Day"]
+        ),
+    )
     fake_pi.push_delay = 0.1
     await svc(hass, "select", "select_option", "select.matrix_playlist", option="Day")
     await svc(hass, "light", "turn_on", "light.matrix_panel", brightness=255)
@@ -255,17 +262,18 @@ async def test_library_burst_coalesced(hass: HomeAssistant, fake_pi):
             writes.append(e) if e.data["entity_id"] == "image.matrix_preview" else None
         ),
     )
+    await until(hass, lambda: calls(fake_pi, "GET", "/playlists"))
     n = len(calls(fake_pi, "GET", "/playlists"))
     for rev in range(2, 12):
         await fake_pi.push({"type": "library", "data": {"revision": rev}})
     await until(hass, lambda: c.data["library_revision"] == 11)
     assert len(calls(fake_pi, "GET", "/playlists")) == n  # debounced
     assert not writes
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=16))
+    await until(hass, lambda: len(writes) == 1)  # image throttled to 15 s
+    assert len(calls(fake_pi, "GET", "/playlists")) == n
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
     await until(hass, lambda: len(calls(fake_pi, "GET", "/playlists")) == n + 1)
-    assert not writes  # image throttled to 15 s
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=20))
-    await until(hass, lambda: len(writes) == 1)
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 
@@ -300,7 +308,7 @@ async def test_select_refreshes_after_revision_reset(hass: HomeAssistant, fake_p
     await until(
         hass,
         lambda: (
-            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
             or len(calls(fake_pi, "GET", "/playlists")) > n
         ),
     )
@@ -311,7 +319,7 @@ async def test_select_refreshes_after_revision_reset(hass: HomeAssistant, fake_p
     await until(
         hass,
         lambda: (
-            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=62))
             or "Ride" in hass.states.get(ent).attributes["options"]
         ),
     )

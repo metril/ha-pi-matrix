@@ -28,6 +28,7 @@ from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
 from .entity import PiMatrixEntity, PiMatrixLwEntity
 
 PARALLEL_UPDATES = 0
+RPM_STEP = 50
 
 
 def fan_reading(data: Any, index: int) -> dict[str, Any] | None:
@@ -39,7 +40,9 @@ def fan_reading(data: Any, index: int) -> dict[str, Any] | None:
 def _fan_rpm(index: int) -> Callable[[Any], StateType]:
     def fn(data: Any) -> StateType:
         reading = fan_reading(data, index)
-        return reading.get("rpm") if reading else None
+        rpm = reading.get("rpm") if reading else None
+        # The tach jitters by a few tens of RPM; older units publish every tick.
+        return None if rpm is None else round(rpm / RPM_STEP) * RPM_STEP
 
     return fn
 
@@ -92,7 +95,7 @@ SENSORS: tuple[PiMatrixSensorDescription, ...] = (
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=_stat("temp_c"),
+        value_fn=_stat("temp_c", 1),
     ),
     PiMatrixSensorDescription(
         key="clock",
@@ -124,14 +127,14 @@ SENSORS: tuple[PiMatrixSensorDescription, ...] = (
         translation_key="memory",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=_stat("mem_used_pct"),
+        value_fn=_stat("mem_used_pct", 1),
     ),
     PiMatrixSensorDescription(
         key="disk",
         translation_key="disk",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=_stat("disk_used_pct"),
+        value_fn=_stat("disk_used_pct", 1),
     ),
     PiMatrixSensorDescription(
         key="power_limit",
@@ -209,7 +212,6 @@ class TimeSourceSensor(PiMatrixEntity, SensorEntity):
         return {
             "ptp_state": p.get("state"),
             "port_state": p.get("port_state"),
-            "offset_ns": p.get("offset_ns"),
             "gm_identity": p.get("gm_identity"),
         }
 
@@ -220,6 +222,8 @@ class LwEstFtpSensor(PiMatrixLwEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.POWER
     _attr_native_unit_of_measurement = UnitOfPower.WATT
     _attr_state_class = SensorStateClass.MEASUREMENT
+    # Availability follows the settings ("lw"); the estimate has its own key.
+    _data_keys = frozenset({"lw", "lw_est_ftp"})
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
         super().__init__(coordinator, "lw_ride_est_ftp_w")

@@ -32,6 +32,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .api import PiMatrixClient, PiMatrixError, merge_patch
+from .api_models import LwCatalog
 from .const import (
     CONF_LW_LABELS,
     CONF_LW_LIGHTS,
@@ -84,15 +85,23 @@ KEEPALIVE_EVERY = timedelta(seconds=60)
 KEEPALIVE_BLOCKS = ("energy", "house", "ambient")
 # The unit drops the ride block after 10 s, so it is refreshed every 4 s while a ride is on.
 RIDE_KEEPALIVE_EVERY = timedelta(seconds=4)
+# A ride block sent this recently already refreshed the unit's timeout.
+RIDE_FRESH_S = 4.0
 # The FTP estimate is read back every 15th keepalive (a minute) during a ride, and 2 s after it ends.
 RIDE_EST_EVERY = 15
 RIDE_END_READ_S = 2.0
 # Blocks whose changes are forwarded at most this often (seconds).
-MIN_GAP_S = {"ambient": 30.0, "energy": 5.0}
+MIN_GAP_S = {
+    "ambient": 30.0,
+    "energy": 5.0,
+    "printer": 5.0,
+    "air": 10.0,
+    "vacuum": 5.0,
+    "washer": 5.0,
+}
 # An older unit sends no settings event, so settings edited on the unit are re-read at most
 # this often (only used when the unit lacks the `settings_patch` capability).
 SETTINGS_REFRESH_S = 45.0
-FORECAST_EVERY = timedelta(minutes=30)
 CALENDAR_EVERY = timedelta(minutes=5)
 CALENDAR_WINDOW = timedelta(hours=24)
 ART_MAX = 4 << 20
@@ -165,6 +174,10 @@ class LivingWindow:
         self._ride_ticks = 0
         self._ride_tick: Callable[[], None] | None = None
         self._ride_sent_active: bool | None = None
+        self._ride_sent_at: float | None = None
+        self._catalog: LwCatalog | None = None
+        self._catalog_boot: str | None = None
+        self._catalog_lock = asyncio.Lock()
         self._ride_read: Callable[[], None] | None = None
         # The unit's estimated FTP (W) of the current or last ride.
         self.est_ftp_w: int | None = None
@@ -312,12 +325,6 @@ class LivingWindow:
             self._unsubs.append(
                 async_track_state_change_event(self.hass, ids, self._on_state_change)
             )
-        if self.weather_id:
-            self._unsubs.append(
-                async_track_time_interval(
-                    self.hass, self._tick_forecast, FORECAST_EVERY
-                )
-            )
         self._ride_sync()
         # Entities read the settings right away; only forwarding waits for HA to start.
         if self.push and "lw_settings" in (self._c.data or {}):
@@ -377,7 +384,7 @@ class LivingWindow:
     def _ingest(self) -> None:
         """Take the settings and the FTP estimate from the coordinator's pushed data."""
         data = self._c.data or {}
-        changed = False
+        changed = est_changed = False
         new = data.get("lw_settings")
         if isinstance(new, dict) and new != self.settings:
             self._set_settings(dict(new))
@@ -385,9 +392,20 @@ class LivingWindow:
         ride = data.get("lw_ride")
         if isinstance(ride, dict) and ride.get("est_ftp_w") != self.est_ftp_w:
             self.est_ftp_w = ride.get("est_ftp_w")
-            changed = True
+            est_changed = True
         if changed:
             self._c.async_notify("lw")
+        if est_changed:
+            self._c.async_notify("lw_est_ftp")
+
+    async def async_catalog(self) -> LwCatalog:
+        """The unit's catalog, fetched once per boot."""
+        boot = (self._c.data or {}).get("boot_id")
+        async with self._catalog_lock:
+            if self._catalog is None or self._catalog_boot != boot:
+                self._catalog = await self._client.lw_catalog()
+                self._catalog_boot = boot
+            return self._catalog
 
     async def _background_refresh(self) -> None:
         try:
@@ -619,7 +637,12 @@ class LivingWindow:
             self._ride_ticks = 0
             return
         self._ride_ticks += 1
-        self._spawn(self._send({"ride"}, keepalive=True))
+        fresh = (
+            self._ride_sent_at is not None
+            and _mono() - self._ride_sent_at < RIDE_FRESH_S
+        )
+        if not fresh:
+            self._spawn(self._send({"ride"}, keepalive=True))
         if not self.push and self._ride_ticks % RIDE_EST_EVERY == 0:
             self._spawn(self._refresh_est())
 
@@ -635,7 +658,7 @@ class LivingWindow:
         est = (state.get("ride") or {}).get("est_ftp_w")
         if est != self.est_ftp_w:
             self.est_ftp_w = est
-            self._c.async_notify("lw")
+            self._c.async_notify("lw_est_ftp")
 
     @callback
     def _ride_ended(self, _now: datetime) -> None:
@@ -674,12 +697,6 @@ class LivingWindow:
         self._cal_events = events
         if mark:
             self._mark("calendar")
-
-    @callback
-    def _tick_forecast(self, _now: datetime) -> None:
-        if self.enabled is False:
-            return
-        self._spawn(self._refresh_forecast(mark=True))
 
     async def _fetch_forecast(self, kind: str) -> list[dict[str, Any]]:
         try:
@@ -965,7 +982,7 @@ class LivingWindow:
             elif block == "ambient":
                 if lux_block(event.data["new_state"]) is not None:
                     self._mark_gapped(block)
-            elif block == "energy":
+            elif block in MIN_GAP_S:
                 self._mark_gapped(block)
             else:
                 self._mark(block)
@@ -1040,6 +1057,7 @@ class LivingWindow:
                 return
             self._last_sent.update(patch)
             if "ride" in patch:
+                self._ride_sent_at = _mono()
                 ride = patch["ride"]
                 was = self._ride_sent_active
                 self._ride_sent_active = None if ride is None else ride.get("active")
