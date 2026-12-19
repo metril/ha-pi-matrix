@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import logging
 import re
+import time
 from collections.abc import Callable, Coroutine
 from typing import Any
 
@@ -31,6 +32,7 @@ PLAYLIST_ID = "ha"
 PLAYLIST_NAME = "Home Assistant"
 SAVE_DELAY_S = 5
 PREFIX = "ha_"
+_mono = time.monotonic
 RATE_S = 5.0  # floor between pushes for the page on screen
 OFFSCREEN_S = 30.0  # pages not on screen are coalesced this long
 VALUE_LEN = 16
@@ -113,6 +115,10 @@ class InfoPages:
         self._tasks: set[asyncio.Task] = set()
         self._timers: dict[str, Callable[[], None]] = {}
         self._pending: dict[str, str] = {}
+        self._sent_at: dict[
+            str, float
+        ] = {}  # page id -> monotonic time of its last send
+        self.value_rev = 0  # bumped when an on-screen value reached the unit
         self._pages: dict[str, Page] = {}  # entity_id -> last sent page
         self._warned_full = False
         self._existing: set[str] = set()
@@ -333,15 +339,28 @@ class InfoPages:
 
     def _push_value(self, eid: str, pid: str, value: str) -> None:
         if pid in self._timers:
-            self._pending[pid] = value
-            return
+            if not self._rate_elapsed(pid):
+                self._pending[pid] = value
+                return
+            # On screen with its rate floor passed (the cooldown was armed while off screen).
+            self._timers.pop(pid)()
+            self._pending.pop(pid, None)
         if value == self._pages[eid]["value"]:
             return
         self._send(eid, pid, value)
 
-    def _send(self, eid: str, pid: str, value: str) -> None:
-        self._spawn(self._patch(eid, pid, value))
+    def _rate_elapsed(self, pid: str) -> bool:
+        sent = self._sent_at.get(pid)
+        return (
+            pid == self._on_screen() and sent is not None and _mono() - sent >= RATE_S
+        )
 
+    def _send(self, eid: str, pid: str, value: str) -> None:
+        self._sent_at[pid] = _mono()
+        self._spawn(self._patch(eid, pid, value))
+        self._arm(eid, pid, RATE_S if pid == self._on_screen() else OFFSCREEN_S)
+
+    def _arm(self, eid: str, pid: str, gap: float) -> None:
         @callback
         def _cooldown(_: Any) -> None:
             self._timers.pop(pid, None)
@@ -349,7 +368,6 @@ class InfoPages:
             if pending is not None and eid in self._pages:
                 self._push_value(eid, pid, pending)
 
-        gap = RATE_S if pid == self._on_screen() else OFFSCREEN_S
         self._timers[pid] = async_call_later(self.hass, gap, _cooldown)
 
     def _on_screen(self) -> str | None:
@@ -359,10 +377,17 @@ class InfoPages:
     def _on_display(self) -> None:
         """A page that just came on screen gets its held value at once."""
         pid = self._on_screen()
-        if pid is None or pid not in self._pending:
+        if pid is None:
             return
         eid = next((e for e, p in self._pages.items() if p["id"] == pid), None)
         if eid is None:
+            return
+        if pid not in self._pending:
+            if (cancel := self._timers.get(pid)) and pid in self._sent_at:
+                # An off-screen cooldown (up to 30 s) is cut to the on-screen floor.
+                cancel()
+                left = max(0.0, RATE_S - (_mono() - self._sent_at[pid]))
+                self._arm(eid, pid, left)
             return
         if cancel := self._timers.pop(pid, None):
             cancel()
@@ -378,6 +403,9 @@ class InfoPages:
                 return
             if eid in self._pages:
                 self._pages[eid]["value"] = value
+        if pid == self._on_screen():
+            self.value_rev += 1
+            self._c.async_notify("info_value")
 
 
 async def async_cleanup(client: Any, created: set[str] | None = None) -> None:

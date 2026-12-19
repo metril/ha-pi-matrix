@@ -38,10 +38,7 @@ from custom_components.pi_matrix.lw_blocks import (
     weather_block,
 )
 
-from .ha import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
+from .ha import CLOCK, MockConfigEntry, async_fire_time_changed
 from .test_controls import calls
 from .test_coordinator import fast_backoff, make_entry, until  # noqa: F401
 
@@ -2051,6 +2048,32 @@ async def test_ride_keepalive_every_4_s_while_active_and_est_ftp_sensor(
     fire(hass, 3 * RIDE_KEEPALIVE_EVERY.total_seconds())
     await hass.async_block_till_done()
     assert len(patches(fake_pi, "ride")) == k
+
+
+async def test_ride_keepalive_on_every_4_s_tick_with_send_latency(
+    hass: HomeAssistant, fake_pi
+):
+    """The keepalive's own send must not make the next tick skip (the unit drops it at 10 s)."""
+    fake_pi.lw_settings["enabled"] = True
+    set_ride(hass)
+    entry = await start(hass, fake_pi, R_, legacy=True)
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    await settle(hass)
+    lw = entry.runtime_data.living_window
+    real = lw._client.patch_lw_state
+
+    async def slow(patch):
+        CLOCK[0] += 0.3  # a realistic send latency
+        return await real(patch)
+
+    lw._client.patch_lw_state = slow
+    n = len(patches(fake_pi, "ride"))
+    step = RIDE_KEEPALIVE_EVERY.total_seconds()
+    for i in range(1, 6):
+        fire(hass, step * i + 0.1)
+        await until(hass, lambda i=i: len(patches(fake_pi, "ride")) == n + i)
+        await settle(hass)
+    assert len(patches(fake_pi, "ride")) == n + 5
 
 
 async def test_ride_nothing_while_disabled(hass: HomeAssistant, fake_pi):
