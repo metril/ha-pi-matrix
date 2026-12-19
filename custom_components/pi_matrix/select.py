@@ -36,8 +36,8 @@ async def async_setup_entry(
     coordinator = entry.runtime_data.coordinator
     entities: list[SelectEntity] = [
         PlaylistSelect(coordinator),
-        StripSampleSelect(coordinator, "sample_region", SAMPLE_REGIONS, "auto"),
-        StripSampleSelect(coordinator, "sample_method", SAMPLE_METHODS, "vivid"),
+        StripSampleSelect(coordinator, "sample_region", SAMPLE_REGIONS),
+        StripSampleSelect(coordinator, "sample_method", SAMPLE_METHODS),
     ]
     if entry.runtime_data.living_window is not None:
         entities += [
@@ -190,17 +190,19 @@ class StripSampleSelect(PiMatrixEntity, SelectEntity):
         coordinator: PiMatrixCoordinator,
         field: str,
         options: list[str],
-        default: str,
     ) -> None:
         super().__init__(coordinator, f"strip_{field}")
         self._field = field
-        self._default = default
         self._attr_options = options
 
     @property
-    def current_option(self) -> str:
-        v = self.coordinator.data["strip"].get(self._field, self._default)
-        return v if v in self._attr_options else self._default
+    def available(self) -> bool:
+        return super().available and self._field in self.coordinator.data["strip"]
+
+    @property
+    def current_option(self) -> str | None:
+        v = self.coordinator.data["strip"].get(self._field)
+        return v if v in self._attr_options else None
 
     async def async_select_option(self, option: str) -> None:
         await self._patch("strip", {self._field: option})

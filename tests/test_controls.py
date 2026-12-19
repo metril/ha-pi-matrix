@@ -353,16 +353,27 @@ async def test_brightness_cap_number(hass: HomeAssistant, fake_pi):
     await until(hass, lambda: hass.states.get(entity_id).state == "70")
 
 
+SAMPLING = {
+    "select.matrix_strip_sample_region": "auto",
+    "select.matrix_strip_colour_pick": "vivid",
+    "number.matrix_strip_saturation": "1.0",
+    "number.matrix_strip_smoothing": "200",
+}
+
+
+async def test_strip_sampling_unavailable_when_absent(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    for entity_id in SAMPLING:
+        assert hass.states.get(entity_id).state == "unavailable"
+
+
 async def test_strip_sampling_entities(hass: HomeAssistant, fake_pi):
+    fake_pi.state["strip"].update(
+        sample_region="auto", sample_method="vivid", saturation=1.0, smoothing_ms=200
+    )
     await setup(hass, fake_pi)
     reg = er.async_get(hass)
-    ids = {
-        "select.matrix_strip_sample_region": "auto",
-        "select.matrix_strip_colour_pick": "vivid",
-        "number.matrix_strip_saturation": "1.0",
-        "number.matrix_strip_smoothing": "200",
-    }
-    for entity_id, state in ids.items():
+    for entity_id, state in SAMPLING.items():
         assert hass.states.get(entity_id).state == state
         assert reg.async_get(entity_id).entity_category == "config"
     await svc(
@@ -389,6 +400,8 @@ async def test_strip_sampling_entities(hass: HomeAssistant, fake_pi):
         hass,
         lambda: (
             hass.states.get("select.matrix_strip_sample_region").state == "lower_third"
+            and hass.states.get("select.matrix_strip_colour_pick").state == "dominant"
+            and hass.states.get("number.matrix_strip_saturation").state == "1.5"
             and hass.states.get("number.matrix_strip_smoothing").state == "500"
         ),
     )
