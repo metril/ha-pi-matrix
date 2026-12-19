@@ -192,6 +192,23 @@
           "steady": "Steady",
           "blink": "Blinking"
         }
+      },
+      "strip_sample_region": {
+        "name": "Strip sample region",
+        "state": {
+          "auto": "Auto",
+          "bottom": "Bottom rows",
+          "lower_third": "Lower third",
+          "full": "Whole display"
+        }
+      },
+      "strip_sample_method": {
+        "name": "Strip colour pick",
+        "state": {
+          "mean": "Average",
+          "vivid": "Vivid",
+          "dominant": "Dominant"
+        }
       }
     },
     "switch": {
@@ -405,6 +422,12 @@
       },
       "lw_ride_ftp_w": {
         "name": "Ride FTP"
+      },
+      "strip_saturation": {
+        "name": "Strip saturation"
+      },
+      "strip_smoothing": {
+        "name": "Strip smoothing"
       }
     },
     "time": {

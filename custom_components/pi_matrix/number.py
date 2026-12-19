@@ -23,7 +23,11 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data.coordinator
-    entities: list[NumberEntity] = [BrightnessCapNumber(coordinator)]
+    entities: list[NumberEntity] = [
+        BrightnessCapNumber(coordinator),
+        StripSaturationNumber(coordinator),
+        StripSmoothingNumber(coordinator),
+    ]
     if entry.runtime_data.living_window is not None:
         entities += [
             LwNightBrightnessNumber(coordinator),
@@ -55,6 +59,57 @@ class BrightnessCapNumber(PiMatrixEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         await self._patch("panel", {"brightness_cap": int(value)})
+
+
+class StripSaturationNumber(PiMatrixEntity, NumberEntity):
+    """Colour boost for the strip's scene effect (1.0 = as sampled)."""
+
+    _data_keys = frozenset({"strip"})
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_min_value = 0.0
+    _attr_native_max_value = 2.0
+    _attr_native_step = 0.05
+    _attr_mode = NumberMode.SLIDER
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "strip_saturation")
+
+    @property
+    def available(self) -> bool:
+        return super().available and "saturation" in self.coordinator.data["strip"]
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.data["strip"].get("saturation")
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self._patch("strip", {"saturation": float(value)})
+
+
+class StripSmoothingNumber(PiMatrixEntity, NumberEntity):
+    """How slowly the strip's scene effect follows the display."""
+
+    _data_keys = frozenset({"strip"})
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_min_value = 0
+    _attr_native_max_value = 2000
+    _attr_native_step = 50
+    _attr_native_unit_of_measurement = UnitOfTime.MILLISECONDS
+    _attr_mode = NumberMode.SLIDER
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "strip_smoothing")
+
+    @property
+    def available(self) -> bool:
+        return super().available and "smoothing_ms" in self.coordinator.data["strip"]
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.data["strip"].get("smoothing_ms")
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self._patch("strip", {"smoothing_ms": int(value)})
 
 
 class LwLuxNumber(LwEntity, NumberEntity):
