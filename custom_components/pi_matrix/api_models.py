@@ -79,6 +79,10 @@ class FanReading(TypedDict):
     rpm: int
 
 
+class FanReporting(TypedDict):
+    rpm_window_s: NotRequired[int]
+
+
 class FanSettings(TypedDict):
     curve: NotRequired[list[CurvePoint]]
     mode: NotRequired[FanMode]
@@ -631,6 +635,14 @@ class SshStatus(TypedDict):
     keys: list[SshKeyInfo]
 
 
+class StatsReporting(TypedDict):
+    disk_pct_delta: NotRequired[float]
+    heartbeat_s: NotRequired[int]
+    load_delta: NotRequired[float]
+    mem_pct_delta: NotRequired[float]
+    temp_c_delta: NotRequired[float]
+
+
 type StripEffect = Literal["solid", "rainbow", "breathe", "scene"]
 
 
@@ -639,6 +651,11 @@ class StripSettings(TypedDict):
     color: NotRequired[Rgb]
     effect: NotRequired[StripEffect]
     on: NotRequired[bool]
+
+
+class TelemetrySettings(TypedDict):
+    fans: NotRequired[FanReporting]
+    stats: NotRequired[StatsReporting]
 
 
 type TimeSource = Literal["ntp", "ptp", "none"]
@@ -1159,6 +1176,7 @@ class Settings(TypedDict):
     panel: NotRequired[PanelSettings]
     power: NotRequired[PowerSettings]
     strip: NotRequired[StripSettings]
+    telemetry: NotRequired[TelemetrySettings]
     update: NotRequired[UpdateSettings]
 
 
