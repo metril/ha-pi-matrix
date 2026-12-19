@@ -634,6 +634,7 @@ class SshKeyInfo(TypedDict):
 
 
 class SshKeys(TypedDict):
+    code: str
     keys: str
 
 
@@ -684,6 +685,13 @@ class TimeStatus(TypedDict):
     source: TimeSource
     state: TimeState
     synced: bool
+
+
+class TokenInfo(TypedDict):
+    created_unix: int
+    id: str
+    last_used_unix: NotRequired[int | None]
+    name: str
 
 
 class UnderVoltage(TypedDict):
