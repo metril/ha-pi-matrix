@@ -4,7 +4,9 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import re
+import secrets
 from collections import defaultdict
 from collections.abc import AsyncGenerator, Mapping
 from typing import Any
@@ -32,6 +34,7 @@ from .api_models import (
 )
 from .const import API_BASE, DEFAULT_PORT, REQUEST_TIMEOUT, WS_IDLE_TIMEOUT
 
+_LOGGER = logging.getLogger(__name__)
 AUTH_CLOSE = {1008, 4401}
 MAX_BODY = 8 << 20  # cap on any response read from the unit
 _BAD_HOST = re.compile(r"[\s/@?#\\]")
@@ -170,6 +173,7 @@ class PiMatrixClient:
     ) -> None:
         self._session = session
         self._base = build_base(host, port)
+        self._addr = f"{host}:{port}"
         self._token = token
         # Set from /capabilities: the unit takes partial settings bodies (merge patch).
         self.settings_patch = False
@@ -258,6 +262,19 @@ class PiMatrixClient:
         if not isinstance(proofs, list) or not all(isinstance(p, str) for p in proofs):
             raise BadResponse("unexpected challenge response")
         return proofs
+
+    async def holds_token(self, token: str | None = None) -> bool:
+        """Whether the unit at this address proves it holds `token` (default: ours)."""
+        token = token or self._token
+        if not token:
+            return False
+        nonce = secrets.token_hex(16)
+        try:
+            proofs = await self.challenge(nonce)
+        except PiMatrixError:  # unreachable or too old to know the endpoint
+            return False
+        want = challenge_proof(token, nonce, self._addr)
+        return any(hmac.compare_digest(want, p) for p in proofs)
 
     async def pair_start(self) -> None:
         await self._req("POST", "/pair/start", allow=(409,))
@@ -414,6 +431,9 @@ class PiMatrixClient:
                     try:
                         event = json.loads(msg.data)
                     except ValueError:
+                        continue
+                    if not isinstance(event, dict) or "type" not in event:
+                        _LOGGER.debug("Ignoring malformed event frame")
                         continue
                     yield event
                 elif msg.type in (

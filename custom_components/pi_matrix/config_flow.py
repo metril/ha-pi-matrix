@@ -1,8 +1,6 @@
 """Config flow: manual host, zeroconf discovery, pairing, reauth and reconfigure."""
 
-import hmac
 import re
-import secrets
 from collections.abc import Mapping
 from typing import Any
 
@@ -37,7 +35,6 @@ from .api import (
     PiMatrixClient,
     PiMatrixError,
     RateLimited,
-    challenge_proof,
 )
 from .const import (
     CONF_INFO_ENTITIES,
@@ -559,10 +556,17 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
             else:
                 self._title = (health.get("hostname") or "").strip() or self._host
-                await self.async_set_unique_id(health["unit_id"])
-                self._abort_if_unique_id_configured(
-                    updates={CONF_HOST: self._host, CONF_PORT: self._port}
-                )
+                existing = await self.async_set_unique_id(health["unit_id"])
+                if (
+                    existing is not None
+                    and (existing.data.get(CONF_HOST), existing.data.get(CONF_PORT))
+                    != (self._host, self._port)
+                    and await self._holds_token(existing.data.get(CONF_TOKEN))
+                ):
+                    self._abort_if_unique_id_configured(
+                        updates={CONF_HOST: self._host, CONF_PORT: self._port}
+                    )
+                self._abort_if_unique_id_configured()
                 return await self.async_step_pair()
         return self.async_show_form(
             step_id="user",
@@ -596,9 +600,12 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 await self.async_set_unique_id(health["unit_id"])
                 self._abort_if_unique_id_mismatch()
-                return self.async_update_reload_and_abort(
-                    entry, data_updates={CONF_HOST: host, CONF_PORT: port}
-                )
+                if not await self._holds_token(entry.data.get(CONF_TOKEN)):
+                    errors["base"] = "host_not_verified"
+                else:
+                    return self.async_update_reload_and_abort(
+                        entry, data_updates={CONF_HOST: host, CONF_PORT: port}
+                    )
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=vol.Schema(
@@ -641,15 +648,7 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _holds_token(self, token: str | None) -> bool:
         """Whether the unit at the discovered address proves it holds `token`."""
-        if not token:
-            return False
-        nonce = secrets.token_hex(16)
-        try:
-            proofs = await self._client().challenge(nonce)
-        except PiMatrixError:  # unreachable or too old to know the endpoint
-            return False
-        want = challenge_proof(token, nonce, f"{self._host}:{self._port}")
-        return any(hmac.compare_digest(want, p) for p in proofs)
+        return await self._client().holds_token(token)
 
     async def async_step_zeroconf_confirm(
         self, user_input: dict[str, Any] | None = None

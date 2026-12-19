@@ -487,3 +487,21 @@ async def test_diagnostics_redacts_secrets(hass: HomeAssistant, fake_pi):
 def test_unused_imports_guard():
     # coord_mod is patched by fast_backoff; keep the import referenced.
     assert coord_mod.BACKOFF and dt_util and timedelta and async_fire_time_changed
+
+
+async def test_diagnostics_unloaded_entry_and_new_redactions(hass: HomeAssistant):
+    from tests.ha import MockConfigEntry
+
+    entry = MockConfigEntry(domain="pi_matrix", data={"host": "h", "token": "t"})
+    entry.add_to_hass(hass)
+    out = await async_get_config_entry_diagnostics(hass, entry)
+    assert out["loaded"] is False and "t" != out["entry"]["token"]
+    from homeassistant.components.diagnostics import async_redact_data
+
+    from custom_components.pi_matrix.diagnostics import TO_REDACT
+
+    red = async_redact_data(
+        {"time": {"primary": "ntp.corp", "backup": ["x"]}, "pages": {"text": "hi"}},
+        TO_REDACT,
+    )
+    assert "ntp.corp" not in str(red) and "hi" not in str(red)

@@ -1,5 +1,6 @@
 """Live preview of the panel."""
 
+import time
 from datetime import datetime
 from typing import Any
 
@@ -15,6 +16,7 @@ from .entity import PiMatrixEntity
 
 PARALLEL_UPDATES = 1
 LIBRARY_REFRESH_S = 15.0
+PAGE_FLIP_MIN_S = 60.0
 
 
 async def async_setup_entry(
@@ -39,12 +41,23 @@ class PreviewImage(PiMatrixEntity, ImageEntity):
         self._page = self._page_now()
         self._info_rev = self._info_now()
         self._timer: CALLBACK_TYPE | None = None
+        self._flip_at = time.monotonic()
         self._attr_image_last_updated: datetime | None = dt_util.utcnow()
 
     async def async_will_remove_from_hass(self) -> None:
         if self._timer:
             self._timer()
             self._timer = None
+
+    @callback
+    def _flip_due(self) -> None:
+        """Arm the throttle timer for a plain page flip, at least 60 s after the last one."""
+        if self._timer is None:
+            delay = max(
+                LIBRARY_REFRESH_S,
+                PAGE_FLIP_MIN_S - (time.monotonic() - self._flip_at),
+            )
+            self._timer = async_call_later(self.hass, delay, self._library_due)
 
     @callback
     def _invalidate(self) -> None:
@@ -57,6 +70,7 @@ class PreviewImage(PiMatrixEntity, ImageEntity):
         self._library = (self.coordinator.data or {}).get("library_revision")
         self._page = self._page_now()
         self._info_rev = self._info_now()
+        self._flip_at = time.monotonic()
         self._invalidate()
         self.async_write_ha_state()
 
@@ -78,16 +92,22 @@ class PreviewImage(PiMatrixEntity, ImageEntity):
         if sig != self._seen:
             self._seen = sig
             self._page = self._page_now()
+            self._flip_at = time.monotonic()
             self._invalidate()
         elif self._timer is None and (
             (self.coordinator.data or {}).get("library_revision") != self._library
             or self._page_now() != self._page
             or self._info_now() != self._info_rev
         ):
-            # Library changes, info value pushes and plain page flips are throttled.
-            self._timer = async_call_later(
-                self.hass, LIBRARY_REFRESH_S, self._library_due
-            )
+            # Library changes and info value pushes wait 15 s; plain page flips 60 s.
+            if (self.coordinator.data or {}).get(
+                "library_revision"
+            ) != self._library or self._info_now() != self._info_rev:
+                self._timer = async_call_later(
+                    self.hass, LIBRARY_REFRESH_S, self._library_due
+                )
+            else:
+                self._flip_due()
         super()._handle_coordinator_update()
 
     async def async_image(self) -> bytes | None:

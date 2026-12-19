@@ -149,6 +149,9 @@ async def test_preview_page_flips_are_throttled(hass: HomeAssistant, fake_pi):
         await until(hass, lambda page=page: c.data["display"].get("page") == page)
     assert not changes  # page flips alone do not write
     fire(hass, 16)
+    await hass.async_block_till_done()
+    assert not changes  # still inside the 60 s page-flip throttle
+    fire(hass, 61)
     await until(hass, lambda: len(changes) == 1)
     await fake_pi.push({"type": "display", "data": {**disp, "page": "d", "queued": 1}})
     await until(hass, lambda: len(changes) == 2)  # other display changes are at once
