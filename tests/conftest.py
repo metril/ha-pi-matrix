@@ -48,3 +48,11 @@ async def fake_pi(hass):
             await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     await pi.stop()
+
+
+@pytest.fixture
+def loopback_range():
+    """Let a test reach a second loopback address (an impostor next to the fake unit)."""
+    from pytest_socket import socket_allow_hosts
+
+    socket_allow_hosts(["127.0.0.1", "127.0.0.2"], allow_unix_socket=True)

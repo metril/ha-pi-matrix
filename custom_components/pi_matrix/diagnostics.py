@@ -21,13 +21,22 @@ TO_REDACT = {
     "allowed_hosts",
     "gm_identity",
     "base_url",
+    "primary",
+    "backup",
+    "text",
 }
 
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: PiMatrixConfigEntry
 ) -> dict[str, Any]:
-    runtime = entry.runtime_data
+    runtime = getattr(entry, "runtime_data", None)
+    if runtime is None:
+        return {
+            "entry": async_redact_data(dict(entry.data), TO_REDACT),
+            "options": sorted(entry.options),
+            "loaded": False,
+        }
     lw = runtime.living_window
     return {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
@@ -38,6 +47,6 @@ async def async_get_config_entry_diagnostics(
         ),
         "settings_patch": runtime.coordinator.settings_patch,
         "connected": runtime.coordinator.connected,
-        "data": async_redact_data(runtime.coordinator.data, TO_REDACT),
+        "data": async_redact_data(runtime.coordinator.data or {}, TO_REDACT),
         "living_window": async_redact_data(lw.settings, TO_REDACT) if lw else None,
     }

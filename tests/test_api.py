@@ -16,8 +16,20 @@ async def session():
         yield s
 
 
+_CLIENTS: list[PiMatrixClient] = []
+
+
+@pytest.fixture(autouse=True)
+async def _close_clients():
+    yield
+    while _CLIENTS:
+        await _CLIENTS.pop().close()
+
+
 def client(pi, session, token="a" * 64):
-    return PiMatrixClient(session, pi.host, pi.port, token)
+    c = PiMatrixClient(session, pi.host, pi.port, token)
+    _CLIENTS.append(c)
+    return c
 
 
 async def test_pair_returns_token(fake_pi, session):
