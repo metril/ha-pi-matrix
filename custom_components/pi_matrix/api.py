@@ -11,7 +11,7 @@ import secrets
 import socket
 from collections import defaultdict
 from collections.abc import AsyncGenerator, Callable, Mapping
-from typing import Any
+from typing import Any, cast
 from urllib.parse import quote
 
 import aiohttp
@@ -299,11 +299,10 @@ class PiMatrixClient:
         require: tuple[str, ...] = (),
         timeout: float = REQUEST_TIMEOUT,
     ) -> Any:
-        session = leased = self._session
+        session = self._session
+        leased: aiohttp.ClientSession | None = None
         if self._token:
             session = leased = await self._lease()
-        else:
-            leased = None
         try:
             async with session.request(
                 method,
@@ -682,7 +681,7 @@ class PiMatrixClient:
                     if not isinstance(event, dict) or "type" not in event:
                         _LOGGER.debug("Ignoring malformed event frame")
                         continue
-                    yield event
+                    yield cast(Event, event)
                 elif msg.type in (
                     aiohttp.WSMsgType.CLOSE,
                     aiohttp.WSMsgType.CLOSING,
