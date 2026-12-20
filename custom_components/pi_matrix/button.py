@@ -81,14 +81,13 @@ class StepButton(PiMatrixEntity, ButtonEntity):
 
 # key, action, default enabled
 CONTROL_BUTTONS = [
-    ("lw_next_scene", "next_scene", True),
     ("lw_pause_events", "pause_events", True),
     ("lw_resume_events", "resume_events", True),
 ]
 
 
 class LwControlButton(PiMatrixLwEntity, ButtonEntity):
-    """Next scene and event pause/resume (`POST /lw/control`)."""
+    """Event pause/resume (`POST /lw/control`)."""
 
     def __init__(
         self, coordinator: PiMatrixCoordinator, key: str, action: str, enabled: bool
