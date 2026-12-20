@@ -88,3 +88,28 @@ set_page_data:
     points:
       selector:
         object:
+step:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: pi_matrix
+    direction:
+      required: true
+      selector:
+        select:
+          translation_key: step_direction
+          options:
+            - next
+            - prev
+    target:
+      default: auto
+      selector:
+        select:
+          translation_key: step_target
+          options:
+            - auto
+            - page
+            - scene
+            - world

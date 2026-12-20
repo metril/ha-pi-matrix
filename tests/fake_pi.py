@@ -53,6 +53,8 @@ class FakePi:
         self.fan_settings: dict[int, dict[str, Any]] = {}
         self.lw_settings: dict[str, Any] = {"enabled": False}
         self.lw_control: list[dict[str, Any]] = []
+        self.steps: list[Any] = []
+        self.can_step = True
         self.lw_key = ""
         self.lw_state: dict[str, Any] = {}
         self.lw_est_ftp: int | None = None  # the unit's ride.est_ftp_w
@@ -276,6 +278,11 @@ class FakePi:
                 {"id": "m1", "name": request.query.get("name", ""), "size": len(body)},
                 status=201,
             )
+        if path == "/display/step" and method == "POST":
+            self.steps.append(body)
+            if not self.can_step:
+                return web.json_response({"error": "nothing to step"}, status=409)
+            return web.json_response({"target": "page", "page": "a"})
         if path == "/notifications" and method == "POST":
             return web.json_response({"id": 1}, status=202)
         if path == "/preview":
