@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.62"
+    "version": "0.1.63"
   },
   "servers": [
     {
@@ -3785,15 +3785,22 @@
           },
           {
             "type": "object",
-            "description": "The Living Window scene, world, playlist or loop position changed.",
+            "description": "The Living Window scene, world, playlist or loop position changed; `None` once it\nstops running (disabled), so a client drops the last status.",
             "required": [
               "data",
               "type"
             ],
             "properties": {
               "data": {
-                "$ref": "#/components/schemas/LwStatus",
-                "description": "The Living Window scene, world, playlist or loop position changed."
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LwStatus",
+                    "description": "The Living Window scene, world, playlist or loop position changed; `None` once it\nstops running (disabled), so a client drops the last status."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "type": {
                 "type": "string",
