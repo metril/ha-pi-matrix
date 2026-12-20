@@ -88,6 +88,8 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # events; an older one needs read-modify-write and polling. One flag covers both.
         self.settings_patch = bool(dict(capabilities).get("settings_patch"))
         self.connected = False
+        # Length of the next Pause press in minutes; 0 = no limit. Lives in Home Assistant only.
+        self.pause_minutes = 0
         self._boot_id: str | None = None
         self._changed: set[str] | None = None
         self.got_first_full = asyncio.Event()

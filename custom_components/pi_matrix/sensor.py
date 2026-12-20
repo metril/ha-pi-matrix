@@ -159,8 +159,7 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [PiMatrixSensor(c, d) for d in SENSORS]
     entities.append(TimeSourceSensor(c))
     entities.append(CurrentItemSensor(c))
-    if entry.runtime_data.living_window is not None:
-        entities.append(LwEventsPausedUntilSensor(c))
+    entities.append(PausedUntilSensor(c))
     if entry.runtime_data.living_window is not None and entry.options.get(
         CONF_LW_RIDE_ACTIVE
     ):
@@ -273,22 +272,22 @@ class LwEstFtpSensor(PiMatrixLwEntity, SensorEntity):
         return self._lw.est_ftp_w
 
 
-class LwEventsPausedUntilSensor(PiMatrixLwEntity, SensorEntity):
-    """When the timed Living Window event pause ends; unknown while events are not paused.
+class PausedUntilSensor(PiMatrixEntity, SensorEntity):
+    """When the timed display pause ends; unknown while not paused or paused with no limit.
 
     A time in the past never shows (a missed event, a reconnect or clock skew would
     otherwise leave a stale value): the state is rewritten the moment the pause ends.
     """
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
-    _data_keys = frozenset({"lw"})
+    _data_keys = frozenset({"display"})
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
-        super().__init__(coordinator, "lw_events_paused_until")
+        super().__init__(coordinator, "paused_until")
         self._unsub_expiry: CALLBACK_TYPE | None = None
 
     def _until(self) -> datetime | None:
-        ts = (self.coordinator.data.get("lw") or {}).get("events_paused_until")
+        ts = (self.coordinator.data.get("display") or {}).get("paused_until")
         if ts is None:
             return None
         until = datetime.fromtimestamp(ts, UTC)
