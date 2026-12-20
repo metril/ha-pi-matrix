@@ -7,7 +7,6 @@ from unittest.mock import patch
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from custom_components.pi_matrix import coordinator as coord_mod
@@ -150,46 +149,12 @@ async def test_playlist_none_when_not_playlist(hass: HomeAssistant, fake_pi):
     assert hass.states.get("select.matrix_playlist").state == "unknown"
 
 
-async def test_switch_and_button(hass: HomeAssistant, fake_pi):
+async def test_buttons(hass: HomeAssistant, fake_pi):
     await setup(hass, fake_pi)
-    await svc(hass, "switch", "turn_on", "switch.matrix_auto_update")
-    assert calls(fake_pi, "PUT", "/system/update")[-1] == {"auto": True}
-    await until(
-        hass, lambda: hass.states.get("switch.matrix_auto_update").state == "on"
-    )
     await svc(hass, "button", "press", "button.matrix_reboot")
     assert calls(fake_pi, "POST", "/system/reboot")
     await svc(hass, "button", "press", "button.matrix_shut_down")
     assert calls(fake_pi, "POST", "/system/shutdown")
-
-
-async def test_power_limiter_switch(hass: HomeAssistant, fake_pi):
-    fake_pi.state["power_settings"] = {"j1_budget_a": 7.0}
-    await setup(hass, fake_pi)
-    ent = "switch.matrix_power_limiter"
-    assert hass.states.get(ent).state == "on"
-    await svc(hass, "switch", "turn_off", ent)
-    assert calls(fake_pi, "PUT", "/power")[-1] == {"limiter_enabled": False}
-    assert fake_pi.state["power_settings"]["j1_budget_a"] == 7.0
-    await until(hass, lambda: hass.states.get(ent).state == "off")
-    await svc(hass, "switch", "turn_on", ent)
-    assert calls(fake_pi, "PUT", "/power")[-1]["limiter_enabled"] is True
-    await until(hass, lambda: hass.states.get(ent).state == "on")
-    assert er.async_get(hass).async_get(ent).entity_category == "config"
-
-
-async def test_panel_reinit_switch(hass: HomeAssistant, fake_pi):
-    fake_pi.state["power_settings"] = {"j1_budget_a": 7.0}
-    await setup(hass, fake_pi)
-    ent = "switch.matrix_panel_re_setup"
-    assert hass.states.get(ent).state == "on"
-    await svc(hass, "switch", "turn_off", ent)
-    assert calls(fake_pi, "PUT", "/power")[-1] == {"panel_reinit": False}
-    await until(hass, lambda: hass.states.get(ent).state == "off")
-    await svc(hass, "switch", "turn_on", ent)
-    assert calls(fake_pi, "PUT", "/power")[-1]["panel_reinit"] is True
-    await until(hass, lambda: hass.states.get(ent).state == "on")
-    assert er.async_get(hass).async_get(ent).entity_category == "config"
 
 
 async def test_errors_mapped(hass: HomeAssistant, fake_pi):
@@ -214,8 +179,6 @@ async def test_all_unavailable_on_ws_drop(hass: HomeAssistant, fake_pi):
         "light.matrix_strip",
         "fan.matrix_fan_1",
         "select.matrix_playlist",
-        "switch.matrix_auto_update",
-        "switch.matrix_power_limiter",
         "button.matrix_reboot",
         "button.matrix_shut_down",
     ]
@@ -341,70 +304,6 @@ async def test_entity_action_401_starts_reauth_once(hass: HomeAssistant, fake_pi
     await hass.async_block_till_done()
     flows = hass.config_entries.flow.async_progress()
     assert len([f for f in flows if f["context"]["source"] == "reauth"]) == 1
-
-
-async def test_brightness_cap_number(hass: HomeAssistant, fake_pi):
-    await setup(hass, fake_pi)
-    entity_id = "number.matrix_panel_brightness_cap"
-    assert hass.states.get(entity_id).state == "50"
-    assert er.async_get(hass).async_get(entity_id).entity_category == "config"
-    await svc(hass, "number", "set_value", entity_id, value=70)
-    assert calls(fake_pi, "PUT", "/panel")[-1] == {"brightness_cap": 70}
-    await until(hass, lambda: hass.states.get(entity_id).state == "70")
-
-
-SAMPLING = {
-    "select.matrix_strip_sample_region": "auto",
-    "select.matrix_strip_colour_pick": "vivid",
-    "number.matrix_strip_saturation": "1.0",
-    "number.matrix_strip_smoothing": "200",
-}
-
-
-async def test_strip_sampling_unavailable_when_absent(hass: HomeAssistant, fake_pi):
-    await setup(hass, fake_pi)
-    for entity_id in SAMPLING:
-        assert hass.states.get(entity_id).state == "unavailable"
-
-
-async def test_strip_sampling_entities(hass: HomeAssistant, fake_pi):
-    fake_pi.state["strip"].update(
-        sample_region="auto", sample_method="vivid", saturation=1.0, smoothing_ms=200
-    )
-    await setup(hass, fake_pi)
-    reg = er.async_get(hass)
-    for entity_id, state in SAMPLING.items():
-        assert hass.states.get(entity_id).state == state
-        assert reg.async_get(entity_id).entity_category == "config"
-    await svc(
-        hass,
-        "select",
-        "select_option",
-        "select.matrix_strip_sample_region",
-        option="lower_third",
-    )
-    assert calls(fake_pi, "PUT", "/strip")[-1] == {"sample_region": "lower_third"}
-    await svc(
-        hass,
-        "select",
-        "select_option",
-        "select.matrix_strip_colour_pick",
-        option="dominant",
-    )
-    assert calls(fake_pi, "PUT", "/strip")[-1] == {"sample_method": "dominant"}
-    await svc(hass, "number", "set_value", "number.matrix_strip_saturation", value=1.5)
-    assert calls(fake_pi, "PUT", "/strip")[-1] == {"saturation": 1.5}
-    await svc(hass, "number", "set_value", "number.matrix_strip_smoothing", value=500)
-    assert calls(fake_pi, "PUT", "/strip")[-1] == {"smoothing_ms": 500}
-    await until(
-        hass,
-        lambda: (
-            hass.states.get("select.matrix_strip_sample_region").state == "lower_third"
-            and hass.states.get("select.matrix_strip_colour_pick").state == "dominant"
-            and hass.states.get("number.matrix_strip_saturation").state == "1.5"
-            and hass.states.get("number.matrix_strip_smoothing").state == "500"
-        ),
-    )
 
 
 async def test_select_refreshes_after_revision_reset(hass: HomeAssistant, fake_pi):

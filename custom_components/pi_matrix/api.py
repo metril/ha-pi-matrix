@@ -34,7 +34,6 @@ from .api_models import (
     Notification,
     PageData,
     Playlist,
-    UpdateStatus,
 )
 from .const import API_BASE, DEFAULT_PORT, REQUEST_TIMEOUT, WS_IDLE_TIMEOUT
 
@@ -601,17 +600,11 @@ class PiMatrixClient:
     async def install_update(self, target: str = "os") -> None:
         await self._req("POST", "/system/update", json_body={"target": target})
 
-    async def put_update(self, auto: bool) -> UpdateStatus:
-        return await self._req("PUT", "/system/update", json_body={"auto": auto})
-
     async def lw_settings(self) -> LwSettings:
         return await self._req("GET", "/lw/settings", expect=dict)
 
     async def put_lw_settings(self, s: Mapping[str, Any]) -> LwSettings:
         return await self._req("PUT", "/lw/settings", json_body=dict(s), expect=dict)
-
-    async def reset_lw_gallery(self) -> LwSettings:
-        return await self._req("POST", "/lw/gallery/reset", expect=dict)
 
     async def lw_control(self, body: dict[str, Any]) -> LwControlAck:
         return await self._req("POST", "/lw/control", json_body=body)

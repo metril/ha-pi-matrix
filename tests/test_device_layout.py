@@ -9,130 +9,61 @@ from .test_living_window import start
 
 UNIT = "unit-0001"
 
-# Unique ids as shipped before the sub-device split; they must never change,
-# or existing entities lose their ids and history.
+# Unique ids as shipped; they must never change, or existing entities lose their ids and history.
 LW_UNIQUE_IDS = {
     ("switch", "living_window"),
-    ("switch", "lw_adaptive_floor"),
-    ("switch", "lw_ptp"),
     ("switch", "lw_night_mode"),
     ("select", "lw_world"),
-    ("select", "lw_temp_unit"),
-    ("select", "lw_media_player"),
-    ("number", "lw_lux_low"),
-    ("number", "lw_lux_high"),
-    ("button", "lw_gallery_reset"),
-    ("select", "lw_gallery_look"),
-    ("select", "lw_clock_colon"),
-    ("switch", "lw_clock_h12"),
-    ("switch", "lw_clock_lead0"),
-    ("switch", "lw_clock_seconds"),
     ("time", "lw_night_start"),
     ("time", "lw_night_end"),
     ("number", "lw_night_brightness"),
-    ("number", "lw_dryer_typical_min"),
     ("number", "lw_pause_minutes"),
-    ("number", "lw_ride_ftp_w"),
     ("button", "lw_next_scene"),
-    ("button", "lw_test_card"),
     ("button", "lw_pause_events"),
     ("button", "lw_resume_events"),
-    *(
-        ("select", f"lw_gallery_{k}")
-        for k in (
-            "landscape",
-            "bar_fill",
-            "focus",
-            "dither",
-            "motion",
-            "crop_aspect",
-            "style",
-            "downscale",
-            "tone_map",
-        )
-    ),
-    *(
-        ("number", f"lw_gallery_{k}")
-        for k in (
-            "landscape_threshold",
-            "bar_darken",
-            "dither_strength",
-            "min_hold_s",
-            "motion_speed",
-            "brightness",
-            "contrast",
-            "saturation",
-            "warmth",
-            "tint",
-            "sharpen",
-            "colors",
-            "auto_levels_strength",
-            "highlight_rolloff",
-            "display_black_l",
-            "reflectance",
-            "peak",
-        )
-    ),
 }
 MAIN_UNIQUE_IDS = {
     ("select", "playlist"),
     ("light", "panel"),
-    ("number", "brightness_cap"),
-    ("select", "strip_sample_region"),
-    ("select", "strip_sample_method"),
-    ("number", "strip_saturation"),
-    ("number", "strip_smoothing"),
-    ("switch", "auto_update"),
     ("button", "reboot"),
 }
-DISABLED = (
-    {
-        ("select", "lw_clock_colon"),
-        ("switch", "lw_clock_h12"),
-        ("switch", "lw_clock_lead0"),
-        ("switch", "lw_clock_seconds"),
-        ("number", "lw_dryer_typical_min"),
-    }
-    | {
-        ("select", f"lw_gallery_{k}")
-        for k in ("downscale", "tone_map", "dither", "crop_aspect")
-    }
-    | {
-        ("number", f"lw_gallery_{k}")
-        for k in (
-            "landscape_threshold",
-            "bar_darken",
-            "dither_strength",
-            "min_hold_s",
-            "motion_speed",
-            "contrast",
-            "saturation",
-            "warmth",
-            "tint",
-            "sharpen",
-            "colors",
-            "auto_levels_strength",
-            "highlight_rolloff",
-            "display_black_l",
-            "reflectance",
-            "peak",
-        )
-    }
-)
-ENABLED = {
-    ("switch", "living_window"),
-    ("switch", "lw_night_mode"),
-    ("select", "lw_world"),
-    ("select", "lw_gallery_style"),
-    ("select", "lw_gallery_motion"),
-    ("select", "lw_gallery_look"),
-    ("time", "lw_night_start"),
-    ("number", "lw_night_brightness"),
-    ("number", "lw_ride_ftp_w"),
-    ("button", "lw_next_scene"),
-    ("button", "lw_pause_events"),
-    ("number", "lw_gallery_brightness"),
-    ("button", "lw_gallery_reset"),
+# The exact entity set per platform (translation keys).
+EXPECTED = {
+    "light": {"panel", "strip"},
+    "fan": {"fan_1", "fan_2"},
+    "select": {"playlist", "lw_world"},
+    "switch": {"living_window", "lw_night_mode"},
+    "button": {
+        "lw_next_scene",
+        "lw_pause_events",
+        "lw_resume_events",
+        "reboot",
+        "shutdown",
+    },
+    "number": {"lw_night_brightness", "lw_pause_minutes"},
+    "time": {"lw_night_start", "lw_night_end"},
+    "sensor": {
+        "clock",
+        "core_voltage",
+        "disk",
+        "fan_1_rpm",
+        "fan_2_rpm",
+        "load",
+        "lw_ride_est_ftp_w",
+        "memory",
+        "power_limit",
+        "temperature",
+        "time_source",
+    },
+    "binary_sensor": {
+        "under_voltage",
+        "supply_dip",
+        "throttled",
+        "fan_1_problem",
+        "fan_2_problem",
+    },
+    "image": {"preview"},
+    "update": {"app", "firmware"},
 }
 
 
@@ -175,15 +106,57 @@ async def test_lw_entities_on_sub_device(hass: HomeAssistant, fake_pi):
         assert found[(domain, f"{UNIT}_{key}")].device_id == main.id, key
 
 
-async def test_niche_photo_controls_disabled_by_default(hass: HomeAssistant, fake_pi):
+async def test_exact_entity_set_per_platform(hass: HomeAssistant, fake_pi):
     entry = await start(hass, fake_pi)
-    found = by_unique_id(hass, entry)
-    for domain, key in DISABLED:
-        e = found[(domain, f"{UNIT}_{key}")]
-        assert e.disabled_by is er.RegistryEntryDisabler.INTEGRATION, key
-    for domain, key in ENABLED:
-        assert found[(domain, f"{UNIT}_{key}")].disabled_by is None, key
-    assert len(DISABLED) == 25
+    found: dict[str, set[str]] = {}
+    for domain, uid in by_unique_id(hass, entry):
+        found.setdefault(domain, set()).add(uid.removeprefix(f"{UNIT}_"))
+    # The FTP estimate sensor exists only once a ride role is configured.
+    expected = {**EXPECTED, "sensor": EXPECTED["sensor"] - {"lw_ride_est_ftp_w"}}
+    assert found == expected
+    assert sum(len(v) for v in EXPECTED.values()) == 36
+
+
+async def test_retired_entities_are_removed_from_the_registry(
+    hass: HomeAssistant, fake_pi
+):
+    from homeassistant.config_entries import ConfigEntryState
+
+    from custom_components.pi_matrix.const import REMOVED_ENTITY_KEYS
+
+    from .test_coordinator import make_entry
+
+    fake_pi.api_version = 2
+    fake_pi.state["boot_id"] = "boot-1"
+    entry = make_entry(hass, port=fake_pi.port)
+    other = make_entry(hass, port=fake_pi.port)
+    ents = er.async_get(hass)
+    stale = [
+        ents.async_get_or_create(
+            platform, "pi_matrix", f"{UNIT}_{key}", config_entry=entry
+        ).entity_id
+        for platform, keys in REMOVED_ENTITY_KEYS.items()
+        for key in keys
+    ]
+    assert len(stale) == 49
+    # Another entry's entity with a removed key, a user-owned lookalike and a kept key stay.
+    foreign = ents.async_get_or_create(
+        "number", "pi_matrix", "unit-0002_brightness_cap", config_entry=other
+    ).entity_id
+    unknown = ents.async_get_or_create(
+        "number", "pi_matrix", f"{UNIT}_something_else", config_entry=entry
+    ).entity_id
+    other_platform = ents.async_get_or_create(
+        "sensor", "pi_matrix", f"{UNIT}_brightness_cap", config_entry=entry
+    ).entity_id
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert all(ents.async_get(e) is None for e in stale)
+    assert ents.async_get(foreign) is not None
+    assert ents.async_get(unknown) is not None
+    assert ents.async_get(other_platform) is not None
+    assert ents.async_get("light.matrix_panel") is not None
 
 
 async def test_via_device_sub_device_migrates_to_a_child_in_place(
