@@ -2051,3 +2051,21 @@ async def test_enabled_from_elsewhere_resets_slots_and_pushes(
     await until(hass, lambda: len(calls(fake_pi, "PUT", "/lw/state")) > n)
     assert "stale" not in lw._last_sent
     assert lw._art.rev is None and lw._thumb.rev is None
+
+
+async def test_events_paused_until_sensor(hass: HomeAssistant, fake_pi):
+    fake_pi.lw_settings["enabled"] = True
+    await start(hass, fake_pi)
+    eid = "sensor.matrix_living_window_events_paused_until"
+    state = hass.states.get(eid)
+    assert state.state == "unknown"
+    assert state.attributes["device_class"] == "timestamp"
+    await fake_pi.push(
+        {
+            "type": "lw",
+            "data": {"scene": "weather", "events_paused_until": 1_800_000_060},
+        }
+    )
+    await until(hass, lambda: hass.states.get(eid).state == "2027-01-15T08:01:00+00:00")
+    await fake_pi.push({"type": "lw", "data": {"scene": "weather"}})
+    await until(hass, lambda: hass.states.get(eid).state == "unknown")

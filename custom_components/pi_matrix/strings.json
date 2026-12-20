@@ -182,6 +182,9 @@
           }
         }
       },
+      "lw_events_paused_until": {
+        "name": "Events paused until"
+      },
       "lw_ride_est_ftp_w": {
         "name": "Estimated FTP"
       },
