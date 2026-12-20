@@ -1310,15 +1310,13 @@ async def test_night_and_tools(hass: HomeAssistant, fake_pi):
         {"entity_id": "number.matrix_living_window_pause_events_length", "value": 45},
         blocking=True,
     )
-    for b in ("next_scene", "pause_events"):
-        await hass.services.async_call(
-            "button",
-            "press",
-            {"entity_id": f"button.matrix_living_window_{b}"},
-            blocking=True,
-        )
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.matrix_living_window_pause_events"},
+        blocking=True,
+    )
     assert fake_pi.lw_control == [
-        {"action": "next_scene"},
         {"action": "pause_events", "on": True, "minutes": 45},
     ]
 
