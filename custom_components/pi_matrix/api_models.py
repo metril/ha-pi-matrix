@@ -510,6 +510,10 @@ class MediaUsage(TypedDict):
 type NetInterface = Literal["ethernet", "wifi", "none"]
 
 
+class NetworkSettings(TypedDict):
+    allowed_hosts: NotRequired[list[str]]
+
+
 class NetworkStatus(TypedDict):
     country: NotRequired[str | None]
     interface: NetInterface
@@ -634,6 +638,7 @@ class SshKeyInfo(TypedDict):
 
 
 class SshKeys(TypedDict):
+    code: str
     keys: str
 
 
@@ -684,6 +689,13 @@ class TimeStatus(TypedDict):
     source: TimeSource
     state: TimeState
     synced: bool
+
+
+class TokenInfo(TypedDict):
+    created_unix: int
+    id: str
+    last_used_unix: NotRequired[int | None]
+    name: str
 
 
 class UnderVoltage(TypedDict):
@@ -1174,6 +1186,7 @@ class LwSettings(TypedDict):
 class Settings(TypedDict):
     fans: NotRequired[list[FanSettings]]
     living_window: NotRequired[LwSettings]
+    network: NotRequired[NetworkSettings]
     panel: NotRequired[PanelSettings]
     power: NotRequired[PowerSettings]
     strip: NotRequired[StripSettings]

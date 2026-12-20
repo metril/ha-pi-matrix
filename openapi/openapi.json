@@ -53,7 +53,7 @@
             }
           },
           "429": {
-            "description": "More than 30 challenges in a minute",
+            "description": "More than 30 challenges in a minute from this address",
             "content": {
               "application/json": {
                 "schema": {
@@ -77,6 +77,100 @@
             "description": "Token revoked"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/auth/tokens": {
+      "get": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "List the paired clients (never the tokens themselves).",
+        "operationId": "list_tokens",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TokenInfo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/auth/tokens/{id}": {
+      "delete": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Revoke one paired client by id (any token may revoke any other; its event sockets close).",
+        "operationId": "delete_token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id from `GET /auth/tokens`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Token revoked"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1598,7 +1692,7 @@
             }
           },
           "429": {
-            "description": "20 wrong codes in the last hour; the current code is cancelled",
+            "description": "20 wrong codes from this address in the last hour; the current code is cancelled",
             "content": {
               "application/json": {
                 "schema": {
@@ -2091,6 +2185,101 @@
         ]
       }
     },
+    "/settings/network": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get the network access settings.",
+        "operationId": "get_network_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Update the network access settings (extra allowed `Host` names).",
+        "description": "Partial update (JSON merge-patch, RFC 7396); arrays replace. 422 on invalid names.\n`PATCH` is an alias.",
+        "operationId": "put_network_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetworkSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/setup": {
       "post": {
         "tags": [
@@ -2143,6 +2332,16 @@
           },
           "429": {
             "description": "20 wrong codes in the last hour",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "helper unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -2388,6 +2587,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "helper unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2507,6 +2716,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "helper unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2565,6 +2784,16 @@
         },
         "responses": {
           "204": {},
+          "403": {
+            "description": "Wrong or expired code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -2574,7 +2803,26 @@
               }
             }
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "helper unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -2598,6 +2846,16 @@
         "responses": {
           "204": {},
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "helper unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -6575,6 +6833,20 @@
           "none"
         ]
       },
+      "NetworkSettings": {
+        "type": "object",
+        "description": "Network access to the unit's own API.",
+        "properties": {
+          "allowed_hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Extra DNS names the unit answers to in the `Host` header (for example behind a reverse\nproxy), at most 16, lowercase. The unit's own name, `.local` names, its IP addresses and\n`<name>.<search domain>` are always allowed.",
+            "default": []
+          }
+        }
+      },
       "NetworkStatus": {
         "type": "object",
         "required": [
@@ -7503,6 +7775,12 @@
               }
             }
           },
+          "network": {
+            "$ref": "#/components/schemas/NetworkSettings",
+            "default": {
+              "allowed_hosts": []
+            }
+          },
           "panel": {
             "$ref": "#/components/schemas/PanelSettings",
             "default": {
@@ -7670,9 +7948,14 @@
       "SshKeys": {
         "type": "object",
         "required": [
-          "keys"
+          "keys",
+          "code"
         ],
         "properties": {
+          "code": {
+            "type": "string",
+            "description": "The pairing code currently shown on the panels (`POST /pair/start`); proves physical\npresence. Single use."
+          },
           "keys": {
             "type": "string",
             "description": "authorized_keys text, one key per line (at most 10)"
@@ -7961,6 +8244,38 @@
           }
         }
       },
+      "TokenInfo": {
+        "type": "object",
+        "description": "A paired client as listed by `GET /auth/tokens`. Never carries the token or its hash.",
+        "required": [
+          "id",
+          "name",
+          "created_unix"
+        ],
+        "properties": {
+          "created_unix": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable handle for `DELETE /auth/tokens/{id}`."
+          },
+          "last_used_unix": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Last request with this token since the app started, if any.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "UnderVoltage": {
         "type": "object",
         "description": "Firmware under-voltage alarm from the `rpi_volt` hwmon.",
@@ -8011,7 +8326,7 @@
           },
           "auto": {
             "type": "boolean",
-            "description": "Install updates nightly (app first, then OS)."
+            "description": "Install updates nightly (OS first, then app)."
           },
           "os": {
             "$ref": "#/components/schemas/ChannelStatus"
