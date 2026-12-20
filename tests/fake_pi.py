@@ -336,15 +336,6 @@ class FakePi:
                         self.push({"type": "lw_settings", "data": self.lw_settings})
                     )
             return web.json_response(self.lw_settings)
-        if path == "/lw/gallery/reset" and method == "POST":
-            self.lw_settings = {
-                k: v for k, v in self.lw_settings.items() if k != "gallery"
-            }
-            if self.settings_patch:
-                self._spawn(
-                    self.push({"type": "lw_settings", "data": self.lw_settings})
-                )
-            return web.json_response(self.lw_settings)
         if path.startswith("/lw/images/") and method == "PUT":
             slot = path.rsplit("/", 1)[1]
             if not self.lw_settings.get("enabled"):

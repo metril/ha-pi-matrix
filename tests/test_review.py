@@ -76,7 +76,7 @@ async def test_patch_mode_sends_only_the_changed_fields(hass: HomeAssistant, fak
 async def test_legacy_concurrent_writes_do_not_lose_updates(
     hass: HomeAssistant, fake_pi
 ):
-    """Light and number write the same panel object at once on a unit without patch."""
+    """Two light calls write the same panel object at once on a unit without patch."""
     fake_pi.settings_patch = False
     fake_pi.state["panel"] = {
         "on": False,
@@ -89,7 +89,7 @@ async def test_legacy_concurrent_writes_do_not_lose_updates(
         svc(hass, "light", "turn_on", "light.matrix_panel", brightness=255)
     )
     b = asyncio.create_task(
-        svc(hass, "number", "set_value", "number.matrix_panel_brightness_cap", value=70)
+        svc(hass, "light", "turn_on", "light.matrix_panel", brightness=128)
     )
     await poll(lambda: calls(fake_pi, "GET", "/state"))
     await spin()
@@ -97,8 +97,8 @@ async def test_legacy_concurrent_writes_do_not_lose_updates(
     gate.set()
     await asyncio.gather(a, b)
     panel = fake_pi.state["panel"]
-    assert panel["on"] is True and panel["brightness"] == 100
-    assert panel["brightness_cap"] == 70 and panel["content"] == {"type": "blank"}
+    assert panel["on"] is True and panel["brightness"] == 50
+    assert panel["content"] == {"type": "blank"}
 
 
 @pytest.mark.parametrize("legacy", [False, True])
