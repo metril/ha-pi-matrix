@@ -120,7 +120,7 @@ pause:
       selector:
         config_entry:
           integration: pi_matrix
-    on:
+    "on":
       default: true
       selector:
         boolean:
