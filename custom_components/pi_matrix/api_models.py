@@ -187,30 +187,42 @@ class LwControlReq1(TypedDict):
 
 
 class LwControlReq2(TypedDict):
+    action: Literal["prev_scene"]
+
+
+class LwControlReq3(TypedDict):
+    action: Literal["next_world"]
+
+
+class LwControlReq4(TypedDict):
+    action: Literal["prev_world"]
+
+
+class LwControlReq5(TypedDict):
     action: Literal["show"]
     hold_s: NotRequired[int | None]
     scene: str
     world: NotRequired[str | None]
 
 
-class LwControlReq3(TypedDict):
+class LwControlReq6(TypedDict):
     action: Literal["trigger_event"]
     id: NotRequired[str | None]
 
 
-class LwControlReq4(TypedDict):
+class LwControlReq7(TypedDict):
     action: Literal["pause_events"]
     minutes: NotRequired[int | None]
     on: bool
 
 
-class LwControlReq5(TypedDict):
+class LwControlReq8(TypedDict):
     action: Literal["test_card"]
     hold_s: NotRequired[int | None]
     id: str
 
 
-class LwControlReq6(TypedDict):
+class LwControlReq9(TypedDict):
     action: Literal["release"]
 
 
@@ -221,6 +233,9 @@ type LwControlReq = (
     | LwControlReq4
     | LwControlReq5
     | LwControlReq6
+    | LwControlReq7
+    | LwControlReq8
+    | LwControlReq9
 )
 
 
@@ -414,6 +429,8 @@ class LwStatus(TypedDict):
     brightness_scale: float
     est_ftp_w: NotRequired[int | None]
     event: NotRequired[str | None]
+    loop_index: NotRequired[int | None]
+    loop_len: NotRequired[int | None]
     p0: NotRequired[list[str]]
     p1: NotRequired[list[str]]
     playlist: str
@@ -422,6 +439,7 @@ class LwStatus(TypedDict):
     scene: str
     washer: NotRequired[str | None]
     world: NotRequired[str | None]
+    world_back: NotRequired[bool]
 
 
 type LwStyle = Literal["pixel_art", "faithful"]
@@ -661,6 +679,21 @@ class StatsReporting(TypedDict):
     temp_c_delta: NotRequired[float]
 
 
+class StepAck(TypedDict):
+    notification: NotRequired[int | None]
+    page: NotRequired[str | None]
+    page_count: NotRequired[int | None]
+    page_index: NotRequired[int | None]
+    playlist: NotRequired[str | None]
+    target: str
+
+
+type StepDir = Literal["next", "prev"]
+
+
+type StepTarget = Literal["auto", "page", "scene", "world"]
+
+
 type StripEffect = Literal["solid", "rainbow", "breathe", "scene"]
 
 
@@ -775,6 +808,8 @@ type Content = Content1 | Content2 | Content3 | Content4 | Content5 | Content6
 class DisplayStatus(TypedDict):
     notification: NotRequired[int | None]
     page: NotRequired[str | None]
+    page_count: NotRequired[int | None]
+    page_index: NotRequired[int | None]
     playlist: NotRequired[str | None]
     queued: int
     source: Source
@@ -808,6 +843,11 @@ class Event8(TypedDict):
 class Event11(TypedDict):
     data: TimeStatus
     type: Literal["time"]
+
+
+class Event14(TypedDict):
+    data: LwStatus
+    type: Literal["lw"]
 
 
 class InstallRequest(TypedDict):
@@ -1136,6 +1176,11 @@ class Stats(TypedDict):
     uptime_s: int
 
 
+class StepReq(TypedDict):
+    direction: StepDir
+    target: NotRequired[StepTarget]
+
+
 class UpdateStatus(TypedDict):
     app: ChannelStatus
     auto: bool
@@ -1220,4 +1265,5 @@ type Event = (
     | Event11
     | Event12
     | Event13
+    | Event14
 )
