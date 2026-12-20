@@ -116,9 +116,6 @@
       "shutdown": {
         "name": "Shut down"
       },
-      "lw_next_scene": {
-        "name": "Next scene"
-      },
       "lw_pause_events": {
         "name": "Pause events"
       },
