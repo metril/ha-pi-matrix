@@ -117,6 +117,7 @@ REMOVED_ENTITY_KEYS: dict[str, tuple[str, ...]] = {
     "button": (
         "lw_gallery_reset",
         "lw_test_card",
+        "lw_next_scene",
     ),
     "number": (
         "brightness_cap",
