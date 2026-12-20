@@ -2067,3 +2067,46 @@ async def test_events_paused_until_sensor(hass: HomeAssistant, fake_pi):
     await until(hass, lambda: hass.states.get(eid).state == "2027-01-15T08:01:00+00:00")
     await fake_pi.push({"type": "lw", "data": {"scene": "weather"}})
     await until(hass, lambda: hass.states.get(eid).state == "unknown")
+
+
+async def test_events_paused_until_expires_and_clears(hass: HomeAssistant, fake_pi):
+    fake_pi.lw_settings["enabled"] = True
+    await start(hass, fake_pi)
+    eid = "sensor.matrix_living_window_events_paused_until"
+    now = dt_util.utcnow()
+    end = now + timedelta(seconds=90)
+    # Already over (missed event, clock skew): never shown.
+    await fake_pi.push(
+        {
+            "type": "lw",
+            "data": {
+                "scene": "weather",
+                "events_paused_until": int(now.timestamp()) - 5,
+            },
+        }
+    )
+    await asyncio.sleep(0.05)
+    assert hass.states.get(eid).state == "unknown"
+    # A live pause flips to unknown at its end with no event from the unit.
+    await fake_pi.push(
+        {
+            "type": "lw",
+            "data": {"scene": "weather", "events_paused_until": int(end.timestamp())},
+        }
+    )
+    await until(hass, lambda: hass.states.get(eid).state != "unknown")
+    async_fire_time_changed(hass, end + timedelta(seconds=1))
+    await until(hass, lambda: hass.states.get(eid).state == "unknown")
+    # The unit stopping Living Window sends a null status: the value goes.
+    await fake_pi.push(
+        {
+            "type": "lw",
+            "data": {
+                "scene": "weather",
+                "events_paused_until": int(dt_util.utcnow().timestamp()) + 3600,
+            },
+        }
+    )
+    await until(hass, lambda: hass.states.get(eid).state != "unknown")
+    await fake_pi.push({"type": "lw", "data": None})
+    await until(hass, lambda: hass.states.get(eid).state == "unknown")
