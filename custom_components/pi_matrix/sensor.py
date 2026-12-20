@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -156,6 +157,8 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [PiMatrixSensor(c, d) for d in SENSORS]
     entities.append(TimeSourceSensor(c))
     entities.append(CurrentItemSensor(c))
+    if entry.runtime_data.living_window is not None:
+        entities.append(LwEventsPausedUntilSensor(c))
     if entry.runtime_data.living_window is not None and entry.options.get(
         CONF_LW_RIDE_ACTIVE
     ):
@@ -266,3 +269,18 @@ class LwEstFtpSensor(PiMatrixLwEntity, SensorEntity):
     @property
     def native_value(self) -> StateType:
         return self._lw.est_ftp_w
+
+
+class LwEventsPausedUntilSensor(PiMatrixLwEntity, SensorEntity):
+    """When the timed Living Window event pause ends; unknown while events are not paused."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _data_keys = frozenset({"lw"})
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "lw_events_paused_until")
+
+    @property
+    def native_value(self) -> datetime | None:
+        ts = (self.coordinator.data.get("lw") or {}).get("events_paused_until")
+        return None if ts is None else datetime.fromtimestamp(ts, UTC)
