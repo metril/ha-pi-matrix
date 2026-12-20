@@ -847,7 +847,7 @@ class Event11(TypedDict):
 
 
 class Event14(TypedDict):
-    data: LwStatus
+    data: LwStatus | None
     type: Literal["lw"]
 
 

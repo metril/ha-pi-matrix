@@ -20,9 +20,11 @@ from homeassistant.const import (
     UnitOfPower,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.typing import StateType
+from homeassistant.util import dt as dt_util
 
 from .const import CONF_LW_RIDE_ACTIVE
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
@@ -272,15 +274,56 @@ class LwEstFtpSensor(PiMatrixLwEntity, SensorEntity):
 
 
 class LwEventsPausedUntilSensor(PiMatrixLwEntity, SensorEntity):
-    """When the timed Living Window event pause ends; unknown while events are not paused."""
+    """When the timed Living Window event pause ends; unknown while events are not paused.
+
+    A time in the past never shows (a missed event, a reconnect or clock skew would
+    otherwise leave a stale value): the state is rewritten the moment the pause ends.
+    """
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _data_keys = frozenset({"lw"})
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
         super().__init__(coordinator, "lw_events_paused_until")
+        self._unsub_expiry: CALLBACK_TYPE | None = None
+
+    def _until(self) -> datetime | None:
+        ts = (self.coordinator.data.get("lw") or {}).get("events_paused_until")
+        if ts is None:
+            return None
+        until = datetime.fromtimestamp(ts, UTC)
+        return until if until > dt_util.utcnow() else None
 
     @property
     def native_value(self) -> datetime | None:
-        ts = (self.coordinator.data.get("lw") or {}).get("events_paused_until")
-        return None if ts is None else datetime.fromtimestamp(ts, UTC)
+        return self._until()
+
+    def _arm(self) -> None:
+        if self._unsub_expiry is not None:
+            self._unsub_expiry()
+            self._unsub_expiry = None
+        until = self._until() if self.coordinator.data else None
+        if until is not None:
+            self._unsub_expiry = async_track_point_in_utc_time(
+                self.hass, self._expired, until
+            )
+
+    @callback
+    def _expired(self, _now: datetime) -> None:
+        self._unsub_expiry = None
+        self.async_write_ha_state()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._arm()
+        super()._handle_coordinator_update()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._arm()
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._unsub_expiry is not None:
+            self._unsub_expiry()
+            self._unsub_expiry = None
+        await super().async_will_remove_from_hass()
