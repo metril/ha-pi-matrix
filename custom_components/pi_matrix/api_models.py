@@ -597,6 +597,11 @@ class PanelSize(TypedDict):
     width: int
 
 
+class PauseReq(TypedDict):
+    minutes: NotRequired[int | None]
+    on: bool
+
+
 class PlaylistItem(TypedDict):
     duration_s: NotRequired[int | None]
     page: str
@@ -811,6 +816,8 @@ class DisplayStatus(TypedDict):
     page: NotRequired[str | None]
     page_count: NotRequired[int | None]
     page_index: NotRequired[int | None]
+    paused: NotRequired[bool]
+    paused_until: NotRequired[int | None]
     playlist: NotRequired[str | None]
     queued: int
     source: Source

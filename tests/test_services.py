@@ -306,3 +306,19 @@ async def test_step_service(hass, fake_pi):
     with pytest.raises(HomeAssistantError) as err:
         await call(hass, "step", entry, direction="next")
     assert err.value.translation_key == "nothing_to_step"
+
+
+async def test_pause_service(hass, fake_pi):
+    entry = await setup(hass, fake_pi)
+    await call(hass, "pause", entry)
+    await call(hass, "pause", entry, minutes=30)
+    await call(hass, "pause", entry, on=False)
+    assert fake_pi.pauses == [
+        {"on": True},
+        {"on": True, "minutes": 30},
+        {"on": False},
+    ]
+    with pytest.raises(vol.Invalid):
+        await call(hass, "pause", entry, minutes=0)
+    with pytest.raises(vol.Invalid):
+        await call(hass, "pause", entry, minutes=1441)

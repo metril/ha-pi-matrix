@@ -410,3 +410,89 @@ async def test_current_item_sensor(hass: HomeAssistant, fake_pi):
         {"type": "display", "data": {"source": "page", "page": "clock", "queued": 0}}
     )
     await until(hass, lambda: hass.states.get(eid).state == "clock")
+
+
+async def test_pause_controls(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    # Default length 0 = no limit: no minutes sent.
+    await svc(hass, "button", "press", "button.matrix_pause")
+    await svc(hass, "number", "set_value", "number.matrix_pause_length", value=45)
+    assert hass.states.get("number.matrix_pause_length").state == "45"
+    await svc(hass, "button", "press", "button.matrix_pause")
+    await svc(hass, "button", "press", "button.matrix_resume")
+    assert fake_pi.pauses == [
+        {"on": True},
+        {"on": True, "minutes": 45},
+        {"on": False},
+    ]
+    # "No limit" again.
+    await svc(hass, "number", "set_value", "number.matrix_pause_length", value=0)
+    await svc(hass, "button", "press", "button.matrix_pause")
+    assert fake_pi.pauses[-1] == {"on": True}
+
+
+async def test_paused_binary_sensor_follows_display_events(
+    hass: HomeAssistant, fake_pi
+):
+    await setup(hass, fake_pi)
+    eid = "binary_sensor.matrix_paused"
+    assert hass.states.get(eid).state == "off"
+    shown = {"source": "content", "queued": 0}
+    await fake_pi.push({"type": "display", "data": {**shown, "paused": True}})
+    await until(hass, lambda: hass.states.get(eid).state == "on")
+    await fake_pi.push({"type": "display", "data": {**shown, "paused": False}})
+    await until(hass, lambda: hass.states.get(eid).state == "off")
+
+
+async def test_paused_until_sensor(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    eid = "sensor.matrix_paused_until"
+    state = hass.states.get(eid)
+    assert state.state == "unknown"
+    assert state.attributes["device_class"] == "timestamp"
+    shown = {"source": "content", "queued": 0, "paused": True}
+    # An open pause has no end time.
+    await fake_pi.push({"type": "display", "data": shown})
+    await asyncio.sleep(0.05)
+    assert hass.states.get(eid).state == "unknown"
+    now = dt_util.utcnow()
+    end = now + timedelta(seconds=90)
+    # Already over (missed event, clock skew): never shown.
+    await fake_pi.push(
+        {
+            "type": "display",
+            "data": {**shown, "paused_until": int(now.timestamp()) - 5},
+        }
+    )
+    await asyncio.sleep(0.05)
+    assert hass.states.get(eid).state == "unknown"
+    # A live pause flips to unknown at its end with no event from the unit.
+    await fake_pi.push(
+        {"type": "display", "data": {**shown, "paused_until": int(end.timestamp())}}
+    )
+    await until(hass, lambda: hass.states.get(eid).state != "unknown")
+    async_fire_time_changed(hass, end + timedelta(seconds=1))
+    await until(hass, lambda: hass.states.get(eid).state == "unknown")
+    # Resumed by hand: the value goes.
+    await fake_pi.push(
+        {
+            "type": "display",
+            "data": {**shown, "paused_until": int(end.timestamp()) + 3600},
+        }
+    )
+    await until(hass, lambda: hass.states.get(eid).state != "unknown")
+    await fake_pi.push(
+        {"type": "display", "data": {"source": "content", "queued": 0, "paused": False}}
+    )
+    await until(hass, lambda: hass.states.get(eid).state == "unknown")
+
+
+async def test_pause_entities_are_gone_from_the_lw_device(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    for eid in (
+        "button.matrix_living_window_pause_events",
+        "button.matrix_living_window_resume_events",
+        "number.matrix_living_window_pause_events_length",
+        "sensor.matrix_living_window_events_paused_until",
+    ):
+        assert hass.states.get(eid) is None, eid

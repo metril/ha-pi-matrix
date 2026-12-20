@@ -118,7 +118,10 @@ REMOVED_ENTITY_KEYS: dict[str, tuple[str, ...]] = {
         "lw_gallery_reset",
         "lw_test_card",
         "lw_next_scene",
+        "lw_pause_events",
+        "lw_resume_events",
     ),
+    "sensor": ("lw_events_paused_until",),
     "number": (
         "brightness_cap",
         "lw_lux_low",
@@ -144,5 +147,6 @@ REMOVED_ENTITY_KEYS: dict[str, tuple[str, ...]] = {
         "lw_ride_ftp_w",
         "strip_saturation",
         "strip_smoothing",
+        "lw_pause_minutes",
     ),
 }
