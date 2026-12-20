@@ -1,4 +1,4 @@
-"""Actions: send_notification, show_image, show_page, set_page_data, step."""
+"""Actions: send_notification, show_image, show_page, set_page_data, step, pause."""
 
 import asyncio
 import ipaddress
@@ -237,6 +237,13 @@ STEP_SCHEMA = vol.Schema(
         ),
     }
 )
+PAUSE_SCHEMA = vol.Schema(
+    {
+        **ENTRY,
+        vol.Optional("on", default=True): cv.boolean,
+        vol.Optional("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440)),
+    }
+)
 
 
 @callback
@@ -277,6 +284,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
         except PiMatrixError as err:
             raise to_ha_error(err, entry.runtime_data.coordinator) from err
 
+    async def pause(call: ServiceCall) -> None:
+        entry = _entry(hass, call)
+        try:
+            await entry.runtime_data.client.display_pause(
+                call.data["on"], call.data.get("minutes")
+            )
+        except PiMatrixError as err:
+            raise to_ha_error(err, entry.runtime_data.coordinator) from err
+
     hass.services.async_register(
         DOMAIN, "send_notification", send_notification, NOTIFY_SCHEMA
     )
@@ -284,3 +300,4 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, "show_page", show_page, PAGE_SCHEMA)
     hass.services.async_register(DOMAIN, "set_page_data", set_page_data, DATA_SCHEMA)
     hass.services.async_register(DOMAIN, "step", step, STEP_SCHEMA)
+    hass.services.async_register(DOMAIN, "pause", pause, PAUSE_SCHEMA)

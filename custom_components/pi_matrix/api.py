@@ -21,6 +21,7 @@ from yarl import URL
 
 from .api_models import (
     Capabilities,
+    DisplayStatus,
     Event,
     FullState,
     Health,
@@ -599,6 +600,14 @@ class PiMatrixClient:
             "/display/step",
             json_body={"direction": direction, "target": target},
         )
+
+    async def display_pause(
+        self, on: bool, minutes: int | None = None
+    ) -> DisplayStatus:
+        body: dict[str, Any] = {"on": on}
+        if on and minutes:
+            body["minutes"] = minutes
+        return await self._req("POST", "/display/pause", json_body=body)
 
     async def preview(self) -> bytes:
         return await self._req("GET", "/preview", raw=True)

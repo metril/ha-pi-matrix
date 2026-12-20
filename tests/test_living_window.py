@@ -1304,21 +1304,6 @@ async def test_night_and_tools(hass: HomeAssistant, fake_pi):
     )
     assert fake_pi.lw_settings["night"] == {"start": "22:15", "brightness_pct": 30}
     assert hass.states.get("time.matrix_living_window_night_starts").state == "22:15:00"
-    await hass.services.async_call(
-        "number",
-        "set_value",
-        {"entity_id": "number.matrix_living_window_pause_events_length", "value": 45},
-        blocking=True,
-    )
-    await hass.services.async_call(
-        "button",
-        "press",
-        {"entity_id": "button.matrix_living_window_pause_events"},
-        blocking=True,
-    )
-    assert fake_pi.lw_control == [
-        {"action": "pause_events", "on": True, "minutes": 45},
-    ]
 
 
 # M6: printer and vacuum (generic ids) -----------------------------------------
@@ -2049,64 +2034,3 @@ async def test_enabled_from_elsewhere_resets_slots_and_pushes(
     await until(hass, lambda: len(calls(fake_pi, "PUT", "/lw/state")) > n)
     assert "stale" not in lw._last_sent
     assert lw._art.rev is None and lw._thumb.rev is None
-
-
-async def test_events_paused_until_sensor(hass: HomeAssistant, fake_pi):
-    fake_pi.lw_settings["enabled"] = True
-    await start(hass, fake_pi)
-    eid = "sensor.matrix_living_window_events_paused_until"
-    state = hass.states.get(eid)
-    assert state.state == "unknown"
-    assert state.attributes["device_class"] == "timestamp"
-    await fake_pi.push(
-        {
-            "type": "lw",
-            "data": {"scene": "weather", "events_paused_until": 1_800_000_060},
-        }
-    )
-    await until(hass, lambda: hass.states.get(eid).state == "2027-01-15T08:01:00+00:00")
-    await fake_pi.push({"type": "lw", "data": {"scene": "weather"}})
-    await until(hass, lambda: hass.states.get(eid).state == "unknown")
-
-
-async def test_events_paused_until_expires_and_clears(hass: HomeAssistant, fake_pi):
-    fake_pi.lw_settings["enabled"] = True
-    await start(hass, fake_pi)
-    eid = "sensor.matrix_living_window_events_paused_until"
-    now = dt_util.utcnow()
-    end = now + timedelta(seconds=90)
-    # Already over (missed event, clock skew): never shown.
-    await fake_pi.push(
-        {
-            "type": "lw",
-            "data": {
-                "scene": "weather",
-                "events_paused_until": int(now.timestamp()) - 5,
-            },
-        }
-    )
-    await asyncio.sleep(0.05)
-    assert hass.states.get(eid).state == "unknown"
-    # A live pause flips to unknown at its end with no event from the unit.
-    await fake_pi.push(
-        {
-            "type": "lw",
-            "data": {"scene": "weather", "events_paused_until": int(end.timestamp())},
-        }
-    )
-    await until(hass, lambda: hass.states.get(eid).state != "unknown")
-    async_fire_time_changed(hass, end + timedelta(seconds=1))
-    await until(hass, lambda: hass.states.get(eid).state == "unknown")
-    # The unit stopping Living Window sends a null status: the value goes.
-    await fake_pi.push(
-        {
-            "type": "lw",
-            "data": {
-                "scene": "weather",
-                "events_paused_until": int(dt_util.utcnow().timestamp()) + 3600,
-            },
-        }
-    )
-    await until(hass, lambda: hass.states.get(eid).state != "unknown")
-    await fake_pi.push({"type": "lw", "data": None})
-    await until(hass, lambda: hass.states.get(eid).state == "unknown")

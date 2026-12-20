@@ -52,7 +52,17 @@ def _uv_present(data: Any) -> bool:
     return bool((data.get("stats") or {}).get("undervoltage"))
 
 
+def _paused(data: Any) -> bool:
+    return bool((data.get("display") or {}).get("paused"))
+
+
 BINARY_SENSORS: tuple[PiMatrixBinaryDescription, ...] = (
+    PiMatrixBinaryDescription(
+        key="paused",
+        translation_key="paused",
+        value_fn=_paused,
+        keys=frozenset({"display"}),
+    ),
     PiMatrixBinaryDescription(
         key="under_voltage",
         translation_key="under_voltage",
