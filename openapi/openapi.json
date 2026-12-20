@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.59"
+    "version": "0.1.60"
   },
   "servers": [
     {
@@ -217,6 +217,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/display/step": {
+      "post": {
+        "tags": [
+          "display"
+        ],
+        "operationId": "post_step",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepAck"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing to step",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
                 }
               }
             }
@@ -3409,6 +3471,23 @@
               "null"
             ]
           },
+          "page_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "page_index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Position among the playlist's present pages (0-based) and their count.",
+            "minimum": 0
+          },
           "playlist": {
             "type": [
               "string",
@@ -3700,6 +3779,26 @@
                 "type": "string",
                 "enum": [
                   "lw_ride"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The Living Window scene, world, playlist or loop position changed.",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/LwStatus",
+                "description": "The Living Window scene, world, playlist or loop position changed."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "lw"
                 ]
               }
             }
@@ -4390,6 +4489,51 @@
                 "type": "string",
                 "enum": [
                   "next_scene"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Previous scene of the Home loop (wraps).",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "prev_scene"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Next world of the rotation (a fresh draw; not in `fixed` mode).",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "next_world"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Back to the previously shown world (up to 8).",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "prev_world"
                 ]
               }
             }
@@ -6398,6 +6542,23 @@
             ],
             "description": "Running event of the world, if any."
           },
+          "loop_index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Position of the showing slot in the current loop and the loop length.",
+            "minimum": 0
+          },
+          "loop_len": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
           "p0": {
             "type": "array",
             "items": {
@@ -6440,6 +6601,10 @@
               "string",
               "null"
             ]
+          },
+          "world_back": {
+            "type": "boolean",
+            "description": "The rotation has an earlier world to go back to."
           }
         }
       },
@@ -8172,6 +8337,88 @@
             "default": 1.0
           }
         }
+      },
+      "StepAck": {
+        "type": "object",
+        "description": "Result of a manual step.",
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "notification": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Id of the notification that was dismissed.",
+            "minimum": 0
+          },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "page_index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "playlist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "description": "What moved: `notification|page|scene|world`."
+          }
+        }
+      },
+      "StepDir": {
+        "type": "string",
+        "enum": [
+          "next",
+          "prev"
+        ]
+      },
+      "StepReq": {
+        "type": "object",
+        "required": [
+          "direction"
+        ],
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/StepDir"
+          },
+          "target": {
+            "$ref": "#/components/schemas/StepTarget",
+            "description": "Default `auto`: a showing notification (next dismisses it), else the playlist page, else the Living Window scene."
+          }
+        }
+      },
+      "StepTarget": {
+        "type": "string",
+        "description": "What `POST /display/step` moves.",
+        "enum": [
+          "auto",
+          "page",
+          "scene",
+          "world"
+        ]
       },
       "StripEffect": {
         "type": "string",
