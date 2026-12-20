@@ -43,11 +43,22 @@
       },
       "next": {
         "default": "mdi:skip-next"
+      },
+      "pause": {
+        "default": "mdi:pause"
+      },
+      "resume": {
+        "default": "mdi:play"
       }
     },
     "sensor": {
       "current_item": {
         "default": "mdi:format-list-numbered"
+      }
+    },
+    "binary_sensor": {
+      "paused": {
+        "default": "mdi:pause-circle-outline"
       }
     }
   }

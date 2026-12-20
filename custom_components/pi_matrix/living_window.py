@@ -152,7 +152,6 @@ class LivingWindow:
         self._ups_sib: dict[str, dict[str, str]] = {}
         self._by_entity: dict[str, list[str]] = {}
         self.settings: dict[str, Any] = {}
-        self.pause_minutes = 30  # length of the next "pause events" press
         self._cal_events: list[dict[str, Any]] = []
         self._boot_id: str | None = None
         self._lock = asyncio.Lock()  # settings reads and writes

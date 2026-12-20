@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.63"
+    "version": "0.1.64"
   },
   "servers": [
     {
@@ -217,6 +217,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/display/pause": {
+      "post": {
+        "tags": [
+          "display"
+        ],
+        "summary": "Pause (or resume) the whole display: playlists and the Living Window hold what is on screen.\nNotifications still show; the held item returns afterwards, still paused. Previous/Next keep working.",
+        "operationId": "post_pause",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PauseReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisplayStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
                 }
               }
             }
@@ -3488,6 +3541,18 @@
             "description": "Position among the playlist's present pages (0-based) and their count.",
             "minimum": 0
           },
+          "paused": {
+            "type": "boolean",
+            "description": "The user paused the display (playlists and the Living Window hold; notifications still show)."
+          },
+          "paused_until": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Unix seconds when a timed pause ends; absent for an open pause. A past time is never reported."
+          },
           "playlist": {
             "type": [
               "string",
@@ -6555,7 +6620,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "End of a timed event pause, unix seconds; null when events are not paused (or paused\nwithout an end)."
+            "description": "Deprecated: use `paused_until` in `DisplayStatus`. End of a timed display pause, unix\nseconds; null when not paused (or paused without an end)."
           },
           "loop_index": {
             "type": [
@@ -7679,6 +7744,26 @@
               1.0,
               1.0
             ]
+          }
+        }
+      },
+      "PauseReq": {
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1-1440; a pause ends by itself after this long. Omit for no limit. Ignored when `on` is false.",
+            "minimum": 0
+          },
+          "on": {
+            "type": "boolean"
           }
         }
       },

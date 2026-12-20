@@ -17,15 +17,16 @@ LW_UNIQUE_IDS = {
     ("time", "lw_night_start"),
     ("time", "lw_night_end"),
     ("number", "lw_night_brightness"),
-    ("number", "lw_pause_minutes"),
-    ("sensor", "lw_events_paused_until"),
-    ("button", "lw_pause_events"),
-    ("button", "lw_resume_events"),
 }
 MAIN_UNIQUE_IDS = {
     ("select", "playlist"),
     ("light", "panel"),
     ("button", "reboot"),
+    ("button", "pause"),
+    ("button", "resume"),
+    ("number", "pause_length"),
+    ("binary_sensor", "paused"),
+    ("sensor", "paused_until"),
 }
 # The exact entity set per platform (translation keys).
 EXPECTED = {
@@ -34,14 +35,14 @@ EXPECTED = {
     "select": {"playlist", "lw_world"},
     "switch": {"living_window", "lw_night_mode"},
     "button": {
-        "lw_pause_events",
-        "lw_resume_events",
         "next",
+        "pause",
         "previous",
         "reboot",
+        "resume",
         "shutdown",
     },
-    "number": {"lw_night_brightness", "lw_pause_minutes"},
+    "number": {"lw_night_brightness", "pause_length"},
     "time": {"lw_night_start", "lw_night_end"},
     "sensor": {
         "clock",
@@ -51,9 +52,9 @@ EXPECTED = {
         "fan_1_rpm",
         "fan_2_rpm",
         "load",
-        "lw_events_paused_until",
         "lw_ride_est_ftp_w",
         "memory",
+        "paused_until",
         "power_limit",
         "temperature",
         "time_source",
@@ -64,6 +65,7 @@ EXPECTED = {
         "throttled",
         "fan_1_problem",
         "fan_2_problem",
+        "paused",
     },
     "image": {"preview"},
     "update": {"app", "firmware"},
@@ -117,7 +119,7 @@ async def test_exact_entity_set_per_platform(hass: HomeAssistant, fake_pi):
     # The FTP estimate sensor exists only once a ride role is configured.
     expected = {**EXPECTED, "sensor": EXPECTED["sensor"] - {"lw_ride_est_ftp_w"}}
     assert found == expected
-    assert sum(len(v) for v in EXPECTED.values()) == 39
+    assert sum(len(v) for v in EXPECTED.values()) == 40
 
 
 async def test_retired_entities_are_removed_from_the_registry(
@@ -141,7 +143,7 @@ async def test_retired_entities_are_removed_from_the_registry(
         for platform, keys in REMOVED_ENTITY_KEYS.items()
         for key in keys
     ]
-    assert len(stale) == 50
+    assert len(stale) == 54
     # Another entry's entity with a removed key, a user-owned lookalike and a kept key stay.
     foreign = ents.async_get_or_create(
         "number", "pi_matrix", "unit-0002_brightness_cap", config_entry=other
@@ -217,6 +219,25 @@ async def test_via_device_sub_device_migrates_to_a_child_in_place(
     assert again.unique_id == pre.unique_id and again.device_id == old.id
     for domain, key in LW_UNIQUE_IDS:
         assert by_unique_id(hass, entry)[(domain, f"{UNIT}_{key}")].device_id == old.id
+
+
+async def test_pause_entities_are_on_the_main_device_with_plain_ids(
+    hass: HomeAssistant, fake_pi
+):
+    entry = await start(hass, fake_pi)
+    found = by_unique_id(hass, entry)
+    ids = {
+        key: found[(dom, f"{UNIT}_{key}")].entity_id
+        for dom, key in MAIN_UNIQUE_IDS
+        if key in {"pause", "resume", "pause_length", "paused", "paused_until"}
+    }
+    assert ids == {
+        "pause": "button.matrix_pause",
+        "resume": "button.matrix_resume",
+        "pause_length": "number.matrix_pause_length",
+        "paused": "binary_sensor.matrix_paused",
+        "paused_until": "sensor.matrix_paused_until",
+    }
 
 
 async def test_lw_entity_ids_carry_unit_prefix(hass: HomeAssistant, fake_pi):

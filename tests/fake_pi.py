@@ -54,6 +54,7 @@ class FakePi:
         self.lw_settings: dict[str, Any] = {"enabled": False}
         self.lw_control: list[dict[str, Any]] = []
         self.steps: list[Any] = []
+        self.pauses: list[Any] = []
         self.can_step = True
         self.lw_key = ""
         self.lw_state: dict[str, Any] = {}
@@ -283,6 +284,11 @@ class FakePi:
             if not self.can_step:
                 return web.json_response({"error": "nothing to step"}, status=409)
             return web.json_response({"target": "page", "page": "a"})
+        if path == "/display/pause" and method == "POST":
+            self.pauses.append(body)
+            return web.json_response(
+                {"source": "content", "queued": 0, "paused": body["on"]}
+            )
         if path == "/notifications" and method == "POST":
             return web.json_response({"id": 1}, status=202)
         if path == "/preview":
