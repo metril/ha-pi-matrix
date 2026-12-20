@@ -487,12 +487,31 @@ async def test_paused_until_sensor(hass: HomeAssistant, fake_pi):
     await until(hass, lambda: hass.states.get(eid).state == "unknown")
 
 
-async def test_pause_entities_are_gone_from_the_lw_device(hass: HomeAssistant, fake_pi):
-    await setup(hass, fake_pi)
-    for eid in (
-        "button.matrix_living_window_pause_events",
-        "button.matrix_living_window_resume_events",
-        "number.matrix_living_window_pause_events_length",
-        "sensor.matrix_living_window_events_paused_until",
-    ):
-        assert hass.states.get(eid) is None, eid
+async def test_old_lw_pause_entities_are_removed_from_the_registry(
+    hass: HomeAssistant, fake_pi
+):
+    from homeassistant.helpers import entity_registry as er
+
+    from .test_coordinator import make_entry
+
+    fake_pi.api_version = 2
+    fake_pi.state["boot_id"] = "boot-1"
+    entry = make_entry(hass, port=fake_pi.port)
+    ents = er.async_get(hass)
+    old = {
+        ents.async_get_or_create(
+            platform, "pi_matrix", f"unit-0001_{key}", config_entry=entry
+        ).entity_id
+        for platform, key in (
+            ("button", "lw_pause_events"),
+            ("button", "lw_resume_events"),
+            ("number", "lw_pause_minutes"),
+            ("sensor", "lw_events_paused_until"),
+        )
+    }
+    assert len(old) == 4
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert all(ents.async_get(e) is None for e in old)
+    assert all(hass.states.get(e) is None for e in old)
+    assert hass.states.get("button.matrix_pause") is not None
