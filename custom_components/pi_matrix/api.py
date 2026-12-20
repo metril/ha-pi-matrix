@@ -34,6 +34,9 @@ from .api_models import (
     Notification,
     PageData,
     Playlist,
+    StepAck,
+    StepDir,
+    StepTarget,
 )
 from .const import API_BASE, DEFAULT_PORT, REQUEST_TIMEOUT, WS_IDLE_TIMEOUT
 
@@ -587,6 +590,15 @@ class PiMatrixClient:
 
     async def notify(self, n: Notification) -> dict:
         return await self._req("POST", "/notifications", json_body=n)
+
+    async def display_step(
+        self, direction: StepDir, target: StepTarget = "auto"
+    ) -> StepAck:
+        return await self._req(
+            "POST",
+            "/display/step",
+            json_body={"direction": direction, "target": target},
+        )
 
     async def preview(self) -> bytes:
         return await self._req("GET", "/preview", raw=True)

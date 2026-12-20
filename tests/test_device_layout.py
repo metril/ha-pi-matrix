@@ -37,6 +37,8 @@ EXPECTED = {
         "lw_next_scene",
         "lw_pause_events",
         "lw_resume_events",
+        "next",
+        "previous",
         "reboot",
         "shutdown",
     },
@@ -45,6 +47,7 @@ EXPECTED = {
     "sensor": {
         "clock",
         "core_voltage",
+        "current_item",
         "disk",
         "fan_1_rpm",
         "fan_2_rpm",
@@ -114,7 +117,7 @@ async def test_exact_entity_set_per_platform(hass: HomeAssistant, fake_pi):
     # The FTP estimate sensor exists only once a ride role is configured.
     expected = {**EXPECTED, "sensor": EXPECTED["sensor"] - {"lw_ride_est_ftp_w"}}
     assert found == expected
-    assert sum(len(v) for v in EXPECTED.values()) == 36
+    assert sum(len(v) for v in EXPECTED.values()) == 39
 
 
 async def test_retired_entities_are_removed_from_the_registry(

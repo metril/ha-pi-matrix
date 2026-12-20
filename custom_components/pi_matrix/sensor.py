@@ -155,6 +155,7 @@ async def async_setup_entry(
     c = entry.runtime_data.coordinator
     entities: list[SensorEntity] = [PiMatrixSensor(c, d) for d in SENSORS]
     entities.append(TimeSourceSensor(c))
+    entities.append(CurrentItemSensor(c))
     if entry.runtime_data.living_window is not None and entry.options.get(
         CONF_LW_RIDE_ACTIVE
     ):
@@ -213,6 +214,41 @@ class TimeSourceSensor(PiMatrixEntity, SensorEntity):
             "port_state": p.get("port_state"),
             "gm_identity": p.get("gm_identity"),
         }
+
+
+def current_item(data: Any) -> str | None:
+    """What the panel shows now: a notification, a Living Window scene or a playlist page."""
+    d = data.get("display") or {}
+    source = d.get("source")
+    if source == "notification":
+        return "Notification"
+    playlist = d.get("playlist")
+    if playlist and playlist.startswith("lw-") and source == "playlist":
+        lw = data.get("lw") or {}
+        parts = ["Living Window"]
+        if world := lw.get("world"):
+            parts.append(world)
+        if (i := lw.get("loop_index")) is not None and (n := lw.get("loop_len")):
+            parts.append(f"scene {i + 1}/{n}")
+        return " \u00b7 ".join(parts)
+    if playlist and (i := d.get("page_index")) is not None:
+        return f"{playlist} \u00b7 page {i + 1}/{d.get('page_count')}"
+    if source == "page":
+        return d.get("page")
+    return None
+
+
+class CurrentItemSensor(PiMatrixEntity, SensorEntity):
+    """The notification, scene or page the panel shows."""
+
+    _data_keys = frozenset({"display", "lw"})
+
+    def __init__(self, coordinator: PiMatrixCoordinator) -> None:
+        super().__init__(coordinator, "current_item")
+
+    @property
+    def native_value(self) -> StateType:
+        return current_item(self.coordinator.data)
 
 
 class LwEstFtpSensor(PiMatrixLwEntity, SensorEntity):

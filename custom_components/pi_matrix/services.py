@@ -1,4 +1,4 @@
-"""Actions: send_notification, show_image, show_page, set_page_data."""
+"""Actions: send_notification, show_image, show_page, set_page_data, step."""
 
 import asyncio
 import ipaddress
@@ -13,7 +13,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 
-from .api import PiMatrixError, PinnedResolver, RateLimited
+from .api import Conflict, PiMatrixError, PinnedResolver, RateLimited
 from .api_models import PageData
 from .const import DOMAIN
 from .coordinator import PiMatrixConfigEntry
@@ -228,6 +228,17 @@ async def _notify(
         raise to_ha_error(err, entry.runtime_data.coordinator) from err
 
 
+STEP_SCHEMA = vol.Schema(
+    {
+        **ENTRY,
+        vol.Required("direction"): vol.In(["next", "prev"]),
+        vol.Optional("target", default="auto"): vol.In(
+            ["auto", "page", "scene", "world"]
+        ),
+    }
+)
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     async def send_notification(call: ServiceCall) -> None:
@@ -255,9 +266,21 @@ def async_setup_services(hass: HomeAssistant) -> None:
         except PiMatrixError as err:
             raise to_ha_error(err, entry.runtime_data.coordinator) from err
 
+    async def step(call: ServiceCall) -> None:
+        entry = _entry(hass, call)
+        try:
+            await entry.runtime_data.client.display_step(
+                call.data["direction"], call.data["target"]
+            )
+        except Conflict as err:
+            raise ha_error("nothing_to_step") from err
+        except PiMatrixError as err:
+            raise to_ha_error(err, entry.runtime_data.coordinator) from err
+
     hass.services.async_register(
         DOMAIN, "send_notification", send_notification, NOTIFY_SCHEMA
     )
     hass.services.async_register(DOMAIN, "show_image", show_image, IMAGE_SCHEMA)
     hass.services.async_register(DOMAIN, "show_page", show_page, PAGE_SCHEMA)
     hass.services.async_register(DOMAIN, "set_page_data", set_page_data, DATA_SCHEMA)
+    hass.services.async_register(DOMAIN, "step", step, STEP_SCHEMA)

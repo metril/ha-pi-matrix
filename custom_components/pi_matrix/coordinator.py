@@ -41,6 +41,7 @@ _KEYED = {
     "time",
     "lw_settings",
     "lw_ride",
+    "lw",
 }
 
 
