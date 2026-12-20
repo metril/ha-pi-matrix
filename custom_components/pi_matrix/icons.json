@@ -37,6 +37,17 @@
     "button": {
       "shutdown": {
         "default": "mdi:power"
+      },
+      "previous": {
+        "default": "mdi:skip-previous"
+      },
+      "next": {
+        "default": "mdi:skip-next"
+      }
+    },
+    "sensor": {
+      "current_item": {
+        "default": "mdi:format-list-numbered"
       }
     }
   }

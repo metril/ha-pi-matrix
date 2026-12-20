@@ -338,3 +338,75 @@ async def test_light_ignores_stale_cache_on_a_legacy_unit(hass: HomeAssistant, f
     fake_pi.state["panel"] = {**fake_pi.state["panel"], "content": a}
     await svc(hass, "light", "turn_off", "light.matrix_panel")
     assert calls(fake_pi, "PUT", "/panel")[-1]["content"] == a
+
+
+async def test_step_buttons(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    for b in ("previous", "next"):
+        await hass.services.async_call(
+            "button", "press", {"entity_id": f"button.matrix_{b}"}, blocking=True
+        )
+    assert fake_pi.steps == [
+        {"direction": "prev", "target": "auto"},
+        {"direction": "next", "target": "auto"},
+    ]
+    fake_pi.can_step = False
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            "button", "press", {"entity_id": "button.matrix_next"}, blocking=True
+        )
+    assert err.value.translation_key == "nothing_to_step"
+
+
+async def test_current_item_sensor(hass: HomeAssistant, fake_pi):
+    await setup(hass, fake_pi)
+    eid = "sensor.matrix_current_item"
+    assert hass.states.get(eid).state == "unknown"
+    await fake_pi.push(
+        {
+            "type": "display",
+            "data": {
+                "source": "playlist",
+                "playlist": "morning",
+                "page": "a",
+                "page_index": 1,
+                "page_count": 3,
+                "queued": 0,
+            },
+        }
+    )
+    await until(hass, lambda: hass.states.get(eid).state == "morning \u00b7 page 2/3")
+    await fake_pi.push(
+        {
+            "type": "lw",
+            "data": {
+                "scene": "weather",
+                "world": "tide",
+                "loop_index": 0,
+                "loop_len": 5,
+            },
+        }
+    )
+    await fake_pi.push(
+        {
+            "type": "display",
+            "data": {"source": "playlist", "playlist": "lw-auto", "queued": 0},
+        }
+    )
+    await until(
+        hass,
+        lambda: (
+            hass.states.get(eid).state == "Living Window \u00b7 tide \u00b7 scene 1/5"
+        ),
+    )
+    await fake_pi.push(
+        {
+            "type": "display",
+            "data": {"source": "notification", "notification": 4, "queued": 0},
+        }
+    )
+    await until(hass, lambda: hass.states.get(eid).state == "Notification")
+    await fake_pi.push(
+        {"type": "display", "data": {"source": "page", "page": "clock", "queued": 0}}
+    )
+    await until(hass, lambda: hass.states.get(eid).state == "clock")

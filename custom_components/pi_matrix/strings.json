@@ -124,6 +124,12 @@
       },
       "lw_resume_events": {
         "name": "Resume events"
+      },
+      "previous": {
+        "name": "Previous"
+      },
+      "next": {
+        "name": "Next"
       }
     },
     "sensor": {
@@ -178,6 +184,9 @@
       },
       "lw_ride_est_ftp_w": {
         "name": "Estimated FTP"
+      },
+      "current_item": {
+        "name": "Current item"
       }
     },
     "binary_sensor": {
@@ -539,6 +548,24 @@
           "description": "Page id."
         }
       }
+    },
+    "step": {
+      "name": "Step",
+      "description": "Move to the next or previous playlist page, Living Window scene or world. With the default target, a next step dismisses a showing notification.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Pi-matrix",
+          "description": "The pi-matrix to use."
+        },
+        "direction": {
+          "name": "Direction",
+          "description": "Next or previous."
+        },
+        "target": {
+          "name": "Target",
+          "description": "What to step: automatic (whatever is showing), the playlist page, the Living Window scene or its world."
+        }
+      }
     }
   },
   "selector": {
@@ -569,6 +596,20 @@
         "bayer": "Bayer",
         "floyd_steinberg": "Floyd-Steinberg",
         "none": "None"
+      }
+    },
+    "step_direction": {
+      "options": {
+        "next": "Next",
+        "prev": "Previous"
+      }
+    },
+    "step_target": {
+      "options": {
+        "auto": "Automatic",
+        "page": "Page",
+        "scene": "Scene",
+        "world": "World"
       }
     }
   },
@@ -644,6 +685,9 @@
     },
     "no_state": {
       "message": "The pi-matrix sent no state."
+    },
+    "nothing_to_step": {
+      "message": "There is nothing to step: a single page, a fixed world, or no earlier item."
     }
   },
   "issues": {
