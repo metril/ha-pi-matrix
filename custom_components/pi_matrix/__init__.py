@@ -11,6 +11,7 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import (
     DATA_RESOLVER,
@@ -24,6 +25,7 @@ from .const import (
     CONF_PROOF_SUPPORTED,
     DEFAULT_PORT,
     DOMAIN,
+    REMOVED_ENTITY_KEYS,
     SETUP_TIMEOUT,
 )
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator, PiMatrixRuntime
@@ -132,12 +134,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
         lw.async_start()
         entry.async_on_unload(lw.async_stop)
     _check_lw_api(hass, entry, coordinator)
+    _remove_retired_entities(hass, entry, coordinator.unit_id)
     # The Living Window sub-device points at this one, so it must exist first.
     dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id, **_device_kwargs(main_device_info(coordinator))
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+@callback
+def _remove_retired_entities(
+    hass: HomeAssistant, entry: PiMatrixConfigEntry, unit_id: str
+) -> None:
+    """Drop this entry's registry entries for entities that no longer exist."""
+    registry = er.async_get(hass)
+    for platform, keys in REMOVED_ENTITY_KEYS.items():
+        for key in keys:
+            entity_id = registry.async_get_entity_id(
+                platform, DOMAIN, f"{unit_id}_{key}"
+            )
+            if entity_id is None:
+                continue
+            reg = registry.async_get(entity_id)
+            if reg is not None and reg.config_entry_id == entry.entry_id:
+                registry.async_remove(entity_id)
 
 
 def _check_lw_api(
