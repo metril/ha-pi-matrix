@@ -257,6 +257,12 @@ class LwGarage(TypedDict):
     since: NotRequired[str | None]
 
 
+class LwHomeScene(TypedDict):
+    duration_s: int
+    enabled: bool
+    scene: str
+
+
 class LwHourly(TypedDict):
     condition: NotRequired[str | None]
     precip_prob: NotRequired[float | None]
@@ -1173,6 +1179,7 @@ class LwSettings(TypedDict):
     enabled: NotRequired[bool]
     floor: NotRequired[LwFloor]
     gallery: NotRequired[LwGallery]
+    home_loop: NotRequired[list[LwHomeScene]]
     images: NotRequired[LwImages]
     mosaic: NotRequired[LwMosaic]
     night: NotRequired[LwNight]
