@@ -18,6 +18,7 @@ LW_UNIQUE_IDS = {
     ("time", "lw_night_end"),
     ("number", "lw_night_brightness"),
     ("number", "lw_pause_minutes"),
+    ("sensor", "lw_events_paused_until"),
     ("button", "lw_next_scene"),
     ("button", "lw_pause_events"),
     ("button", "lw_resume_events"),
@@ -52,6 +53,7 @@ EXPECTED = {
         "fan_1_rpm",
         "fan_2_rpm",
         "load",
+        "lw_events_paused_until",
         "lw_ride_est_ftp_w",
         "memory",
         "power_limit",
@@ -117,7 +119,7 @@ async def test_exact_entity_set_per_platform(hass: HomeAssistant, fake_pi):
     # The FTP estimate sensor exists only once a ride role is configured.
     expected = {**EXPECTED, "sensor": EXPECTED["sensor"] - {"lw_ride_est_ftp_w"}}
     assert found == expected
-    assert sum(len(v) for v in EXPECTED.values()) == 39
+    assert sum(len(v) for v in EXPECTED.values()) == 40
 
 
 async def test_retired_entities_are_removed_from_the_registry(

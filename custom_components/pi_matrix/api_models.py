@@ -429,6 +429,7 @@ class LwStatus(TypedDict):
     brightness_scale: float
     est_ftp_w: NotRequired[int | None]
     event: NotRequired[str | None]
+    events_paused_until: NotRequired[int | None]
     loop_index: NotRequired[int | None]
     loop_len: NotRequired[int | None]
     p0: NotRequired[list[str]]
