@@ -195,7 +195,13 @@ async def test_services_exist_without_loaded_entry(hass):
     from homeassistant.setup import async_setup_component
 
     assert await async_setup_component(hass, DOMAIN, {})
-    for name in ("send_notification", "show_image", "show_page", "set_page_data"):
+    for name in (
+        "send_notification",
+        "show_image",
+        "show_page",
+        "set_page_data",
+        "step",
+    ):
         assert hass.services.has_service(DOMAIN, name)
 
 
@@ -284,3 +290,19 @@ async def test_fetch_connects_to_the_vetted_address(hass, monkeypatch):
     finally:
         await runner.cleanup()
     assert data == b"PNG"
+
+
+async def test_step_service(hass, fake_pi):
+    entry = await setup(hass, fake_pi)
+    await call(hass, "step", entry, direction="next")
+    await call(hass, "step", entry, direction="prev", target="world")
+    assert fake_pi.steps == [
+        {"direction": "next", "target": "auto"},
+        {"direction": "prev", "target": "world"},
+    ]
+    with pytest.raises(vol.Invalid):
+        await call(hass, "step", entry, direction="sideways")
+    fake_pi.can_step = False
+    with pytest.raises(HomeAssistantError) as err:
+        await call(hass, "step", entry, direction="next")
+    assert err.value.translation_key == "nothing_to_step"
