@@ -4881,6 +4881,28 @@
           }
         }
       },
+      "LwHomeScene": {
+        "type": "object",
+        "description": "One Home loop scene: `scene` is one of `HOME_SCENES`, `duration_s` 5-60.",
+        "required": [
+          "scene",
+          "enabled",
+          "duration_s"
+        ],
+        "properties": {
+          "duration_s": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "scene": {
+            "type": "string"
+          }
+        }
+      },
       "LwHourly": {
         "type": "object",
         "properties": {
@@ -5766,6 +5788,60 @@
               "tone_map": "mantiuk_simple",
               "warmth": 0.0
             }
+          },
+          "home_loop": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwHomeScene"
+            },
+            "description": "Home loop scenes in order, with on/off and seconds each. Omitted from settings.json while default.",
+            "default": [
+              {
+                "duration_s": 20,
+                "enabled": true,
+                "scene": "weather"
+              },
+              {
+                "duration_s": 10,
+                "enabled": true,
+                "scene": "almanac"
+              },
+              {
+                "duration_s": 12,
+                "enabled": true,
+                "scene": "calendar"
+              },
+              {
+                "duration_s": 12,
+                "enabled": true,
+                "scene": "energy"
+              },
+              {
+                "duration_s": 20,
+                "enabled": true,
+                "scene": "gallery"
+              },
+              {
+                "duration_s": 15,
+                "enabled": true,
+                "scene": "now_playing"
+              },
+              {
+                "duration_s": 12,
+                "enabled": true,
+                "scene": "printer"
+              },
+              {
+                "duration_s": 12,
+                "enabled": true,
+                "scene": "vacuum"
+              },
+              {
+                "duration_s": 10,
+                "enabled": true,
+                "scene": "air"
+              }
+            ]
           },
           "images": {
             "$ref": "#/components/schemas/LwImages",
