@@ -639,12 +639,6 @@
     "unknown_world": {
       "message": "Unknown world: {option}"
     },
-    "unknown_look": {
-      "message": "Unknown look: {option}"
-    },
-    "unknown_media_player": {
-      "message": "Unknown media player: {option}"
-    },
     "invalid_host": {
       "message": "The configured host {host} is not a valid host name or address."
     },
