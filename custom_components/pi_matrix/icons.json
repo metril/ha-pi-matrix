@@ -19,32 +19,11 @@
     "select": {
       "playlist": {
         "default": "mdi:playlist-play"
-      },
-      "strip_sample_region": {
-        "default": "mdi:crop"
-      },
-      "strip_sample_method": {
-        "default": "mdi:eyedropper"
       }
     },
     "switch": {
-      "auto_update": {
-        "default": "mdi:update"
-      },
-      "power_limiter": {
-        "default": "mdi:flash-alert"
-      },
-      "panel_reinit": {
-        "default": "mdi:refresh-auto"
-      },
       "living_window": {
         "default": "mdi:window-open-variant"
-      },
-      "lw_adaptive_floor": {
-        "default": "mdi:brightness-auto"
-      },
-      "lw_ptp": {
-        "default": "mdi:clock-check-outline"
       },
       "lw_night_mode": {
         "default": "mdi:weather-night"
@@ -58,17 +37,6 @@
     "button": {
       "shutdown": {
         "default": "mdi:power"
-      }
-    },
-    "number": {
-      "brightness_cap": {
-        "default": "mdi:brightness-percent"
-      },
-      "strip_saturation": {
-        "default": "mdi:palette"
-      },
-      "strip_smoothing": {
-        "default": "mdi:timer-sand"
       }
     }
   }

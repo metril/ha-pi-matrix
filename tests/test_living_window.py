@@ -519,14 +519,13 @@ async def test_units_follow_core_config(hass: HomeAssistant, fake_pi):
     )
 
 
-async def test_world_and_unit_selects(hass: HomeAssistant, fake_pi):
+async def test_world_select(hass: HomeAssistant, fake_pi):
     fake_pi.lw_settings = {
         "enabled": True,
         "rotation": {"mode": "season", "pool": ["x"]},
     }
     await start(hass, fake_pi)
-    world, unit = "select.matrix_living_window_world", None
-    unit = "select.matrix_living_window_temperature_unit"
+    world = "select.matrix_living_window_world"
     await until(hass, lambda: hass.states.get(world).attributes.get("options"))
     assert hass.states.get(world).attributes["options"] == [
         "rotation",
@@ -534,7 +533,6 @@ async def test_world_and_unit_selects(hass: HomeAssistant, fake_pi):
         "harbor",
     ]
     assert hass.states.get(world).state == "rotation"
-    assert hass.states.get(unit).state == "auto"
     await hass.services.async_call(
         "select",
         "select_option",
@@ -553,32 +551,12 @@ async def test_world_and_unit_selects(hass: HomeAssistant, fake_pi):
         blocking=True,
     )
     assert fake_pi.lw_settings["rotation"]["mode"] == "season"
-    await hass.services.async_call(
-        "select", "select_option", {"entity_id": unit, "option": "f"}, blocking=True
-    )
-    assert fake_pi.lw_settings["temp_unit"] == "f"
-    fake_pi.lw_settings["enabled"] = False
-    await hass.services.async_call(
-        "select", "select_option", {"entity_id": unit, "option": "c"}, blocking=True
-    )
 
 
-async def test_media_players_option_and_primary_select(hass: HomeAssistant, fake_pi):
+async def test_media_players_option(hass: HomeAssistant, fake_pi):
     entry = await start(hass, fake_pi)
     res = await goto(hass, entry, "living_window", "lw_basics")
     assert "lw_media_players" in {str(k) for k in res["data_schema"].schema}
-    hass.config_entries.async_update_entry(
-        entry, options={"lw_media_players": ["media_player.a", "media_player.b"]}
-    )
-    sel = "select.matrix_living_window_media_player"
-    await hass.async_block_till_done()
-    await hass.services.async_call(
-        "select",
-        "select_option",
-        {"entity_id": sel, "option": "media_player.b"},
-        blocking=True,
-    )
-    assert entry.options["lw_media_players"] == ["media_player.b", "media_player.a"]
 
 
 async def test_no_push_while_disabled(hass: HomeAssistant, fake_pi):
@@ -1172,58 +1150,6 @@ async def test_options_flow_lux_sensor_selector(
     await hass.async_block_till_done()
 
 
-async def test_adaptive_floor_entities_get_before_put(
-    hass: HomeAssistant, fake_pi, forecasts
-):
-    fake_pi.lw_settings["floor"] = {"day": 0.4}
-    await start(hass, fake_pi)
-    sw = "switch.matrix_living_window_adaptive_floor"
-    lo, hi = (
-        "number.matrix_living_window_night_floor_lux",
-        "number.matrix_living_window_day_floor_lux",
-    )
-    assert hass.states.get(sw).state == "off"
-    assert float(hass.states.get(lo).state) == 3.0
-    assert float(hass.states.get(hi).state) == 25.0
-    fake_pi.lw_settings["extra"] = 1  # changed on the unit since the last read
-    await hass.services.async_call(
-        "switch", "turn_on", {"entity_id": sw}, blocking=True
-    )
-    assert fake_pi.lw_settings["floor"] == {"day": 0.4, "adaptive": True}
-    assert fake_pi.lw_settings["extra"] == 1
-    await hass.services.async_call(
-        "number", "set_value", {"entity_id": hi, "value": 800}, blocking=True
-    )
-    assert fake_pi.lw_settings["floor"]["lux_high"] == 800
-    assert fake_pi.lw_settings["floor"]["adaptive"] is True
-    await until(hass, lambda: hass.states.get(sw).state == "on")
-    await until(hass, lambda: float(hass.states.get(hi).state) == 800.0)
-
-
-async def test_ptp_switch_get_before_put(hass: HomeAssistant, fake_pi, forecasts):
-    fake_pi.lw_settings["time"] = {
-        "primary": ["ntp.example"],
-        "ptp": {"enabled": False, "domain": 4, "transport": "l2"},
-    }
-    await start(hass, fake_pi)
-    sw = "switch.matrix_living_window_precision_time_ptp"
-    assert hass.states.get(sw).state == "off"
-    fake_pi.lw_settings["extra"] = 1  # changed on the unit since the last read
-    await hass.services.async_call(
-        "switch", "turn_on", {"entity_id": sw}, blocking=True
-    )
-    t = fake_pi.lw_settings["time"]
-    assert t["ptp"] == {"enabled": True, "domain": 4, "transport": "l2"}
-    assert t["primary"] == ["ntp.example"]
-    assert fake_pi.lw_settings["extra"] == 1
-    await until(hass, lambda: hass.states.get(sw).state == "on")
-    await hass.services.async_call(
-        "switch", "turn_off", {"entity_id": sw}, blocking=True
-    )
-    assert fake_pi.lw_settings["time"]["ptp"]["enabled"] is False
-    await until(hass, lambda: hass.states.get(sw).state == "off")
-
-
 PA, PB = "media_player.test_a", "media_player.test_b"
 
 
@@ -1361,121 +1287,9 @@ async def test_media_nothing_while_disabled(hass: HomeAssistant, fake_pi, monkey
     assert [c for c in fake_pi.calls if c[1].startswith("/lw/images")] == []
 
 
-async def test_gallery_selects_numbers_and_reset(hass: HomeAssistant, fake_pi):
+async def test_night_and_tools(hass: HomeAssistant, fake_pi):
     fake_pi.lw_settings = {"enabled": True}
     await start(hass, fake_pi, enable=True)
-    motion = "select.matrix_living_window_photo_motion"
-    speed = "number.matrix_living_window_motion_speed"
-    hold = "number.matrix_living_window_minimum_hold"
-    assert hass.states.get(motion).state == "off"
-    await hass.services.async_call(
-        "select",
-        "select_option",
-        {"entity_id": motion, "option": "ken_burns"},
-        blocking=True,
-    )
-    await hass.services.async_call(
-        "number", "set_value", {"entity_id": speed, "value": 2.0}, blocking=True
-    )
-    await hass.services.async_call(
-        "number", "set_value", {"entity_id": hold, "value": 30}, blocking=True
-    )
-    g = fake_pi.lw_settings["gallery"]
-    assert (g["motion"], g["motion_speed"], g["min_hold_s"]) == ("ken_burns", 2.0, 30)
-    assert isinstance(g["min_hold_s"], int)
-    assert hass.states.get(motion).state == "ken_burns"
-    await hass.services.async_call(
-        "button",
-        "press",
-        {"entity_id": "button.matrix_living_window_reset_photo_settings"},
-        blocking=True,
-    )
-    assert "gallery" not in fake_pi.lw_settings
-    assert hass.states.get(motion).state == "off"
-
-
-async def test_gallery_fine_tuning_sliders_read_modify_write_and_reset(
-    hass: HomeAssistant, fake_pi
-):
-    fake_pi.lw_settings = {"enabled": True, "gallery": {"motion": "ken_burns"}}
-    await start(hass, fake_pi, enable=True)
-    bright = "number.matrix_living_window_photo_brightness"
-    colors = "number.matrix_living_window_palette_colours"
-    sharp = "number.matrix_living_window_photo_sharpening"
-    assert float(hass.states.get(bright).state) == 0.0
-    assert float(hass.states.get(sharp).state) == 0.3
-    assert hass.states.get(bright).attributes["mode"] == "slider"
-    assert hass.states.get(colors).attributes["max"] == 64
-    await hass.services.async_call(
-        "number", "set_value", {"entity_id": bright, "value": 0.1}, blocking=True
-    )
-    await hass.services.async_call(
-        "number", "set_value", {"entity_id": colors, "value": 32}, blocking=True
-    )
-    g = fake_pi.lw_settings["gallery"]
-    assert (g["brightness"], g["colors"], g["motion"]) == (0.1, 32, "ken_burns")
-    assert isinstance(g["colors"], int)
-    await hass.services.async_call(
-        "button",
-        "press",
-        {"entity_id": "button.matrix_living_window_reset_photo_settings"},
-        blocking=True,
-    )
-    assert "gallery" not in fake_pi.lw_settings
-    assert float(hass.states.get(bright).state) == 0.0
-    assert float(hass.states.get(colors).state) == 24
-
-
-async def test_gallery_style_controls_read_modify_write_and_reset(
-    hass: HomeAssistant, fake_pi
-):
-    fake_pi.lw_settings = {"enabled": True, "gallery": {"motion": "ken_burns"}}
-    await start(hass, fake_pi, enable=True)
-    style = "select.matrix_living_window_photo_style"
-    tone = "select.matrix_living_window_tone_curve"
-    dither = "select.matrix_living_window_dither"
-    black = "number.matrix_living_window_panel_black_level"
-    assert hass.states.get(style).state == "pixel_art"
-    assert hass.states.get(tone).state == "mantiuk_simple"
-    assert "blue_noise" in hass.states.get(dither).attributes["options"]
-    assert float(hass.states.get(black).state) == 0.12
-    for eid, opt in ((style, "faithful"), (tone, "hable"), (dither, "blue_noise")):
-        await hass.services.async_call(
-            "select",
-            "select_option",
-            {"entity_id": eid, "option": opt},
-            blocking=True,
-        )
-    await hass.services.async_call(
-        "number", "set_value", {"entity_id": black, "value": 0.2}, blocking=True
-    )
-    g = fake_pi.lw_settings["gallery"]
-    assert (g["style"], g["tone_map"], g["dither"]) == (
-        "faithful",
-        "hable",
-        "blue_noise",
-    )
-    assert (g["display_black_l"], g["motion"]) == (0.2, "ken_burns")
-    await hass.services.async_call(
-        "button",
-        "press",
-        {"entity_id": "button.matrix_living_window_reset_photo_settings"},
-        blocking=True,
-    )
-    assert "gallery" not in fake_pi.lw_settings
-    assert hass.states.get(style).state == "pixel_art"
-    assert float(hass.states.get(black).state) == 0.12
-
-
-async def test_look_night_clock_and_tools(hass: HomeAssistant, fake_pi):
-    fake_pi.lw_settings = {"enabled": True}
-    await start(hass, fake_pi, enable=True)
-    look = "select.matrix_living_window_photo_look"
-    assert hass.states.get(look).state == "pixel_art"
-    await hass.services.async_call(
-        "select", "select_option", {"entity_id": look, "option": "vivid"}, blocking=True
-    )
-    assert fake_pi.lw_settings["gallery"]["look"] == "vivid"
     await hass.services.async_call(
         "time",
         "set_value",
@@ -1496,7 +1310,7 @@ async def test_look_night_clock_and_tools(hass: HomeAssistant, fake_pi):
         {"entity_id": "number.matrix_living_window_pause_events_length", "value": 45},
         blocking=True,
     )
-    for b in ("next_scene", "show_test_card", "pause_events"):
+    for b in ("next_scene", "pause_events"):
         await hass.services.async_call(
             "button",
             "press",
@@ -1505,7 +1319,6 @@ async def test_look_night_clock_and_tools(hass: HomeAssistant, fake_pi):
         )
     assert fake_pi.lw_control == [
         {"action": "next_scene"},
-        {"action": "test_card", "id": "seam"},
         {"action": "pause_events", "on": True, "minutes": 45},
     ]
 
@@ -2087,20 +1900,6 @@ async def test_ride_nothing_while_disabled(hass: HomeAssistant, fake_pi):
     assert calls(fake_pi, "PUT", "/lw/state") == []
     assert calls(fake_pi, "PATCH", "/lw/state") == []
     assert calls(fake_pi, "GET", "/lw/state") == []
-
-
-async def test_ride_ftp_number_writes_the_ride_setting(hass: HomeAssistant, fake_pi):
-    fake_pi.lw_settings["enabled"] = True
-    entry = await start(hass, fake_pi, {})
-    reg = er.async_get(hass)
-    eid = reg.async_get_entity_id("number", "pi_matrix", "unit-0001_lw_ride_ftp_w")
-    assert eid and hass.states.get(eid).state == "200"
-    assert reg.async_get(eid).disabled_by is None
-    await hass.services.async_call(
-        "number", "set_value", {"entity_id": eid, "value": 245}, blocking=True
-    )
-    assert fake_pi.lw_settings["ride"] == {"ftp_w": 245}
-    assert entry.runtime_data.living_window.block("ride")["ftp_w"] == 245
 
 
 async def test_options_flow_ride_roles(hass: HomeAssistant, fake_pi):

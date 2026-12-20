@@ -453,22 +453,8 @@ class LivingWindow:
         self._c.async_notify("lw")
         return True
 
-    async def async_reset_gallery(self) -> None:
-        """Put every gallery setting back to its default."""
-        async with self._lock:
-            self._set_settings(dict(await self._client.reset_lw_gallery()))
-        self._c.async_notify("lw")
-
     def block(self, name: str) -> dict[str, Any]:
         return self.settings.get(name) or {}
-
-    @property
-    def gallery(self) -> dict[str, Any]:
-        return self.block("gallery")
-
-    @property
-    def floor(self) -> dict[str, Any]:
-        return self.block("floor")
 
     async def async_set_enabled(self, on: bool) -> None:
         # The unit drops its images when disabled; upload again after enabling.
@@ -489,10 +475,6 @@ class LivingWindow:
             "backup": list(t.get("backup") or []),
             "dhcp_backups": bool(t.get("dhcp_backups", True)),
         }
-
-    @property
-    def ptp(self) -> dict[str, Any]:
-        return (self.settings.get("time") or {}).get("ptp") or {}
 
     def mosaic_settings(self) -> dict[str, Any]:
         """Mosaic, gallery and image-host settings as the unit holds them (the key is never returned)."""
