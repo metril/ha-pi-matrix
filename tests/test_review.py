@@ -73,43 +73,12 @@ async def test_patch_mode_sends_only_the_changed_fields(hass: HomeAssistant, fak
     assert not calls(fake_pi, "GET", "/state")  # no read-back per write
 
 
-async def test_legacy_concurrent_writes_do_not_lose_updates(
-    hass: HomeAssistant, fake_pi
-):
-    """Two light calls write the same panel object at once on a unit without patch."""
-    fake_pi.settings_patch = False
-    fake_pi.state["panel"] = {
-        "on": False,
-        "brightness": 50,
-        "content": {"type": "blank"},
-    }
-    await setup(hass, fake_pi)
-    gate = fake_pi.hold("/state")
-    a = asyncio.create_task(
-        svc(hass, "light", "turn_on", "light.matrix_panel", brightness=255)
-    )
-    b = asyncio.create_task(
-        svc(hass, "light", "turn_on", "light.matrix_panel", brightness=128)
-    )
-    await poll(lambda: calls(fake_pi, "GET", "/state"))
-    await spin()
-    assert len(calls(fake_pi, "GET", "/state")) == 1  # the second writer waits its turn
-    gate.set()
-    await asyncio.gather(a, b)
-    panel = fake_pi.state["panel"]
-    assert panel["on"] is True and panel["brightness"] == 50
-    assert panel["content"] == {"type": "blank"}
-
-
-@pytest.mark.parametrize("legacy", [False, True])
-async def test_world_select_does_not_clobber_rotation(
-    hass: HomeAssistant, fake_pi, legacy
-):
+async def test_world_select_does_not_clobber_rotation(hass: HomeAssistant, fake_pi):
     fake_pi.lw_settings = {
         "enabled": True,
         "rotation": {"mode": "daily_shuffle", "pool": ["lakeside"]},
     }
-    await start(hass, fake_pi, {}, legacy=legacy)
+    await start(hass, fake_pi, {})
     await settle(hass)  # the first settings read has finished
     eid = lw_entity(hass, "select", "lw_world")
     # Edited on the unit after Home Assistant last looked: the cache is stale.
@@ -120,9 +89,8 @@ async def test_world_select_does_not_clobber_rotation(
         "fixed_world": "harbor",
         "pool": ["harbor", "lakeside"],
     }
-    if not legacy:
-        body = calls(fake_pi, "PUT", "/lw/settings")[-1]
-        assert body == {"rotation": {"mode": "fixed", "fixed_world": "harbor"}}
+    body = calls(fake_pi, "PUT", "/lw/settings")[-1]
+    assert body == {"rotation": {"mode": "fixed", "fixed_world": "harbor"}}
 
 
 async def test_refresh_does_not_overwrite_a_newer_write(hass: HomeAssistant, fake_pi):
@@ -270,16 +238,13 @@ async def test_info_pages_are_not_rewritten_on_reconnect(hass: HomeAssistant, fa
 
 
 async def test_settings_arrive_as_events_and_are_not_polled(
-    hass: HomeAssistant, fake_pi, monkeypatch
+    hass: HomeAssistant, fake_pi
 ):
-    now = [1000.0]
-    monkeypatch.setattr(lwmod, "_mono", lambda: now[0])
     entry = await start(hass, fake_pi, {})
     sw = "switch.matrix_living_window_enabled"
     assert hass.states.get(sw).state == "off"
     await fake_pi.push({"type": "lw_settings", "data": {"enabled": True}})
     await until(hass, lambda: hass.states.get(sw).state == "on")
-    now[0] += 10 * lwmod.SETTINGS_REFRESH_S
     await fake_pi.push({"type": "stats", "data": {"cpu": 1}})
     await until(
         hass, lambda: entry.runtime_data.coordinator.data["stats"] == {"cpu": 1}
@@ -359,9 +324,9 @@ async def test_event_stream_is_closed_before_reconnecting(hass: HomeAssistant, f
 
 def test_seg_and_host_validation():
     assert seg("../lw/state#") == "..%2Flw%2Fstate%23"
-    assert build_base("[::1]", 8080) == "http://[::1]:8080/api/v1"
-    assert build_base("192.0.2.1", 80) == "http://192.0.2.1/api/v1"
-    assert build_base("192.0.2.1", 8080) == "http://192.0.2.1:8080/api/v1"
+    assert build_base("[::1]", 8080) == "https://[::1]:8080/api/v1"
+    assert build_base("192.0.2.1", 443) == "https://192.0.2.1/api/v1"
+    assert build_base("192.0.2.1", 8080) == "https://192.0.2.1:8080/api/v1"
     for bad in ("a.b/x?", "user@host", "host#x", "a b", ""):
         with pytest.raises(InvalidHost):
             build_base(bad, 80)
@@ -445,17 +410,6 @@ async def test_storage_full_raises_and_clears_a_repair(hass: HomeAssistant, fake
     assert issues.async_get_issue(DOMAIN, issue_id) is None
 
 
-async def test_old_api_with_living_window_options_raises_a_repair(
-    hass: HomeAssistant, fake_pi
-):
-    hass.states.async_set(WX, "sunny")
-    entry = await start(hass, fake_pi, {"lw_weather": WX}, api=1)
-    issue_id = f"lw_api_old_{entry.entry_id}"
-    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
-
-
 async def test_old_api_without_options_has_no_repair(hass: HomeAssistant, fake_pi):
     entry = await start(hass, fake_pi, {}, api=1)
     assert not ir.async_get(hass).async_get_issue(
@@ -481,7 +435,6 @@ async def test_diagnostics_redacts_secrets(hass: HomeAssistant, fake_pi):
         WX,
     ):
         assert secret not in text
-    assert out["settings_patch"] is True and out["living_window"]["enabled"] is True
     assert out["data"]["panel"]
 
 
@@ -506,3 +459,18 @@ async def test_diagnostics_unloaded_entry_and_new_redactions(hass: HomeAssistant
         TO_REDACT,
     )
     assert "ntp.corp" not in str(red) and "hi" not in str(red)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{"ssl": False}, {"port": 80}, {"verify_ssl": False}],
+)
+async def test_outdated_entry_fails_setup_clearly(hass: HomeAssistant, fake_pi, extra):
+    from tests.ha import MockConfigEntry
+
+    data = {"host": "127.0.0.1", "port": fake_pi.port, "token": "t", **extra}
+    entry = MockConfigEntry(domain="pi_matrix", unique_id="unit-0001", data=data)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert not calls(fake_pi, "GET", "/state")

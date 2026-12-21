@@ -2,6 +2,10 @@
 
 import asyncio
 
+import aiohttp
+
+from custom_components.pi_matrix.api import PiMatrixClient
+
 
 def _ignore_failed_handshakes() -> None:
     """A client that refuses the certificate aborts the handshake; the server side logs that
@@ -29,3 +33,16 @@ async def serve_with(fake_pi, ctx, seen=None, same_port=False):
     await fake_pi.stop()
     fake_pi.ssl_context = ctx
     await fake_pi.start(port)
+
+
+async def served_fp(fake_pi) -> str:
+    """What a client sees: the fingerprint of the certificate the fake unit serves now."""
+    c = PiMatrixClient(
+        aiohttp.ClientSession(),
+        "127.0.0.1",
+        fake_pi.port,
+        verify_ssl=False,
+    )
+    fp = await c.learn_fingerprint()
+    await c._session.close()
+    return fp

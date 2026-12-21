@@ -133,7 +133,7 @@ async def test_est_ftp_wakes_only_its_sensor(hass: HomeAssistant, fake_pi, monke
 async def test_ride_keepalive_skipped_after_a_recent_send(hass: HomeAssistant, fake_pi):
     fake_pi.lw_settings["enabled"] = True
     set_ride(hass)
-    entry = await start(hass, fake_pi, R_, legacy=True)
+    entry = await start(hass, fake_pi, R_)
     await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
     await settle(hass)
     lw = entry.runtime_data.living_window

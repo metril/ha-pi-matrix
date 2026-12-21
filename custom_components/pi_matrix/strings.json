@@ -7,15 +7,13 @@
         "description": "Enter the address of your pi-matrix.",
         "data": {
           "host": "Host",
-          "ssl": "Use HTTPS",
           "verify_ssl": "Verify certificate",
           "port": "Port"
         },
         "data_description": {
           "host": "Hostname or IPv4 address of the pi-matrix. Use its host name when you verify the certificate: the certificate is checked against this name.",
-          "ssl": "Talk to the pi-matrix over HTTPS (recommended).",
           "verify_ssl": "Check the certificate. Turn this off for the unit's own self-signed certificate. The pairing is protected either way.",
-          "port": "Leave empty for 443 (HTTPS) or 80 (HTTP)."
+          "port": "Leave empty for 443."
         }
       },
       "zeroconf_confirm": {
@@ -41,15 +39,13 @@
         "description": "Enter the new address of this pi-matrix. The pairing is kept.",
         "data": {
           "host": "Host",
-          "ssl": "Use HTTPS",
           "verify_ssl": "Verify certificate",
           "port": "Port"
         },
         "data_description": {
           "host": "Hostname or IPv4 address of the pi-matrix. Use its host name when you verify the certificate: the certificate is checked against this name.",
-          "ssl": "Talk to the pi-matrix over HTTPS (recommended).",
           "verify_ssl": "Check the certificate. Turn this off for the unit's own self-signed certificate. The pairing is protected either way.",
-          "port": "Leave empty for 443 (HTTPS) or 80 (HTTP)."
+          "port": "Leave empty for 443."
         }
       }
     },
@@ -59,9 +55,7 @@
       "too_many_attempts": "Too many attempts. Wait a while and try again.",
       "host_not_verified": "That address did not prove it is this pi-matrix.",
       "invalid_host": "Enter a host name or IP address only, without a path or credentials.",
-      "invalid_certificate": "The certificate was refused. Use the host name it was issued for, or turn off Verify certificate for a self-signed one.",
-      "https_required": "This pi-matrix requires HTTPS. Turn on Use HTTPS.",
-      "fingerprint_changed": "The certificate is not the one trusted before. Use Reconfigure to trust the new one."
+      "invalid_certificate": "The certificate was refused. Use the host name it was issued for, or turn off Verify certificate for a self-signed one."
     },
     "abort": {
       "already_configured": "This pi-matrix is already configured.",
@@ -257,7 +251,6 @@
         "description": "Choose what to change. Mosaic, rotation and time servers apply as soon as you submit them; the other choices are stored when you pick Save and close.",
         "menu_options": {
           "pages": "Data for pages",
-          "connection": "Connection",
           "living_window": "Living Window",
           "system": "System",
           "save": "Save and close"
@@ -447,22 +440,6 @@
           "lw_time_backup": "Up to 8 host names or addresses.",
           "lw_dhcp_backups": "Use servers offered by the network as extra backups."
         }
-      },
-      "connection": {
-        "title": "Connection",
-        "description": "Changes apply when you pick Save and close.",
-        "data": {
-          "host": "Host",
-          "ssl": "Use HTTPS",
-          "verify_ssl": "Verify certificate",
-          "port": "Port"
-        },
-        "data_description": {
-          "host": "Hostname or IPv4 address of the pi-matrix. Use its host name when you verify the certificate: the certificate is checked against this name.",
-          "ssl": "Talk to the pi-matrix over HTTPS (recommended).",
-          "verify_ssl": "Check the certificate. Turn this off for the unit's own self-signed certificate. The pairing is protected either way.",
-          "port": "Leave empty for 443 (HTTPS) or 80 (HTTP)."
-        }
       }
     },
     "error": {
@@ -476,12 +453,7 @@
       "too_many_entities_role": "Select at most 8 entities.",
       "label_too_long": "Label is too long.",
       "too_many_hosts": "Enter at most 8 image hosts.",
-      "invalid_mosaic": "The pi-matrix did not accept the Mosaic settings.",
-      "invalid_certificate": "The certificate was refused. Use the host name it was issued for, or turn off Verify certificate for a self-signed one.",
-      "unique_id_mismatch": "That address is a different pi-matrix.",
-      "https_required": "This pi-matrix requires HTTPS. Turn on Use HTTPS.",
-      "fingerprint_changed": "The certificate is not the one trusted before. Use Reconfigure to trust the new one.",
-      "not_this_unit": "That address did not prove it is this pi-matrix."
+      "invalid_mosaic": "The pi-matrix did not accept the Mosaic settings."
     }
   },
   "services": {
@@ -760,20 +732,15 @@
     },
     "nothing_to_step": {
       "message": "There is nothing to step: a single page, a fixed world, or no earlier item."
+    },
+    "entry_outdated": {
+      "message": "This entry was made for an older pi-matrix version (plain HTTP, or no pinned certificate). Delete it and add the pi-matrix again, or use Reconfigure."
     }
   },
   "issues": {
     "storage_full": {
       "title": "{name} storage is full",
       "description": "The pi-matrix has no room for more pages, so some Home Assistant info pages were not added. Delete unused pages or media on the unit, or reduce the entities selected for info pages."
-    },
-    "lw_api_old": {
-      "title": "{name} needs an update for Living Window",
-      "description": "Living Window is configured, but this pi-matrix runs an API version that does not support it. Update the app on the unit."
-    },
-    "https_required": {
-      "title": "{name} now requires HTTPS",
-      "description": "The pi-matrix at {host} redirects plain HTTP to HTTPS, so Home Assistant can no longer reach it. Reconfigure the integration (Settings, Devices, pi-matrix, Reconfigure) and enable Use HTTPS."
     },
     "fingerprint_changed": {
       "title": "{name} presents a different certificate",

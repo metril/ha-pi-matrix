@@ -31,7 +31,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from .api import PiMatrixClient, PiMatrixError, merge_patch
+from .api import PiMatrixClient, PiMatrixError
 from .api_models import LwCatalog
 from .const import (
     CONF_LW_LABELS,
@@ -42,7 +42,6 @@ from .const import (
     CONF_LW_RIDE_ACTIVE,
     CONF_LW_UPS,
     CONF_LW_WEATHER,
-    LW_MIN_API,
 )
 from .coordinator import PiMatrixCoordinator
 from .lw_blocks import (
@@ -75,10 +74,6 @@ _LOGGER = logging.getLogger(__name__)
 _mono = time.monotonic
 
 
-def supported(coordinator: PiMatrixCoordinator) -> bool:
-    return int(coordinator.capabilities.get("api_version") or 0) >= LW_MIN_API
-
-
 DEBOUNCE_S = 1.0
 FULL_EVERY = timedelta(minutes=15)
 KEEPALIVE_EVERY = timedelta(seconds=60)
@@ -88,9 +83,6 @@ RIDE_KEEPALIVE_EVERY = timedelta(seconds=4)
 # A ride block sent by a state change (not a keepalive) this recently already refreshed the
 # unit's timeout. Keepalive sends never count: they would make the next tick skip (8 s gaps).
 RIDE_FRESH_S = 4.0
-# The FTP estimate is read back every 15th keepalive (a minute) during a ride, and 2 s after it ends.
-RIDE_EST_EVERY = 15
-RIDE_END_READ_S = 2.0
 # Blocks whose changes are forwarded at most this often (seconds).
 MIN_GAP_S = {
     "ambient": 30.0,
@@ -100,9 +92,6 @@ MIN_GAP_S = {
     "vacuum": 5.0,
     "washer": 5.0,
 }
-# An older unit sends no settings event, so settings edited on the unit are re-read at most
-# this often (only used when the unit lacks the `settings_patch` capability).
-SETTINGS_REFRESH_S = 45.0
 CALENDAR_EVERY = timedelta(minutes=5)
 CALENDAR_WINDOW = timedelta(hours=24)
 ART_MAX = 4 << 20
@@ -159,7 +148,6 @@ class LivingWindow:
             asyncio.Lock()
         )  # one state write to the unit at a time, in order
         self._last_sent: dict[str, Any] = {}
-        self._settings_at = -SETTINGS_REFRESH_S
         self._unsubs: list[Callable[[], None]] = []
         self._tasks: set[asyncio.Task] = set()
         self._timer: Callable[[], None] | None = None
@@ -171,14 +159,11 @@ class LivingWindow:
         self._gap_timers: dict[str, Callable[[], None]] = {}
         self._art = _Slot("now_playing")
         self._thumb = _Slot("printer")
-        self._ride_ticks = 0
         self._ride_tick: Callable[[], None] | None = None
-        self._ride_sent_active: bool | None = None
         self._ride_sent_at: float | None = None
         self._catalog: LwCatalog | None = None
         self._catalog_boot: str | None = None
         self._catalog_lock = asyncio.Lock()
-        self._ride_read: Callable[[], None] | None = None
         # The unit's estimated FTP (W) of the current or last ride.
         self.est_ftp_w: int | None = None
         self._media_sig: tuple | None = None
@@ -195,14 +180,6 @@ class LivingWindow:
                 self.hass.states.get(self.lights_id or "")
             ),
         }
-
-    @property
-    def push(self) -> bool:
-        """The unit pushes `lw_settings` and `lw_ride` events (capability `settings_patch`).
-
-        Without it, settings edited on the unit are polled and the FTP estimate is read back.
-        """
-        return self._c.settings_patch
 
     def _find_ups_siblings(self) -> dict[str, dict[str, str]]:
         """Charge/load/runtime sensors on the same device as each UPS entity."""
@@ -290,7 +267,7 @@ class LivingWindow:
         self._unsubs.append(
             self._c.async_add_listener(
                 self._on_coordinator,
-                frozenset({"lw_settings", "lw_ride"}) if self.push else None,
+                frozenset({"lw_settings", "lw_ride"}),
             )
         )
         self._unsubs.append(
@@ -327,11 +304,8 @@ class LivingWindow:
             )
         self._ride_sync()
         # Entities read the settings right away; only forwarding waits for HA to start.
-        if self.push and "lw_settings" in (self._c.data or {}):
-            self._ingest()
-            _LOGGER.debug("Living Window settings seeded (enabled=%s)", self.enabled)
-        else:
-            self._spawn(self._background_refresh())
+        self._ingest()
+        _LOGGER.debug("Living Window settings seeded (enabled=%s)", self.enabled)
         # Source entities and the weather and calendar services may not exist yet at boot.
         self._unsubs.append(async_at_started(self.hass, self._started))
 
@@ -343,10 +317,10 @@ class LivingWindow:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
-        for cancel in (self._timer, self._ride_tick, self._ride_read):
+        for cancel in (self._timer, self._ride_tick):
             if cancel is not None:
                 cancel()
-        self._timer = self._ride_tick = self._ride_read = None
+        self._timer = self._ride_tick = None
         for cancel in self._gap_timers.values():
             cancel()
         self._gap_timers.clear()
@@ -360,15 +334,8 @@ class LivingWindow:
 
     @callback
     def _on_coordinator(self) -> None:
-        """Pick up settings changed on the unit: from its events, else a throttled poll."""
-        if self.push:
-            self._ingest()
-        elif (
-            not self._lock.locked()
-            and _mono() - self._settings_at >= SETTINGS_REFRESH_S
-        ):
-            self._settings_at = _mono()
-            self._spawn(self._background_refresh())
+        """Pick up settings changed on the unit, from its events."""
+        self._ingest()
 
     def _set_settings(self, new: dict[str, Any]) -> None:
         """Store the settings. Turned on from elsewhere (False to True): the unit dropped its
@@ -407,20 +374,12 @@ class LivingWindow:
                 self._catalog_boot = boot
             return self._catalog
 
-    async def _background_refresh(self) -> None:
-        try:
-            async with self._lock:
-                await self._refresh_locked()
-        except PiMatrixError as err:
-            _LOGGER.debug("Living Window settings refresh failed: %s", err)
-
     async def async_refresh_settings(self) -> dict[str, Any]:
         async with self._lock:
             return await self._refresh_locked()
 
     async def _refresh_locked(self) -> dict[str, Any]:
         new = dict(await self._client.lw_settings())
-        self._settings_at = _mono()
         if new != self.settings:
             self._set_settings(new)
             self._c.async_notify("lw")
@@ -431,23 +390,12 @@ class LivingWindow:
     ) -> bool:
         """Change some fields of the LwSettings (nested dicts merge, null deletes).
 
-        A unit with `settings_patch` takes just the patch. An older one replaces everything
-        on PUT, so the current settings are read, patched and written back under the lock.
         False when `require_enabled` and Living Window is off (nothing is sent).
         """
         async with self._lock:
-            if self._c.settings_patch:
-                if require_enabled and not self.settings.get("enabled"):
-                    return False
-                reply = await self._client.put_lw_settings(patch)
-            else:
-                cur = dict(await self._client.lw_settings())
-                if require_enabled and not cur.get("enabled"):
-                    return False
-                body = merge_patch(cur, patch)
-                if isinstance(body.get("mosaic"), dict):
-                    body["mosaic"].pop("has_api_key", None)
-                reply = await self._client.put_lw_settings(body)
+            if require_enabled and not self.settings.get("enabled"):
+                return False
+            reply = await self._client.put_lw_settings(patch)
             self._set_settings(dict(reply))
         self._c.async_notify("lw")
         return True
@@ -556,8 +504,7 @@ class LivingWindow:
     async def _full_sync_inner(self) -> None:
         data = self._c.data or {}
         _LOGGER.debug(
-            "Living Window sync: push=%s, settings in data=%s",
-            self.push,
+            "Living Window sync: settings in data=%s",
             "lw_settings" in data,
         )
         boot = data.get("boot_id")
@@ -567,17 +514,14 @@ class LivingWindow:
             self._art.reset()
             self._thumb.reset()
         try:
-            if self.push and "lw_settings" in data:
-                self._ingest()
-            else:
-                await self.async_refresh_settings()
+            self._ingest()
             if changed:
                 await self._sync_site_unit()
         except PiMatrixError as err:
             _LOGGER.debug("Living Window settings sync failed: %s", err)
         if changed and self.enabled is not False:
             await self._push_full(refresh_forecast=True)
-        if self.push and self._roles["ride"] and self.enabled is True:
+        if self._roles["ride"] and self.enabled is True:
             await (
                 self._refresh_est()
             )  # once per connect; later changes arrive as events
@@ -610,23 +554,18 @@ class LivingWindow:
         elif self._ride_tick is not None:
             self._ride_tick()
             self._ride_tick = None
-            self._ride_ticks = 0
 
     @callback
     def _tick_ride(self, _now: datetime) -> None:
         """While a ride is on, refresh the block every 4 s (it expires on the unit after 10 s)."""
         if self.enabled is not True or not self._ride_on():
-            self._ride_ticks = 0
             return
-        self._ride_ticks += 1
         fresh = (
             self._ride_sent_at is not None
             and _mono() - self._ride_sent_at < RIDE_FRESH_S
         )
         if not fresh:
             self._spawn(self._send({"ride"}, keepalive=True))
-        if not self.push and self._ride_ticks % RIDE_EST_EVERY == 0:
-            self._spawn(self._refresh_est())
 
     async def _refresh_est(self) -> None:
         """Reads the unit's FTP estimate (`ride.est_ftp_w` of /lw/state) for the sensor."""
@@ -641,11 +580,6 @@ class LivingWindow:
         if est != self.est_ftp_w:
             self.est_ftp_w = est
             self._c.async_notify("lw_est_ftp")
-
-    @callback
-    def _ride_ended(self, _now: datetime) -> None:
-        self._ride_read = None
-        self._spawn(self._refresh_est())
 
     @callback
     def _tick_calendar(self, _now: datetime) -> None:
@@ -942,8 +876,6 @@ class LivingWindow:
                 _LOGGER.debug("Living Window full push failed: %s", err)
                 return
             self._last_sent = dict(snap)
-        if self._roles["ride"] and not self.push:
-            await self._refresh_est()
 
     @callback
     def _on_core_config(self, _event: Event) -> None:
@@ -1038,22 +970,5 @@ class LivingWindow:
                 _LOGGER.debug("Living Window update failed: %s", err)
                 return
             self._last_sent.update(patch)
-            if "ride" in patch:
-                if not keepalive:
-                    self._ride_sent_at = _mono()
-                ride = patch["ride"]
-                was = self._ride_sent_active
-                self._ride_sent_active = None if ride is None else ride.get("active")
-            else:
-                ride, was = None, None
-        if (
-            ride is not None
-            and was is True
-            and ride.get("active") is False
-            and self._ride_read is None
-            and not self.push
-        ):
-            # The unit has just closed the ride: read its FTP estimate once it has.
-            self._ride_read = async_call_later(
-                self.hass, RIDE_END_READ_S, self._ride_ended
-            )
+            if "ride" in patch and not keepalive:
+                self._ride_sent_at = _mono()

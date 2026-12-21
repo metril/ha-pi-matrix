@@ -17,10 +17,9 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data.coordinator
-    entities: list[NumberEntity] = [PauseLengthNumber(coordinator)]
-    if entry.runtime_data.living_window is not None:
-        entities.append(LwNightBrightnessNumber(coordinator))
-    async_add_entities(entities)
+    async_add_entities(
+        [PauseLengthNumber(coordinator), LwNightBrightnessNumber(coordinator)]
+    )
 
 
 class LwNightBrightnessNumber(PiMatrixLwEntity, NumberEntity):

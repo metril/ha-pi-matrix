@@ -78,9 +78,7 @@ async def test_fan_fault_and_null_fans(hass: HomeAssistant, fake_pi):
 async def test_update_available_and_install(hass: HomeAssistant, fake_pi):
     fake_pi.state["update"] = {
         "auto": False,
-        "state": "idle",
-        "installed": "0.2.0",
-        "latest": "0.3.0",
+        "os": {"state": "idle", "installed": "0.2.0", "latest": "0.3.0"},
     }
     entry = await setup(hass, fake_pi)
     st = s(hass, "update.matrix_os")
@@ -93,7 +91,10 @@ async def test_update_available_and_install(hass: HomeAssistant, fake_pi):
     await fake_pi.push(
         {
             "type": "update",
-            "data": {**fake_pi.state["update"], "state": "installing"},
+            "data": {
+                "auto": False,
+                "os": {**fake_pi.state["update"]["os"], "state": "installing"},
+            },
         }
     )
     await until(hass, lambda: s(hass, "update.matrix_os").attributes["in_progress"])
@@ -103,9 +104,8 @@ async def test_update_available_and_install(hass: HomeAssistant, fake_pi):
             "type": "update",
             "data": {
                 "auto": False,
-                "state": "idle",
-                "installed": "0.3.0",
-                "latest": None,
+                "os": {"state": "idle", "installed": "0.3.0", "latest": None},
+                "app": {"state": "idle", "installed": "0.3.0", "latest": None},
             },
         }
     )
@@ -119,10 +119,12 @@ async def test_update_available_and_install(hass: HomeAssistant, fake_pi):
 async def test_update_failed_and_unsupported(hass: HomeAssistant, fake_pi):
     fake_pi.state["update"] = {
         "auto": False,
-        "state": "idle",
-        "installed": "0.2.0",
-        "latest": None,
-        "failed": "0.3.0",
+        "os": {
+            "state": "idle",
+            "installed": "0.2.0",
+            "latest": None,
+            "failed": "0.3.0",
+        },
     }
     await setup(hass, fake_pi)
     st = s(hass, "update.matrix_os")
@@ -130,7 +132,7 @@ async def test_update_failed_and_unsupported(hass: HomeAssistant, fake_pi):
     assert st.attributes["release_summary"] == "v0.3.0 rolled back"
     assert st.attributes["latest_version"] == "0.2.0"
     await fake_pi.push(
-        {"type": "update", "data": {"auto": False, "state": "unsupported"}}
+        {"type": "update", "data": {"auto": False, "os": {"state": "unsupported"}}}
     )
     await until(hass, lambda: s(hass, "update.matrix_os").state == "unavailable")
 
@@ -138,9 +140,7 @@ async def test_update_failed_and_unsupported(hass: HomeAssistant, fake_pi):
 async def test_install_conflict_message(hass: HomeAssistant, fake_pi):
     fake_pi.state["update"] = {
         "auto": False,
-        "state": "idle",
-        "installed": "0.2.0",
-        "latest": "0.3.0",
+        "os": {"state": "idle", "installed": "0.2.0", "latest": "0.3.0"},
     }
     await setup(hass, fake_pi)
     fake_pi.fail_next(
@@ -153,10 +153,12 @@ async def test_install_conflict_message(hass: HomeAssistant, fake_pi):
 async def test_update_error_in_summary(hass: HomeAssistant, fake_pi):
     fake_pi.state["update"] = {
         "auto": False,
-        "state": "idle",
-        "installed": "0.2.0",
-        "latest": "0.3.0",
-        "error": "timed out",
+        "os": {
+            "state": "idle",
+            "installed": "0.2.0",
+            "latest": "0.3.0",
+            "error": "timed out",
+        },
     }
     await setup(hass, fake_pi)
     summary = s(hass, "update.matrix_os").attributes["release_summary"]
@@ -217,19 +219,6 @@ async def test_app_unsupported_does_not_hide_os(hass: HomeAssistant, fake_pi):
     await setup(hass, fake_pi)
     assert s(hass, "update.matrix_app").state == "unavailable"
     assert s(hass, "update.matrix_os").state == "on"
-
-
-async def test_flat_status_from_older_unit_is_the_os(hass: HomeAssistant, fake_pi):
-    fake_pi.state["update"] = {
-        "auto": False,
-        "state": "idle",
-        "installed": "0.1.6",
-        "latest": "0.2.0",
-    }
-    await setup(hass, fake_pi)
-    assert s(hass, "update.matrix_os").state == "on"
-    assert s(hass, "update.matrix_os").attributes["installed_version"] == "0.1.6"
-    assert s(hass, "update.matrix_app").state == "unavailable"
 
 
 async def test_clock_zero_is_unknown(hass: HomeAssistant, fake_pi):

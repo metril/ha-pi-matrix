@@ -10,6 +10,10 @@ Home Assistant integration for [pi-matrix](https://github.com/metril/pi-matrix),
 
 HACS > Custom repositories > add `https://github.com/metril/ha-pi-matrix` as an Integration, then install "pi-matrix" and restart Home Assistant.
 
+## Requirements
+
+Requires pi-matrix app 0.1.68 or newer.
+
 ## Pairing
 
 Add the "pi-matrix" integration (discovered via `_pi-matrix._tcp`, or enter the host) and enter the code shown on the unit.
@@ -18,7 +22,7 @@ Add the "pi-matrix" integration (discovered via `_pi-matrix._tcp`, or enter the 
 
 - Panel, strip, Living Window and settings controls, plus a camera entity.
 - Two update entities, App and OS. Their release notes link to releases in the [pi-matrix](https://github.com/metril/pi-matrix/releases) repository.
-- Units that report `settings_patch` in `/capabilities` take partial settings bodies (RFC 7396); the integration then sends only the changed fields and does not poll.
+- Settings are sent as partial bodies (RFC 7396): only the changed fields, with no polling.
 
 ## Security
 
