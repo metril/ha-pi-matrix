@@ -2364,7 +2364,7 @@
             }
           },
           "503": {
-            "description": "Already 4 preview streams open",
+            "description": "Already 6 preview streams open",
             "content": {
               "application/json": {
                 "schema": {
