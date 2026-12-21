@@ -2,7 +2,7 @@
 
 import asyncio
 
-from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN, Platform
+from homeassistant.const import CONF_HOST, CONF_TOKEN, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
@@ -18,12 +18,13 @@ from homeassistant.helpers.aiohttp_client import (
     async_get_clientsession,
 )
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.util.ssl import client_context
 
 from .api import AuthError, CannotConnect, PiMatrixClient, PiMatrixError, WrongHost
+from .connection import conn_of
 from .const import (
     CONF_INFO_ENTITIES,
     CONF_PROOF_SUPPORTED,
-    DEFAULT_PORT,
     DOMAIN,
     REMOVED_ENTITY_KEYS,
     SETUP_TIMEOUT,
@@ -69,11 +70,15 @@ def _client(
             entry, data={**entry.data, CONF_PROOF_SUPPORTED: True}
         )
 
+    conn = conn_of(entry.data, entry.options)
     return PiMatrixClient(
         session,
-        entry.data[CONF_HOST],
-        entry.data.get(CONF_PORT, DEFAULT_PORT),
+        conn.host,
+        conn.port,
         entry.data[CONF_TOKEN],
+        use_ssl=conn.ssl,
+        verify_ssl=conn.verify,
+        ssl_context=client_context() if conn.ssl and conn.verify else None,
         resolver=hass.data.get(DATA_RESOLVER),  # the one the shared session uses (mDNS)
         proof_supported=bool(entry.data.get(CONF_PROOF_SUPPORTED)),
         on_proof_supported=remember if remember_proof else None,

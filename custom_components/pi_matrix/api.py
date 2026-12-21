@@ -9,6 +9,7 @@ import logging
 import re
 import secrets
 import socket
+import ssl as ssl_lib
 from collections import defaultdict
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
@@ -56,6 +57,10 @@ class PiMatrixError(Exception):
 
 class CannotConnect(PiMatrixError):
     """Pi unreachable or timed out."""
+
+
+class CertificateError(CannotConnect):
+    """The unit's HTTPS certificate was refused (untrusted, expired or for another name)."""
 
 
 class AuthError(PiMatrixError):
@@ -195,13 +200,29 @@ def merge_patch(target: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str
     return out
 
 
-def build_base(host: str, port: int) -> str:
-    """`http://host:port/api/v1`, refusing hosts that would alter the request target."""
+def _conn_error(err: BaseException) -> CannotConnect:
+    """`CannotConnect`, or its `CertificateError` flavour for a failed TLS handshake."""
+    text = str(err) or type(err).__name__
+    if isinstance(err, aiohttp.ClientSSLError | ssl_lib.SSLError):
+        return CertificateError(text)
+    return CannotConnect(text)
+
+
+def build_base(host: str, port: int, https: bool = False) -> str:
+    """`http(s)://host:port/api/v1`, refusing hosts that would alter the request target.
+
+    The URL keeps the configured name even though connections go to the pinned address, so
+    TLS uses that name for SNI and for checking the certificate.
+    """
     host = host.strip().strip("[]")
     if not host or _BAD_HOST.search(host):
         raise InvalidHost(host)
     try:
-        return str(URL.build(scheme="http", host=host, port=port, path=API_BASE))
+        return str(
+            URL.build(
+                scheme="https" if https else "http", host=host, port=port, path=API_BASE
+            )
+        )
     except ValueError as err:
         raise InvalidHost(host) from err
 
@@ -237,9 +258,16 @@ class PiMatrixClient:
         resolver: AbstractResolver | None = None,
         proof_supported: bool = False,
         on_proof_supported: Callable[[], None] | None = None,
+        use_ssl: bool = False,
+        verify_ssl: bool = True,
+        ssl_context: ssl_lib.SSLContext | None = None,
     ) -> None:
         self._session = session
-        self._base = build_base(host, port)
+        self._base = build_base(host, port, use_ssl)
+        # Certificate checking for every connection: off, the given context, or the default.
+        self._ssl: ssl_lib.SSLContext | bool = (
+            False if use_ssl and not verify_ssl else (ssl_context or True)
+        )
         url = URL(self._base)
         self._host = url.host or ""
         self._port = url.port or port
@@ -316,6 +344,7 @@ class PiMatrixClient:
                 params=params,
                 headers=self._headers,
                 timeout=aiohttp.ClientTimeout(total=timeout),
+                ssl=self._ssl,
             ) as resp:
                 if resp.status in allow:
                     return None
@@ -326,7 +355,7 @@ class PiMatrixClient:
         except (aiohttp.ClientError, TimeoutError) as err:
             if session is self._own:
                 self._retire()
-            raise CannotConnect(str(err) or type(err).__name__) from err
+            raise _conn_error(err) from err
         finally:
             if leased is not None:
                 await self._release(leased)
@@ -424,13 +453,14 @@ class PiMatrixClient:
             async with (
                 aiohttp.ClientSession(
                     connector=aiohttp.TCPConnector(
-                        resolver=PinnedResolver([ip]), force_close=True
+                        resolver=PinnedResolver([ip]), force_close=True, ssl=self._ssl
                     )
                 ) as session,
                 session.get(
                     url,
                     params={"nonce": nonce},
                     timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
+                    ssl=self._ssl,
                 ) as resp,
             ):
                 if resp.status == 404:
@@ -439,7 +469,7 @@ class PiMatrixClient:
                     raise CannotConnect(f"challenge answered HTTP {resp.status}")
                 res = await _body(resp)
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CannotConnect(str(err) or type(err).__name__) from err
+            raise _conn_error(err) from err
         proofs = res.get("proofs") if isinstance(res, dict) else None
         if not isinstance(proofs, list) or not all(isinstance(p, str) for p in proofs):
             return False
@@ -502,7 +532,9 @@ class PiMatrixClient:
             assert ip is not None
             self._pin_ip = ip
             session = self._own = aiohttp.ClientSession(
-                connector=aiohttp.TCPConnector(resolver=PinnedResolver([ip]))
+                connector=aiohttp.TCPConnector(
+                    resolver=PinnedResolver([ip]), ssl=self._ssl
+                )
             )
         await self._close_retired()
         return session
@@ -635,11 +667,12 @@ class PiMatrixClient:
                     timeout=aiohttp.ClientTimeout(
                         total=None, connect=10, sock_connect=10, sock_read=15
                     ),
+                    ssl=self._ssl,
                 )
             except (aiohttp.ClientError, TimeoutError) as err:
                 if session is self._own:
                     self._retire()
-                raise CannotConnect(str(err) or type(err).__name__) from err
+                raise _conn_error(err) from err
             try:
                 if resp.status == 503:
                     yield None
@@ -698,7 +731,7 @@ class PiMatrixClient:
         # failing request never tears it down and its end never breaks a request.
         session = aiohttp.ClientSession(
             connector=aiohttp.TCPConnector(
-                resolver=PinnedResolver([self._pin_ip or ""])
+                resolver=PinnedResolver([self._pin_ip or ""]), ssl=self._ssl
             )
         )
         try:
@@ -715,13 +748,14 @@ class PiMatrixClient:
                     headers=self._headers,
                     heartbeat=None,
                     timeout=aiohttp.ClientWSTimeout(ws_close=REQUEST_TIMEOUT),
+                    ssl=self._ssl,
                 )
         except aiohttp.WSServerHandshakeError as err:
             if err.status == 401:
                 raise AuthError from err
             raise CannotConnect(str(err) or type(err).__name__) from err
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CannotConnect(str(err) or type(err).__name__) from err
+            raise _conn_error(err) from err
         try:
             while True:
                 # The Pi pings every 30 s; aiohttp pongs and the read timeout

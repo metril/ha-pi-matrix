@@ -658,6 +658,9 @@ type SampleMethod = Literal["mean", "vivid", "dominant"]
 type SampleRegion = Literal["auto", "bottom", "lower_third", "full"]
 
 
+type Scope = Literal["full", "tls"]
+
+
 type Source = Literal["override", "notification", "page", "playlist", "content"]
 
 
@@ -736,11 +739,34 @@ class TimeStatus(TypedDict):
     synced: bool
 
 
+class TlsInfo(TypedDict):
+    fingerprint_sha256: str
+    issuer: str
+    names: list[str]
+    not_after: str
+    self_signed: bool
+
+
+class TlsTokenRequest(TypedDict):
+    name: str
+
+
+class TlsTokenResponse(TypedDict):
+    id: str
+    token: str
+
+
+class TlsUpload(TypedDict):
+    fullchain: str
+    key: str
+
+
 class TokenInfo(TypedDict):
     created_unix: int
     id: str
     last_used_unix: NotRequired[int | None]
     name: str
+    scope: Scope
 
 
 class UnderVoltage(TypedDict):

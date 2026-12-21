@@ -2,6 +2,7 @@
 
 DOMAIN = "pi_matrix"
 DEFAULT_PORT = 80
+DEFAULT_SSL_PORT = 443
 ZEROCONF_TYPE = "_pi-matrix._tcp.local."
 API_BASE = "/api/v1"
 REQUEST_TIMEOUT = 10
