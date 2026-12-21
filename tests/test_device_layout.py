@@ -146,7 +146,7 @@ async def test_lw_entity_ids_carry_unit_prefix(hass: HomeAssistant, fake_pi):
     found = by_unique_id(hass, entry)
     for domain, key in LW_UNIQUE_IDS:
         eid = found[(domain, f"{UNIT}_{key}")].entity_id
-        assert eid.split(".", 1)[1].startswith("matrix_living_window_"), eid
+        assert eid.split(".", 1)[1].startswith("matrix_living_window"), eid
     for domain, key in MAIN_UNIQUE_IDS:
         eid = found[(domain, f"{UNIT}_{key}")].entity_id
         assert "living_window" not in eid, eid

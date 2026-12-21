@@ -241,7 +241,7 @@ async def test_settings_arrive_as_events_and_are_not_polled(
     hass: HomeAssistant, fake_pi
 ):
     entry = await start(hass, fake_pi, {})
-    sw = "switch.matrix_living_window_enabled"
+    sw = "switch.matrix_living_window"
     assert hass.states.get(sw).state == "off"
     await fake_pi.push({"type": "lw_settings", "data": {"enabled": True}})
     await until(hass, lambda: hass.states.get(sw).state == "on")
