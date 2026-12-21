@@ -259,9 +259,9 @@ async def test_malformed_ws_frames_are_skipped(hass: HomeAssistant, fake_pi):
 def test_peer_addrs_formats():
     from custom_components.pi_matrix.api import peer_addrs
 
-    assert peer_addrs(("192.0.2.7", 8080)) == [
-        "192.0.2.7:8080",
-        "[::ffff:192.0.2.7]:8080",
+    assert peer_addrs(("192.0.2.7", 80)) == [
+        "192.0.2.7:80",
+        "[::ffff:192.0.2.7]:80",
     ]
     assert peer_addrs(("fe80::1%eth0", 80, 0, 2)) == ["[fe80::1]:80"]
     assert peer_addrs(("::ffff:192.0.2.7", 80, 0, 0)) == [

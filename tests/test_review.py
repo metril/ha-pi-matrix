@@ -360,6 +360,7 @@ async def test_event_stream_is_closed_before_reconnecting(hass: HomeAssistant, f
 def test_seg_and_host_validation():
     assert seg("../lw/state#") == "..%2Flw%2Fstate%23"
     assert build_base("[::1]", 8080) == "http://[::1]:8080/api/v1"
+    assert build_base("192.0.2.1", 80) == "http://192.0.2.1/api/v1"
     assert build_base("192.0.2.1", 8080) == "http://192.0.2.1:8080/api/v1"
     for bad in ("a.b/x?", "user@host", "host#x", "a b", ""):
         with pytest.raises(InvalidHost):
