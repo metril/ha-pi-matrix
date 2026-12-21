@@ -7,16 +7,20 @@
         "description": "Enter the address of your pi-matrix.",
         "data": {
           "host": "Host",
+          "ssl": "Use HTTPS",
+          "verify_ssl": "Verify certificate",
           "port": "Port"
         },
         "data_description": {
-          "host": "Hostname or IPv4 address of the pi-matrix.",
-          "port": "HTTP port of the pi-matrix API (default 80)."
+          "host": "Hostname or IPv4 address of the pi-matrix. Use its host name when you verify the certificate: the certificate is checked against this name.",
+          "ssl": "Talk to the pi-matrix over HTTPS (recommended).",
+          "verify_ssl": "Check the certificate. Turn this off for the unit's own self-signed certificate. The pairing is protected either way.",
+          "port": "Leave empty for 443 (HTTPS) or 80 (HTTP)."
         }
       },
       "zeroconf_confirm": {
         "title": "Set up {name}?",
-        "description": "Found pi-matrix {name} at {host}. A pairing code will be shown on its panels in the next step."
+        "description": "Found pi-matrix {name} at {host}. HTTPS is used without checking its certificate until you give it a host name (Reconfigure). A pairing code will be shown on its panels in the next step."
       },
       "pair": {
         "title": "Pair with {name}",
@@ -37,11 +41,15 @@
         "description": "Enter the new address of this pi-matrix. The pairing is kept.",
         "data": {
           "host": "Host",
+          "ssl": "Use HTTPS",
+          "verify_ssl": "Verify certificate",
           "port": "Port"
         },
         "data_description": {
-          "host": "Hostname or IPv4 address of the pi-matrix.",
-          "port": "HTTP port of the pi-matrix API (default 80)."
+          "host": "Hostname or IPv4 address of the pi-matrix. Use its host name when you verify the certificate: the certificate is checked against this name.",
+          "ssl": "Talk to the pi-matrix over HTTPS (recommended).",
+          "verify_ssl": "Check the certificate. Turn this off for the unit's own self-signed certificate. The pairing is protected either way.",
+          "port": "Leave empty for 443 (HTTPS) or 80 (HTTP)."
         }
       }
     },
@@ -50,7 +58,8 @@
       "invalid_code": "Wrong, malformed or expired code. Enter the 6 digits shown on the panels.",
       "too_many_attempts": "Too many attempts. Wait a while and try again.",
       "host_not_verified": "That address did not prove it is this pi-matrix.",
-      "invalid_host": "Enter a host name or IP address only, without a path or credentials."
+      "invalid_host": "Enter a host name or IP address only, without a path or credentials.",
+      "invalid_certificate": "The certificate was refused. Use the host name it was issued for, or turn off Verify certificate for a self-signed one."
     },
     "abort": {
       "already_configured": "This pi-matrix is already configured.",
@@ -246,6 +255,7 @@
         "description": "Choose what to change. Mosaic, rotation and time servers apply as soon as you submit them; the other choices are stored when you pick Save and close.",
         "menu_options": {
           "pages": "Data for pages",
+          "connection": "Connection",
           "living_window": "Living Window",
           "system": "System",
           "save": "Save and close"
@@ -435,6 +445,22 @@
           "lw_time_backup": "Up to 8 host names or addresses.",
           "lw_dhcp_backups": "Use servers offered by the network as extra backups."
         }
+      },
+      "connection": {
+        "title": "Connection",
+        "description": "Changes apply when you pick Save and close.",
+        "data": {
+          "host": "Host",
+          "ssl": "Use HTTPS",
+          "verify_ssl": "Verify certificate",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Hostname or IPv4 address of the pi-matrix. Use its host name when you verify the certificate: the certificate is checked against this name.",
+          "ssl": "Talk to the pi-matrix over HTTPS (recommended).",
+          "verify_ssl": "Check the certificate. Turn this off for the unit's own self-signed certificate. The pairing is protected either way.",
+          "port": "Leave empty for 443 (HTTPS) or 80 (HTTP)."
+        }
       }
     },
     "error": {
@@ -448,7 +474,9 @@
       "too_many_entities_role": "Select at most 8 entities.",
       "label_too_long": "Label is too long.",
       "too_many_hosts": "Enter at most 8 image hosts.",
-      "invalid_mosaic": "The pi-matrix did not accept the Mosaic settings."
+      "invalid_mosaic": "The pi-matrix did not accept the Mosaic settings.",
+      "invalid_certificate": "The certificate was refused. Use the host name it was issued for, or turn off Verify certificate for a self-signed one.",
+      "unique_id_mismatch": "That address is a different pi-matrix."
     }
   },
   "services": {
