@@ -1,19 +1,10 @@
-"""Test helpers: pytest-homeassistant (HA >= 2026.12), else the custom-component fork (older HA)."""
+"""Test helpers."""
 
 from datetime import datetime
 
 from homeassistant.util import dt as dt_util
-
-try:
-    from pytest_homeassistant.common import MockConfigEntry
-    from pytest_homeassistant.common import async_fire_time_changed as _fire
-except ImportError:  # pragma: no cover - the minimum-HA CI job
-    from pytest_homeassistant_custom_component.common import (  # type: ignore[no-redef]
-        MockConfigEntry,
-    )
-    from pytest_homeassistant_custom_component.common import (  # type: ignore[no-redef]
-        async_fire_time_changed as _fire,
-    )
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import async_fire_time_changed as _fire
 
 # The integration's monotonic clock under test (see the `mono_clock` fixture): it moves
 # at the time HA fires (an absolute target, not summed deltas), so `_mono` gates line up

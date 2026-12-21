@@ -15,16 +15,8 @@ from .https_util import _ignore_failed_handshakes
 
 
 @pytest.fixture(autouse=True)
-def auto_enable(request, socket_enabled):
-    """Allow sockets (the plugin blocks them) and load this repo's custom_components.
-
-    pytest-homeassistant enables custom integrations by default; the older
-    custom-component fork needs its `enable_custom_integrations` fixture.
-    """
-    try:
-        request.getfixturevalue("enable_custom_integrations")
-    except pytest.FixtureLookupError:
-        pass
+def auto_enable(socket_enabled):
+    """Allow sockets (the plugin blocks them)."""
 
 
 @pytest.fixture(autouse=True)
