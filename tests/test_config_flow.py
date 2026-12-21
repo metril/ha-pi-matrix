@@ -4,6 +4,7 @@ from ipaddress import ip_address
 
 import pytest
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
@@ -253,6 +254,28 @@ async def test_reconfigure_updates_address(hass: HomeAssistant, fake_pi):
         "fingerprint": entry.data["fingerprint"],
         "token": TOKEN,
     }
+
+
+async def test_reconfigure_drops_legacy_ssl_and_loads(hass: HomeAssistant, fake_pi):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="unit-0001",
+        data={
+            "host": "192.0.2.9",
+            "port": fake_pi.port,
+            "token": TOKEN,
+            "ssl": False,
+        },
+    )
+    entry.add_to_hass(hass)
+    r = await entry.start_reconfigure_flow(hass)
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {"host": fake_pi.host, "port": fake_pi.port, "verify_ssl": False}
+    )
+    assert r["reason"] == "reconfigure_successful"
+    assert "ssl" not in entry.data
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
 
 
 async def test_reconfigure_different_unit(hass: HomeAssistant, fake_pi):

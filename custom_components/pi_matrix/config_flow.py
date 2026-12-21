@@ -16,6 +16,7 @@ from homeassistant.config_entries import (
 from homeassistant.const import (
     CONF_HOST,
     CONF_PORT,
+    CONF_SSL,
     CONF_TOKEN,
     CONF_VERIFY_SSL,
 )
@@ -684,7 +685,7 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
                             **{
                                 k: v
                                 for k, v in entry.data.items()
-                                if k != CONF_FINGERPRINT
+                                if k not in (CONF_FINGERPRINT, CONF_SSL)
                             },
                             **self._conn_data(),
                         },
