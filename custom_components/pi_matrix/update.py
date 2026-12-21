@@ -94,6 +94,8 @@ class ChannelUpdate(PiMatrixEntity, UpdateEntity):
         parts = []
         if failed := self._upd.get("failed"):
             parts.append(f"v{failed} rolled back")
+        if note := self._upd.get("note"):
+            parts.append(note[:1].upper() + note[1:])
         if error := self._upd.get("error"):
             parts.append(f"Last install failed: {error}")
         return "; ".join(parts) or None

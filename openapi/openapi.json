@@ -3713,6 +3713,13 @@
             ],
             "description": "Newest release found, if the last check worked."
           },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the update is not installed automatically (e.g. it needs a manual install once)."
+          },
           "release_tag": {
             "type": [
               "string",
