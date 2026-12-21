@@ -821,6 +821,8 @@ class ChannelStatus(TypedDict):
     failed: NotRequired[str | None]
     installed: NotRequired[str | None]
     latest: NotRequired[str | None]
+    note: NotRequired[str | None]
+    release_tag: NotRequired[str | None]
     state: UpdateState
 
 

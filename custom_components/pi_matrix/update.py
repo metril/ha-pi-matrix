@@ -13,7 +13,7 @@ from .entity import PiMatrixEntity, sw_version, to_ha_error, update_channel
 from .errors import ha_error
 
 PARALLEL_UPDATES = 1
-RELEASE_URL = "https://github.com/metril/pi-matrix/releases/tag/{}{}"
+RELEASE_URL = "https://github.com/metril/pi-matrix/releases/tag/{}"
 
 
 async def async_setup_entry(
@@ -80,13 +80,22 @@ class ChannelUpdate(PiMatrixEntity, UpdateEntity):
     @property
     def release_url(self) -> str | None:
         latest = self.latest_version
-        return RELEASE_URL.format(self._tag_prefix, latest) if latest else None
+        if not latest:
+            return None
+        # The unit names the release that carries the version (an OS bundle rides on an app release);
+        # units that predate that field only had one release tag per version.
+        tag = (
+            self._upd.get("release_tag") if latest == self._upd.get("latest") else None
+        )
+        return RELEASE_URL.format(tag or f"{self._tag_prefix}{latest}")
 
     @property
     def release_summary(self) -> str | None:
         parts = []
         if failed := self._upd.get("failed"):
             parts.append(f"v{failed} rolled back")
+        if note := self._upd.get("note"):
+            parts.append(note[:1].upper() + note[1:])
         if error := self._upd.get("error"):
             parts.append(f"Last install failed: {error}")
         return "; ".join(parts) or None
