@@ -136,6 +136,25 @@ async def test_playlist_select(hass: HomeAssistant, fake_pi):
     await until(hass, lambda: hass.states.get(ent).state == "Day (b)")
 
 
+async def test_playlist_select_hides_ha_false(hass: HomeAssistant, fake_pi):
+    fake_pi.playlists = {
+        "a": {"id": "a", "name": "Shown", "items": [], "ha": True},
+        "b": {"id": "b", "name": "Hidden", "items": [], "ha": False},
+        "c": {"id": "c", "name": "Legacy", "items": []},
+    }
+    fake_pi.state["panel"] = {
+        "on": True,
+        "brightness": 50,
+        "content": {"type": "playlist", "id": "b"},
+    }
+    await setup(hass, fake_pi)
+    ent = "select.matrix_playlist"
+    await until(hass, lambda: hass.states.get(ent).state != "unavailable")
+    st = hass.states.get(ent)
+    assert st.attributes["options"] == ["Shown", "Legacy"]
+    assert st.state == "unknown"  # current playlist is hidden
+
+
 async def test_playlist_none_when_not_playlist(hass: HomeAssistant, fake_pi):
     fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
     await setup(hass, fake_pi)
