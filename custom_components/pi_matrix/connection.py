@@ -9,7 +9,7 @@ from typing import Any, NamedTuple
 
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_SSL, CONF_VERIFY_SSL
 
-from .const import DEFAULT_PORT, DEFAULT_SSL_PORT
+from .const import CONF_FINGERPRINT, DEFAULT_PORT, DEFAULT_SSL_PORT
 
 
 class Conn(NamedTuple):
@@ -17,10 +17,15 @@ class Conn(NamedTuple):
     port: int
     ssl: bool
     verify: bool
+    fingerprint: str | None = None
 
     @property
     def scheme(self) -> str:
         return "https" if self.ssl else "http"
+
+
+# Entry keys that describe the connection; options of these override the entry's data.
+CONN_KEYS = (CONF_PORT, CONF_SSL, CONF_VERIFY_SSL, CONF_FINGERPRINT)
 
 
 def default_port(use_ssl: bool) -> int:
@@ -40,4 +45,5 @@ def conn_of(data: Mapping[str, Any], options: Mapping[str, Any] | None = None) -
         int(get(CONF_PORT, default_port(use_ssl))),
         use_ssl,
         bool(get(CONF_VERIFY_SSL, True)),
+        get(CONF_FINGERPRINT, None),
     )

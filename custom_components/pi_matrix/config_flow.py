@@ -39,14 +39,17 @@ from homeassistant.util.ssl import client_context
 from .api import (
     CertificateError,
     CodeError,
+    FingerprintChanged,
+    HttpsRequired,
     InvalidField,
     InvalidHost,
     PiMatrixClient,
     PiMatrixError,
     RateLimited,
 )
-from .connection import Conn, conn_of, default_port
+from .connection import CONN_KEYS, Conn, conn_of, default_port
 from .const import (
+    CONF_FINGERPRINT,
     CONF_INFO_ENTITIES,
     CONF_LW_CIRCUITS,
     CONF_LW_DHCP_BACKUPS,
@@ -95,7 +98,6 @@ GALLERY_PORTRAITS = ["crop_fit", "skip", "fit", "crop"]
 SEASONS = ("winter", "spring", "summer", "autumn")
 CODE_RE = re.compile(r"\d{6}")
 CODE_SCHEMA = vol.Schema({vol.Required(CONF_CODE): str})
-CONN_KEYS = (CONF_PORT, CONF_SSL, CONF_VERIFY_SSL)
 
 
 def _conn_fields(conn: Conn, with_host: bool) -> dict[Any, Any]:
@@ -137,6 +139,7 @@ def _client_for(hass: Any, conn: Conn) -> PiMatrixClient:
         use_ssl=conn.ssl,
         verify_ssl=conn.verify,
         ssl_context=client_context() if conn.ssl and conn.verify else None,
+        fingerprint=conn.fingerprint,
     )
 
 
@@ -223,15 +226,33 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
         errors: dict[str, str] = {}
         if user_input is not None:
             new = _conn_from(user_input, cur.host)
+            # Without verification the unit is held to the certificate trusted before (or, if
+            # there is none yet, trusted now once it has proven it holds our token).
+            pin = cur.fingerprint if cur.ssl and not cur.verify else None
+            if new.ssl and not new.verify:
+                new = new._replace(fingerprint=pin)
+            client = _client_for(self.hass, new)
             try:
-                health = await _client_for(self.hass, new).health()
+                if new.ssl and not new.verify and not new.fingerprint:
+                    new = new._replace(fingerprint=await client.learn_fingerprint())
+                    client = _client_for(self.hass, new)
+                health = await client.health()
+                proven = (
+                    await client.holds_token(entry.data.get(CONF_TOKEN))
+                    if health["unit_id"] == entry.unique_id
+                    else None
+                )
+            except HttpsRequired:
+                errors["base"] = "https_required"
+            except FingerprintChanged:
+                errors["base"] = "fingerprint_changed"
             except CertificateError:
                 errors["base"] = "invalid_certificate"
             except PiMatrixError:
                 errors["base"] = "cannot_connect"
             else:
-                if health["unit_id"] != entry.unique_id:
-                    errors["base"] = "unique_id_mismatch"
+                if health["unit_id"] != entry.unique_id or proven is False:
+                    errors["base"] = "not_this_unit"
                 else:
                     pending.update(
                         {
@@ -240,6 +261,11 @@ class PiMatrixOptionsFlow(OptionsFlowWithReload):
                             CONF_VERIFY_SSL: new.verify,
                         }
                     )
+                    if new.ssl and not new.verify:
+                        if fp := new.fingerprint:
+                            pending[CONF_FINGERPRINT] = fp
+                    else:
+                        pending.pop(CONF_FINGERPRINT, None)
                     return await self.async_step_init()
             cur = new
         return self.async_show_form(
@@ -633,18 +659,31 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
         self._port = DEFAULT_SSL_PORT
         self._ssl = True
         self._verify = True
+        # Certificate trusted on first use (verification off); None until seen.
+        self._fp: str | None = None
         self._title = ""
 
     @property
     def _conn(self) -> Conn:
-        return Conn(self._host, self._port, self._ssl, self._verify)
+        return Conn(self._host, self._port, self._ssl, self._verify, self._fp)
+
+    async def _health(self) -> Any:
+        """Ask the unit who it is. Without verification this is the first sight of its
+        certificate: remember it, and hold this request and later ones to it."""
+        if self._ssl and not self._verify:
+            probe = _client_for(self.hass, self._conn._replace(fingerprint=None))
+            self._fp = await probe.learn_fingerprint()
+        else:
+            self._fp = None
+        return await self._client().health()
 
     def _client(self) -> PiMatrixClient:
         return _client_for(self.hass, self._conn)
 
     def _take(self, user_input: dict[str, Any]) -> None:
         c = _conn_from(user_input, user_input[CONF_HOST].strip())
-        self._host, self._port, self._ssl, self._verify = c
+        self._host, self._port, self._ssl, self._verify = c[:4]
+        self._fp = None
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -653,9 +692,11 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._take(user_input)
             try:
-                health = await self._client().health()
+                health = await self._health()
             except InvalidHost:
                 errors["base"] = "invalid_host"
+            except HttpsRequired:
+                errors["base"] = "https_required"
             except CertificateError:
                 errors["base"] = "invalid_certificate"
             except PiMatrixError:
@@ -665,12 +706,12 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
                 existing = await self.async_set_unique_id(health["unit_id"])
                 if (
                     existing is not None
-                    and conn_of(existing.data, existing.options) != self._conn
+                    and conn_of(existing.data, existing.options)[:4] != self._conn[:4]
                     and await self._holds_token(
                         existing.data.get(CONF_TOKEN), allow_unsupported=True
                     )
                 ):
-                    self._abort_if_unique_id_configured(updates=self._conn_data())
+                    self._move_entry(existing, self._conn_data(), whole=True)
                 self._abort_if_unique_id_configured()
                 return await self.async_step_pair()
         return self.async_show_form(
@@ -685,7 +726,19 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_PORT: self._port,
             CONF_SSL: self._ssl,
             CONF_VERIFY_SSL: self._verify,
+            **({CONF_FINGERPRINT: self._fp} if self._fp else {}),
         }
+
+    def _move_entry(
+        self, entry: ConfigEntry, updates: dict[str, Any], whole: bool = False
+    ) -> None:
+        """Point an entry at its new address. Connection options that would override what is
+        being set are dropped, as reconfigure does; the entry reloads on a change."""
+        gone = set(updates) | (set(CONN_KEYS) if whole else set())
+        dropped = {k: v for k, v in entry.options.items() if k not in gone}
+        if len(dropped) != len(entry.options):
+            self.hass.config_entries.async_update_entry(entry, options=dropped)
+        self._abort_if_unique_id_configured(updates=updates)
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
@@ -697,9 +750,11 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             self._take(user_input)
             conn = self._conn
             try:
-                health = await self._client().health()
+                health = await self._health()
             except InvalidHost:
                 errors["base"] = "invalid_host"
+            except HttpsRequired:
+                errors["base"] = "https_required"
             except CertificateError:
                 errors["base"] = "invalid_certificate"
             except PiMatrixError:
@@ -715,7 +770,14 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
                     # Connection options would override what was just entered.
                     return self.async_update_reload_and_abort(
                         entry,
-                        data_updates=self._conn_data(),
+                        data={
+                            **{
+                                k: v
+                                for k, v in entry.data.items()
+                                if k != CONF_FINGERPRINT
+                            },
+                            **self._conn_data(),
+                        },
                         options={
                             k: v for k, v in entry.options.items() if k not in CONN_KEYS
                         },
@@ -738,11 +800,11 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
         self._ssl, self._verify, self._port = True, False, DEFAULT_SSL_PORT
         self._title = discovery_info.hostname.removesuffix(".").removesuffix(".local")
         try:
-            health = await self._client().health()
+            health = await self._health()
         except PiMatrixError:
             self._ssl, self._port = False, discovery_info.port or DEFAULT_PORT
             try:
-                health = await self._client().health()
+                health = await self._health()
             except PiMatrixError:
                 return self.async_abort(reason="cannot_connect")
         entry = await self.async_set_unique_id(health["unit_id"])
@@ -752,7 +814,7 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             # that use a name keep it (the certificate is checked against the name).
             known = conn_of(entry.data, entry.options)
             if known.ssl:
-                probe = known._replace(host=self._host, verify=False)
+                probe = known._replace(host=self._host, verify=False, fingerprint=None)
                 moved: dict[str, Any] = {CONF_HOST: self._host}
             else:
                 port = discovery_info.port or DEFAULT_PORT
@@ -763,7 +825,7 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
                 and _is_ip(known.host)
                 and await self._holds_token(entry.data.get(CONF_TOKEN), conn=probe)
             ):
-                self._abort_if_unique_id_configured(updates=moved)
+                self._move_entry(entry, moved)
             self._abort_if_unique_id_configured()
         self.context["title_placeholders"] = {"name": self._title}
         return await self.async_step_zeroconf_confirm()
@@ -842,7 +904,7 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
         self, entry_data: Mapping[str, Any]
     ) -> ConfigFlowResult:
         entry = self._get_reauth_entry()
-        self._host, self._port, self._ssl, self._verify = conn_of(
+        (self._host, self._port, self._ssl, self._verify, self._fp) = conn_of(
             entry.data, entry.options
         )
         self._title = entry.title

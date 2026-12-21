@@ -96,18 +96,21 @@ class FakePi:
         self.port = 0
         # Serve HTTPS with this context (None: plain HTTP).
         self.ssl_context: ssl.SSLContext | None = None
+        # A unit that sends plain HTTP to HTTPS (OS 0.7.0 and later) answers every request so.
+        self.redirect_https = False
+        self.redirect_host: str | None = None  # redirect to another host name instead
 
     @property
     def url(self) -> str:
         scheme = "https" if self.ssl_context else "http"
         return f"{scheme}://{self.host}:{self.port}"
 
-    async def start(self) -> None:
+    async def start(self, port: int = 0) -> None:
         app = web.Application()
         app.router.add_route("*", PREFIX + "/{tail:.*}", self._handle)
         self._runner = web.AppRunner(app, access_log=None)
         await self._runner.setup()
-        site = web.TCPSite(self._runner, self.host, 0, ssl_context=self.ssl_context)
+        site = web.TCPSite(self._runner, self.host, port, ssl_context=self.ssl_context)
         await site.start()
         self.port = self._runner.addresses[0][1]
 
@@ -172,6 +175,11 @@ class FakePi:
             body = await request.read()
         self.calls.append((method, path, body))
         self.auth_headers.append(request.headers.get("Authorization"))
+        if self.redirect_https:
+            host = self.redirect_host or request.host.rpartition(":")[0] or request.host
+            return web.Response(
+                status=307, headers={"Location": f"https://{host}{request.path_qs}"}
+            )
         if path == "/events":
             self.ws_attempts += 1
         if path == "/auth/challenge" and not self.challenge:

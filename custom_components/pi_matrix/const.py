@@ -3,6 +3,8 @@
 DOMAIN = "pi_matrix"
 DEFAULT_PORT = 80
 DEFAULT_SSL_PORT = 443
+# SHA-256 (hex) of the certificate trusted on first use, for entries that do not verify.
+CONF_FINGERPRINT = "fingerprint"
 ZEROCONF_TYPE = "_pi-matrix._tcp.local."
 API_BASE = "/api/v1"
 REQUEST_TIMEOUT = 10
