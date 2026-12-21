@@ -153,7 +153,6 @@ class LwEntity(PiMatrixEntity):
     @property
     def _lw(self) -> LivingWindow:
         lw = self.coordinator.config_entry.runtime_data.living_window
-        assert lw is not None
         return lw
 
 

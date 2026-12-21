@@ -18,11 +18,10 @@ async def async_setup_entry(
     entry: PiMatrixConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    if entry.runtime_data.living_window is not None:
-        c = entry.runtime_data.coordinator
-        async_add_entities(
-            [LwNightTime(c, "start", "21:30"), LwNightTime(c, "end", "07:00")]
-        )
+    c = entry.runtime_data.coordinator
+    async_add_entities(
+        [LwNightTime(c, "start", "21:30"), LwNightTime(c, "end", "07:00")]
+    )
 
 
 class LwNightTime(PiMatrixLwEntity, TimeEntity):

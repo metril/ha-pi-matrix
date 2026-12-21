@@ -15,7 +15,7 @@ while :; do
     jq -s --argjson ids "$ids" '[.[] | select((.details_url // "") as $u | any($ids[]; . as $i | $u | contains("/actions/runs/\($i)/")))]')
   n=$(jq length <<<"$runs")
   pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
-  if [ "$n" -gt 0 ] && [ "$pending" -eq 0 ]; then break; fi
+  if [ "$n" -gt 0 ] && [ "$pending" -eq 0 ] && jq -e 'any(.[]; .name == "tests")' <<<"$runs" >/dev/null; then break; fi
   [ "$SECONDS" -lt "$deadline" ] || { echo "gate: timed out ($n checks, $pending pending) on $GITHUB_SHA" >&2; exit 1; }
   echo "gate: waiting ($n checks, $pending pending)"
   sleep 60
