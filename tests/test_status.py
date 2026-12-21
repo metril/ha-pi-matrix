@@ -262,3 +262,13 @@ async def test_time_source_sensor(hass: HomeAssistant, fake_pi):
     }
     await fake_pi.push({"type": "full", "data": fake_pi.state})
     await until(hass, lambda: hass.states.get(eid).state == "ntp")
+
+
+async def test_os_note_in_release_summary(hass: HomeAssistant, fake_pi):
+    fake_pi.state["update"] = {
+        **NESTED,
+        "os": {**NESTED["os"], "note": "needs a manual install once: rauc install X"},
+    }
+    await setup(hass, fake_pi)
+    summary = s(hass, "update.matrix_os").attributes["release_summary"]
+    assert "Needs a manual install once" in summary
