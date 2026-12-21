@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from custom_components.pi_matrix import coordinator as coord_mod
@@ -451,3 +452,23 @@ async def test_paused_until_sensor(hass: HomeAssistant, fake_pi):
         {"type": "display", "data": {"source": "content", "queued": 0, "paused": False}}
     )
     await until(hass, lambda: hass.states.get(eid).state == "unknown")
+
+
+async def test_update_entity_checks_and_applies_status(hass: HomeAssistant, fake_pi):
+    fake_pi.state["update"] = {"auto": False, "app": {"installed": "0.1.73"}}
+    fake_pi.check_status = {"app": {"installed": "0.1.73", "latest": "0.1.74"}}
+    await async_setup_component(hass, "homeassistant", {})
+    await setup(hass, fake_pi)
+    assert hass.states.get("update.matrix_app").state == "off"
+    await svc(hass, "homeassistant", "update_entity", "update.matrix_app")
+    assert len(calls(fake_pi, "POST", "/system/update/check")) == 1
+    assert hass.states.get("update.matrix_app").state == "on"
+    assert hass.states.get("update.matrix_app").attributes["latest_version"] == "0.1.74"
+
+
+async def test_update_check_old_unit_is_silent(hass: HomeAssistant, fake_pi):
+    await async_setup_component(hass, "homeassistant", {})
+    await setup(hass, fake_pi)
+    fake_pi.fail_next("/system/update/check", 404)
+    await svc(hass, "homeassistant", "update_entity", "update.matrix_os")
+    assert len(calls(fake_pi, "POST", "/system/update/check")) == 1

@@ -83,6 +83,10 @@ class CodeError(PiMatrixError):
     """403: wrong pairing code."""
 
 
+class NotSupported(PiMatrixError):
+    """The unit does not have this endpoint (an older app version)."""
+
+
 class RateLimited(PiMatrixError):
     """429."""
 
@@ -361,6 +365,8 @@ class PiMatrixClient:
             raise CodeError
         if s == 429:
             raise RateLimited
+        if s in (404, 405):
+            raise NotSupported(f"HTTP {s}")
         if s == 409:
             raise Conflict(body)
         if s == 413:
@@ -735,6 +741,10 @@ class PiMatrixClient:
 
     async def install_update(self, target: str = "os") -> None:
         await self._req("POST", "/system/update", json_body={"target": target})
+
+    async def check_update(self) -> dict[str, Any]:
+        """Ask the unit to look for new releases now; returns the update status."""
+        return await self._req("POST", "/system/update/check", expect=dict)
 
     async def lw_settings(self) -> LwSettings:
         return await self._req("GET", "/lw/settings", expect=dict)
