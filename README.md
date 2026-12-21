@@ -54,4 +54,4 @@ Releases: the `manifest.json` version must equal the tag without the leading `v`
 
 ## License
 
-See [LICENSE](LICENSE).
+Proprietary. All rights reserved: no use without explicit permission from the author. See [LICENSE](LICENSE).
