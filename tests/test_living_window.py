@@ -278,9 +278,16 @@ async def test_no_forwarder_without_entities(hass: HomeAssistant, fake_pi):
     assert not calls(fake_pi, "GET", "/lw/settings")
 
 
+async def test_switch_entity_id_is_device_name(hass: HomeAssistant, fake_pi, forecasts):
+    await start(hass, fake_pi)
+    ent = er.async_get(hass).async_get("switch.matrix_living_window")
+    assert ent is not None and ent.unique_id.endswith("living_window")
+    assert hass.states.get("switch.matrix_living_window_enabled") is None
+
+
 async def test_switch_and_select(hass: HomeAssistant, fake_pi, forecasts):
     await start(hass, fake_pi)
-    sw = "switch.matrix_living_window_enabled"
+    sw = "switch.matrix_living_window"
     assert hass.states.get(sw).state == "off"
     sel = "select.matrix_playlist"
     assert "Living Window" not in hass.states.get(sel).attributes["options"]
@@ -553,7 +560,7 @@ async def test_no_push_while_disabled(hass: HomeAssistant, fake_pi):
     await hass.services.async_call(
         "switch",
         "turn_on",
-        {"entity_id": "switch.matrix_living_window_enabled"},
+        {"entity_id": "switch.matrix_living_window"},
         blocking=True,
     )
     await until(hass, lambda: len(calls(fake_pi, "PUT", "/lw/state")) > n)
@@ -1907,8 +1914,8 @@ async def test_new_lw_entity_ids_include_unit_name(hass: HomeAssistant, fake_pi)
         for e in er.async_entries_for_config_entry(ents, entry.entry_id)
         if "living_window" in e.entity_id
     ]
-    assert "switch.matrix_living_window_enabled" in ids
-    assert all(i.split(".")[1].startswith("matrix_living_window_") for i in ids)
+    assert "switch.matrix_living_window" in ids
+    assert all(i.split(".")[1].startswith("matrix_living_window") for i in ids)
 
 
 async def test_existing_lw_entity_id_not_renamed(hass: HomeAssistant, fake_pi):

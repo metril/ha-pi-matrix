@@ -25,6 +25,9 @@ async def async_setup_entry(
 
 
 class LivingWindowSwitch(LwEntity, SwitchEntity):
+    """Main feature of the Living Window device: named after the device."""
+
+    _attr_name = None
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: PiMatrixCoordinator) -> None:
