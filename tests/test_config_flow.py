@@ -24,7 +24,7 @@ def no_setup(monkeypatch):
     monkeypatch.setattr("custom_components.pi_matrix.async_setup_entry", ok)
 
 
-def zc(host="127.0.0.1", port=8080, name="pi-matrix"):
+def zc(host="127.0.0.1", port=80, name="pi-matrix"):
     return ZeroconfServiceInfo(
         ip_address=ip_address(host),
         ip_addresses=[ip_address(host)],
@@ -130,7 +130,7 @@ async def test_zeroconf_ip_change_updates_host(hass: HomeAssistant, fake_pi):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="unit-0001",
-        data={"host": "192.0.2.9", "port": 8080, "token": TOKEN},
+        data={"host": "192.0.2.9", "port": 80, "token": TOKEN},
     )
     entry.add_to_hass(hass)
     r = await hass.config_entries.flow.async_init(
@@ -211,7 +211,7 @@ async def test_reconfigure_updates_address(hass: HomeAssistant, fake_pi):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="unit-0001",
-        data={"host": "192.0.2.9", "port": 8080, "token": TOKEN},
+        data={"host": "192.0.2.9", "port": 80, "token": TOKEN},
     )
     entry.add_to_hass(hass)
     r = await entry.start_reconfigure_flow(hass)
@@ -257,7 +257,7 @@ def loaded_entry(hass, connected=True):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="unit-0001",
-        data={"host": "192.0.2.9", "port": 8080, "token": TOKEN},
+        data={"host": "192.0.2.9", "port": 80, "token": TOKEN},
     )
     entry.add_to_hass(hass)
     return entry
@@ -298,17 +298,17 @@ async def test_zeroconf_does_not_repoint_on_wrong_proof(hass: HomeAssistant, fak
     r = await discover(hass, fake_pi)
     assert r["reason"] == "already_configured"
     assert entry.data["host"] == "192.0.2.9"
-    assert entry.data["port"] == 8080
+    assert entry.data["port"] == 80
 
 
 async def test_zeroconf_rejects_a_relayed_proof(hass: HomeAssistant, fake_pi):
     # A spoofer forwards the nonce to the real unit, which answers for its own address.
-    fake_pi.proof_addr = "192.0.2.50:8080"
+    fake_pi.proof_addr = "192.0.2.50:80"
     entry = loaded_entry(hass, connected=False)
     r = await discover(hass, fake_pi)
     assert r["reason"] == "already_configured"
     assert entry.data["host"] == "192.0.2.9"
-    assert entry.data["port"] == 8080
+    assert entry.data["port"] == 80
 
 
 async def test_zeroconf_does_not_repoint_a_unit_without_the_endpoint(
@@ -319,7 +319,7 @@ async def test_zeroconf_does_not_repoint_a_unit_without_the_endpoint(
     r = await discover(hass, fake_pi)
     assert r["reason"] == "already_configured"
     assert entry.data["host"] == "192.0.2.9"
-    assert entry.data["port"] == 8080
+    assert entry.data["port"] == 80
 
 
 async def test_zeroconf_same_address_asks_nothing(hass: HomeAssistant, fake_pi):
@@ -357,7 +357,7 @@ async def test_reconfigure_refuses_unproven_host(hass: HomeAssistant, fake_pi):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="unit-0001",
-        data={"host": "192.0.2.9", "port": 8080, "token": TOKEN},
+        data={"host": "192.0.2.9", "port": 80, "token": TOKEN},
     )
     entry.add_to_hass(hass)
     r = await entry.start_reconfigure_flow(hass)
