@@ -59,7 +59,9 @@
       "too_many_attempts": "Too many attempts. Wait a while and try again.",
       "host_not_verified": "That address did not prove it is this pi-matrix.",
       "invalid_host": "Enter a host name or IP address only, without a path or credentials.",
-      "invalid_certificate": "The certificate was refused. Use the host name it was issued for, or turn off Verify certificate for a self-signed one."
+      "invalid_certificate": "The certificate was refused. Use the host name it was issued for, or turn off Verify certificate for a self-signed one.",
+      "https_required": "This pi-matrix requires HTTPS. Turn on Use HTTPS.",
+      "fingerprint_changed": "The certificate is not the one trusted before. Use Reconfigure to trust the new one."
     },
     "abort": {
       "already_configured": "This pi-matrix is already configured.",
@@ -476,7 +478,10 @@
       "too_many_hosts": "Enter at most 8 image hosts.",
       "invalid_mosaic": "The pi-matrix did not accept the Mosaic settings.",
       "invalid_certificate": "The certificate was refused. Use the host name it was issued for, or turn off Verify certificate for a self-signed one.",
-      "unique_id_mismatch": "That address is a different pi-matrix."
+      "unique_id_mismatch": "That address is a different pi-matrix.",
+      "https_required": "This pi-matrix requires HTTPS. Turn on Use HTTPS.",
+      "fingerprint_changed": "The certificate is not the one trusted before. Use Reconfigure to trust the new one.",
+      "not_this_unit": "That address did not prove it is this pi-matrix."
     }
   },
   "services": {
@@ -747,6 +752,14 @@
     "lw_api_old": {
       "title": "{name} needs an update for Living Window",
       "description": "Living Window is configured, but this pi-matrix runs an API version that does not support it. Update the app on the unit."
+    },
+    "https_required": {
+      "title": "{name} now requires HTTPS",
+      "description": "The pi-matrix at {host} redirects plain HTTP to HTTPS, so Home Assistant can no longer reach it. Reconfigure the integration (Settings, Devices, pi-matrix, Reconfigure) and enable Use HTTPS."
+    },
+    "fingerprint_changed": {
+      "title": "{name} presents a different certificate",
+      "description": "The certificate of the pi-matrix at {host} is not the one Home Assistant trusted when it first connected, and it is not issued for the configured host name by a certificate authority Home Assistant trusts. This is expected after the unit's certificate was replaced. If you did not do that, someone may be intercepting the connection. Reconfigure the integration to trust the new certificate."
     }
   }
 }

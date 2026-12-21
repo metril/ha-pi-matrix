@@ -201,8 +201,10 @@ async def test_new_entry_defaults_to_https_with_verification(
         "port": fake_pi.port,
         "ssl": True,
         "verify_ssl": False,
+        "fingerprint": r["data"]["fingerprint"],
         "token": TOKEN,
     }
+    assert len(r["data"]["fingerprint"]) == 64
 
 
 async def test_default_ports_follow_the_scheme():

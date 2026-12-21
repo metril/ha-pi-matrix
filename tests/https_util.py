@@ -20,11 +20,12 @@ def _ignore_failed_handshakes() -> None:
     loop.set_exception_handler(handler)
 
 
-async def serve_with(fake_pi, ctx, seen=None):
+async def serve_with(fake_pi, ctx, seen=None, same_port=False):
     """Make the fake unit serve HTTPS (on a new port), recording the SNI names it is asked for."""
     if seen is not None:
         ctx.sni_callback = lambda sock, name, c: seen.append(name)
     _ignore_failed_handshakes()
+    port = fake_pi.port if same_port else 0
     await fake_pi.stop()
     fake_pi.ssl_context = ctx
-    await fake_pi.start()
+    await fake_pi.start(port)
