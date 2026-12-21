@@ -7834,6 +7834,14 @@
           "on"
         ],
         "properties": {
+          "delta_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "-1440..1440; moves the end of a running timed pause by this many minutes (result clamped to\n1-1440 minutes left). No-op when not paused or the pause has no limit. Exclusive with `minutes`."
+          },
           "minutes": {
             "type": [
               "integer",
