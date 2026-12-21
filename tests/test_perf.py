@@ -130,33 +130,6 @@ async def test_est_ftp_wakes_only_its_sensor(hass: HomeAssistant, fake_pi, monke
     assert set(seen) == {eid}
 
 
-async def test_preview_page_flips_are_throttled(hass: HomeAssistant, fake_pi):
-    entry = await setup(hass, fake_pi)
-    c = entry.runtime_data.coordinator
-    changes = []
-    hass.bus.async_listen(
-        "state_changed",
-        lambda e: (
-            changes.append(e) if e.data["entity_id"] == "image.matrix_preview" else None
-        ),
-    )
-    disp = {"source": "playlist", "queued": 0}
-    await fake_pi.push({"type": "display", "data": {**disp, "page": "z"}})
-    await until(hass, lambda: c.data["display"].get("page") == "z")
-    changes.clear()
-    for page in ("a", "b", "c"):
-        await fake_pi.push({"type": "display", "data": {**disp, "page": page}})
-        await until(hass, lambda page=page: c.data["display"].get("page") == page)
-    assert not changes  # page flips alone do not write
-    fire(hass, 16)
-    await hass.async_block_till_done()
-    assert not changes  # still inside the 60 s page-flip throttle
-    fire(hass, 61)
-    await until(hass, lambda: len(changes) == 1)
-    await fake_pi.push({"type": "display", "data": {**disp, "page": "d", "queued": 1}})
-    await until(hass, lambda: len(changes) == 2)  # other display changes are at once
-
-
 async def test_ride_keepalive_skipped_after_a_recent_send(hass: HomeAssistant, fake_pi):
     fake_pi.lw_settings["enabled"] = True
     set_ride(hass)

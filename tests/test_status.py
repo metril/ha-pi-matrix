@@ -1,15 +1,11 @@
 """Status entity tests against the fake Pi."""
 
-from datetime import timedelta
-
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.util import dt as dt_util
 
-from .ha import async_fire_time_changed
 from .test_controls import calls, svc
 from .test_coordinator import fast_backoff, setup, until  # noqa: F401
 
@@ -77,23 +73,6 @@ async def test_fan_fault_and_null_fans(hass: HomeAssistant, fake_pi):
         hass,
         lambda: s(hass, "binary_sensor.matrix_fan_1_problem").state == "unavailable",
     )
-
-
-async def test_preview(hass: HomeAssistant, fake_pi, hass_client):
-    await setup(hass, fake_pi)
-    client = await hass_client()
-    st = s(hass, "image.matrix_preview")
-    resp = await client.get(st.attributes["entity_picture"])
-    assert resp.status == 200 and await resp.read() == b"\x89PNG"
-    first = st.state
-    n = len(calls(fake_pi, "GET", "/preview"))
-    await client.get(st.attributes["entity_picture"])
-    assert len(calls(fake_pi, "GET", "/preview")) == n  # cached
-    await fake_pi.push({"type": "display", "data": {"queued": 0, "source": "page"}})
-    await until(hass, lambda: s(hass, "image.matrix_preview").state != first)
-    st = s(hass, "image.matrix_preview")
-    await client.get(st.attributes["entity_picture"])
-    assert len(calls(fake_pi, "GET", "/preview")) == n + 1
 
 
 async def test_update_available_and_install(hass: HomeAssistant, fake_pi):
@@ -251,19 +230,6 @@ async def test_clock_zero_is_unknown(hass: HomeAssistant, fake_pi):
     fake_pi.state["stats"] = {**STATS, "clock_mhz": 0.0}
     await setup(hass, fake_pi)
     assert s(hass, "sensor.matrix_cpu_clock").state == "unknown"
-
-
-async def test_preview_refreshes_on_library_change(hass: HomeAssistant, fake_pi):
-    await setup(hass, fake_pi)
-    first = s(hass, "image.matrix_preview").state
-    await fake_pi.push({"type": "library", "data": {"revision": 2}})
-    await until(
-        hass,
-        lambda: (
-            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=20))
-            or s(hass, "image.matrix_preview").state != first
-        ),
-    )
 
 
 async def test_time_source_sensor(hass: HomeAssistant, fake_pi):

@@ -10,6 +10,9 @@ dev = [
     "ruff",
     "datamodel-code-generator",
     "mypy>=2.5.0",
+    # homeassistant.components.camera imports these.
+    "numpy",
+    "PyTurboJPEG==1.8.3",
 ]
 
 [tool.pytest.ini_options]
