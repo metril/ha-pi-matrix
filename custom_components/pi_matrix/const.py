@@ -2,8 +2,6 @@
 
 DOMAIN = "pi_matrix"
 DEFAULT_PORT = 443
-# Oldest unit software (app version) this integration works with: the first with HTTPS.
-MIN_APP_VERSION = "0.1.68"
 # SHA-256 (hex) of the certificate trusted on first use, for entries that do not verify.
 CONF_FINGERPRINT = "fingerprint"
 ZEROCONF_TYPE = "_pi-matrix._tcp.local."

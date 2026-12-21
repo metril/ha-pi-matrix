@@ -5,11 +5,12 @@ import pytest_asyncio
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.util import dt as dt_util
 
+from custom_components.pi_matrix.api import fetch_fingerprint
 from custom_components.pi_matrix.const import DOMAIN
 
 from .certs import self_signed
 from .fake_pi import FakePi
-from .ha import CLOCK, T0
+from .ha import CLOCK, FINGERPRINTS, T0
 from .https_util import _ignore_failed_handshakes
 
 
@@ -45,6 +46,9 @@ async def fake_pi(hass, tmp_path):
     pi = FakePi()
     pi.ssl_context = self_signed(["127.0.0.1"], tmp_path)
     await pi.start()
+    pi.fingerprint = FINGERPRINTS[pi.port] = await fetch_fingerprint(
+        "127.0.0.1", pi.port
+    )
     yield pi
     # Unload first: a live entry would still be talking to the fake while it shuts down.
     for entry in hass.config_entries.async_entries(DOMAIN):

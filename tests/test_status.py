@@ -105,6 +105,7 @@ async def test_update_available_and_install(hass: HomeAssistant, fake_pi):
             "data": {
                 "auto": False,
                 "os": {"state": "idle", "installed": "0.3.0", "latest": None},
+                "app": {"state": "idle", "installed": "0.3.0", "latest": None},
             },
         }
     )

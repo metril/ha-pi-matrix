@@ -160,9 +160,7 @@ async def async_setup_entry(
     entities.append(TimeSourceSensor(c))
     entities.append(CurrentItemSensor(c))
     entities.append(PausedUntilSensor(c))
-    if entry.runtime_data.living_window is not None and entry.options.get(
-        CONF_LW_RIDE_ACTIVE
-    ):
+    if entry.options.get(CONF_LW_RIDE_ACTIVE):
         entities.append(LwEstFtpSensor(c))
     async_add_entities(entities)
 

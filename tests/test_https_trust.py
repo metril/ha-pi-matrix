@@ -20,26 +20,13 @@ from custom_components.pi_matrix.const import DOMAIN
 from .certs import Ca, self_signed
 from .fake_pi import CODE, TOKEN
 from .ha import MockConfigEntry
-from .https_util import serve_with
+from .https_util import serve_with, served_fp
 from .test_config_flow import zc
 from .test_coordinator import until
 
 
 def fp_of(ctx_dir_cert) -> str:  # pragma: no cover - helper doc only
     return hashlib.sha256(ctx_dir_cert).hexdigest()
-
-
-async def served_fp(fake_pi) -> str:
-    """What a client sees: the fingerprint of the certificate the fake unit serves now."""
-    c = PiMatrixClient(
-        aiohttp.ClientSession(),
-        "127.0.0.1",
-        fake_pi.port,
-        verify_ssl=False,
-    )
-    fp = await c.learn_fingerprint()
-    await c._session.close()
-    return fp
 
 
 @pytest.fixture
@@ -53,7 +40,14 @@ async def session():
 
 async def test_redirect_is_never_followed(fake_pi, session):
     fake_pi.redirect_https = True
-    c = PiMatrixClient(session, "127.0.0.1", fake_pi.port, TOKEN, verify_ssl=False)
+    c = PiMatrixClient(
+        session,
+        "127.0.0.1",
+        fake_pi.port,
+        TOKEN,
+        verify_ssl=False,
+        fingerprint=fake_pi.fingerprint,
+    )
     try:
         with pytest.raises(CannotConnect):
             await c.health()
@@ -68,28 +62,12 @@ async def test_redirect_is_never_followed(fake_pi, session):
 # --- trust on first use ----------------------------------------------------------------
 
 
-async def test_first_proven_connection_pins_the_certificate(fake_pi, session, tmp_path):
+async def test_changed_certificate_is_refused_before_any_bearer(
+    fake_pi, session, tmp_path
+):
     await serve_with(fake_pi, self_signed(["127.0.0.1"], tmp_path))
-    pins: list[str] = []
+    pinned = await served_fp(fake_pi)
     changed: list[str] = []
-    c = PiMatrixClient(
-        session,
-        "127.0.0.1",
-        fake_pi.port,
-        TOKEN,
-        verify_ssl=False,
-        on_fingerprint=pins.append,
-        on_fingerprint_changed=changed.append,
-    )
-    try:
-        await c.state()
-        assert pins == [await served_fp(fake_pi)]
-        assert c.pinned == "127.0.0.1"
-        # Same certificate afterwards: nothing more is recorded.
-        await c.state()
-        assert len(pins) == 1
-    finally:
-        await c.close()
     # Another certificate on the same address is refused.
     await serve_with(fake_pi, self_signed(["127.0.0.1"], tmp_path), same_port=True)
     c = PiMatrixClient(
@@ -98,7 +76,7 @@ async def test_first_proven_connection_pins_the_certificate(fake_pi, session, tm
         fake_pi.port,
         TOKEN,
         verify_ssl=False,
-        fingerprint=pins[0],
+        fingerprint=pinned,
         on_fingerprint_changed=changed.append,
     )
     try:
@@ -122,6 +100,7 @@ async def make_pinned_entry(hass, fake_pi, tmp_path):
             "host": "127.0.0.1",
             "port": fake_pi.port,
             "verify_ssl": False,
+            "fingerprint": await served_fp(fake_pi),
             "token": TOKEN,
         },
     )
@@ -132,7 +111,7 @@ async def make_pinned_entry(hass, fake_pi, tmp_path):
     return entry
 
 
-async def test_setup_pins_and_a_changed_certificate_raises_a_repair(
+async def test_a_changed_certificate_raises_a_repair(
     hass: HomeAssistant, fake_pi, tmp_path
 ):
     entry = await make_pinned_entry(hass, fake_pi, tmp_path)

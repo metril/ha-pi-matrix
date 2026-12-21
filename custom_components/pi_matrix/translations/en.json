@@ -13,7 +13,7 @@
         "data_description": {
           "host": "Hostname or IPv4 address of the pi-matrix. Use its host name when you verify the certificate: the certificate is checked against this name.",
           "verify_ssl": "Check the certificate. Turn this off for the unit's own self-signed certificate. The pairing is protected either way.",
-          "port": "Leave empty for 443 (HTTPS) or 80 (HTTP)."
+          "port": "Leave empty for 443."
         }
       },
       "zeroconf_confirm": {
@@ -45,7 +45,7 @@
         "data_description": {
           "host": "Hostname or IPv4 address of the pi-matrix. Use its host name when you verify the certificate: the certificate is checked against this name.",
           "verify_ssl": "Check the certificate. Turn this off for the unit's own self-signed certificate. The pairing is protected either way.",
-          "port": "Leave empty for 443 (HTTPS) or 80 (HTTP)."
+          "port": "Leave empty for 443."
         }
       }
     },
@@ -55,8 +55,7 @@
       "too_many_attempts": "Too many attempts. Wait a while and try again.",
       "host_not_verified": "That address did not prove it is this pi-matrix.",
       "invalid_host": "Enter a host name or IP address only, without a path or credentials.",
-      "invalid_certificate": "The certificate was refused. Use the host name it was issued for, or turn off Verify certificate for a self-signed one.",
-      "fingerprint_changed": "The certificate is not the one trusted before. Use Reconfigure to trust the new one."
+      "invalid_certificate": "The certificate was refused. Use the host name it was issued for, or turn off Verify certificate for a self-signed one."
     },
     "abort": {
       "already_configured": "This pi-matrix is already configured.",
@@ -65,8 +64,7 @@
       "reauth_successful": "Re-authentication was successful.",
       "unique_id_mismatch": "This is a different pi-matrix than the one being re-authenticated or reconfigured.",
       "already_in_progress": "Setup is already in progress for this pi-matrix.",
-      "reconfigure_successful": "Address updated",
-      "unit_too_old": "This pi-matrix runs version {version}. Update it to {minimum} or newer, then add it again."
+      "reconfigure_successful": "Address updated"
     }
   },
   "entity": {
@@ -455,11 +453,7 @@
       "too_many_entities_role": "Select at most 8 entities.",
       "label_too_long": "Label is too long.",
       "too_many_hosts": "Enter at most 8 image hosts.",
-      "invalid_mosaic": "The pi-matrix did not accept the Mosaic settings.",
-      "invalid_certificate": "The certificate was refused. Use the host name it was issued for, or turn off Verify certificate for a self-signed one.",
-      "unique_id_mismatch": "That address is a different pi-matrix.",
-      "fingerprint_changed": "The certificate is not the one trusted before. Use Reconfigure to trust the new one.",
-      "not_this_unit": "That address did not prove it is this pi-matrix."
+      "invalid_mosaic": "The pi-matrix did not accept the Mosaic settings."
     }
   },
   "services": {
@@ -739,8 +733,8 @@
     "nothing_to_step": {
       "message": "There is nothing to step: a single page, a fixed world, or no earlier item."
     },
-    "unit_too_old": {
-      "message": "{name} runs version {version}; {minimum} or newer is needed. Update the unit."
+    "entry_outdated": {
+      "message": "This entry was made for an older pi-matrix version (plain HTTP, or no pinned certificate). Delete it and add the pi-matrix again, or use Reconfigure."
     }
   },
   "issues": {
@@ -751,10 +745,6 @@
     "fingerprint_changed": {
       "title": "{name} presents a different certificate",
       "description": "The certificate of the pi-matrix at {host} is not the one Home Assistant trusted when it first connected, and it is not issued for the configured host name by a certificate authority Home Assistant trusts. This is expected after the unit's certificate was replaced. If you did not do that, someone may be intercepting the connection. Reconfigure the integration to trust the new certificate."
-    },
-    "unit_too_old": {
-      "title": "{name} needs an update",
-      "description": "{name} runs version {version}. This integration needs {minimum} or newer. Update the unit from its web page or with the pi-matrix app updater, then reload the integration."
     }
   }
 }

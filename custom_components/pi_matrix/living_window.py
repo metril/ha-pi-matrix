@@ -304,11 +304,8 @@ class LivingWindow:
             )
         self._ride_sync()
         # Entities read the settings right away; only forwarding waits for HA to start.
-        if "lw_settings" in (self._c.data or {}):
-            self._ingest()
-            _LOGGER.debug("Living Window settings seeded (enabled=%s)", self.enabled)
-        else:
-            self._spawn(self._background_refresh())
+        self._ingest()
+        _LOGGER.debug("Living Window settings seeded (enabled=%s)", self.enabled)
         # Source entities and the weather and calendar services may not exist yet at boot.
         self._unsubs.append(async_at_started(self.hass, self._started))
 
@@ -376,13 +373,6 @@ class LivingWindow:
                 self._catalog = await self._client.lw_catalog()
                 self._catalog_boot = boot
             return self._catalog
-
-    async def _background_refresh(self) -> None:
-        try:
-            async with self._lock:
-                await self._refresh_locked()
-        except PiMatrixError as err:
-            _LOGGER.debug("Living Window settings refresh failed: %s", err)
 
     async def async_refresh_settings(self) -> dict[str, Any]:
         async with self._lock:
@@ -524,10 +514,7 @@ class LivingWindow:
             self._art.reset()
             self._thumb.reset()
         try:
-            if "lw_settings" in data:
-                self._ingest()
-            else:
-                await self.async_refresh_settings()
+            self._ingest()
             if changed:
                 await self._sync_site_unit()
         except PiMatrixError as err:

@@ -27,7 +27,9 @@ async def _close_clients():
 
 
 def client(pi, session, token="a" * 64):
-    c = PiMatrixClient(session, pi.host, pi.port, token, verify_ssl=False)
+    c = PiMatrixClient(
+        session, pi.host, pi.port, token, verify_ssl=False, fingerprint=pi.fingerprint
+    )
     _CLIENTS.append(c)
     return c
 

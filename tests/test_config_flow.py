@@ -425,10 +425,3 @@ async def test_user_flow_repoints_on_proven_host(hass: HomeAssistant, fake_pi):
     r = await start_user(hass, fake_pi)
     assert r["type"] is FlowResultType.ABORT
     assert entry.data["host"] == fake_pi.host
-
-
-async def test_unit_too_old_aborts_the_flow(hass: HomeAssistant, fake_pi):
-    fake_pi.version = "0.1.67"
-    r = await start_user(hass, fake_pi)
-    assert r["type"] is FlowResultType.ABORT
-    assert r["reason"] == "unit_too_old"

@@ -20,7 +20,6 @@ from homeassistant.const import (
     CONF_VERIFY_SSL,
 )
 from homeassistant.core import callback
-from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     EntitySelector,
@@ -44,7 +43,6 @@ from .api import (
     PiMatrixClient,
     PiMatrixError,
     RateLimited,
-    app_too_old,
 )
 from .connection import Conn, conn_of
 from .const import (
@@ -77,7 +75,6 @@ from .const import (
     MAX_ROTATION_WORLDS,
     MAX_TIME_BACKUP,
     MAX_TIME_PRIMARY,
-    MIN_APP_VERSION,
 )
 from .lw_blocks import LW_ROLES
 
@@ -602,23 +599,13 @@ class PiMatrixConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _health(self) -> Any:
         """Ask the unit who it is. Without verification this is the first sight of its
-        certificate: remember it, and hold this request and later ones to it. A unit older
-        than `MIN_APP_VERSION` aborts the flow."""
+        certificate: remember it, and hold this request and later ones to it."""
         if not self._verify:
             probe = _client_for(self.hass, self._conn._replace(fingerprint=None))
             self._fp = await probe.learn_fingerprint()
         else:
             self._fp = None
         health = await self._client().health()
-        version = str(health.get("version", ""))
-        if app_too_old(version):
-            raise AbortFlow(
-                "unit_too_old",
-                description_placeholders={
-                    "version": version,
-                    "minimum": MIN_APP_VERSION,
-                },
-            )
         return health
 
     def _client(self) -> PiMatrixClient:

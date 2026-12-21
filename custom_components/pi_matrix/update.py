@@ -46,21 +46,12 @@ class ChannelUpdate(PiMatrixEntity, UpdateEntity):
         self._sw: str | None = None
 
     @property
-    def _chan(self) -> dict[str, Any] | None:
+    def _upd(self) -> dict[str, Any]:
         return update_channel(self.coordinator.data, self._target)
 
     @property
-    def _upd(self) -> dict[str, Any]:
-        return self._chan or {}
-
-    @property
     def available(self) -> bool:
-        # A unit that predates app updates has no app channel.
-        return (
-            super().available
-            and self._chan is not None
-            and self._upd.get("state") != "unsupported"
-        )
+        return super().available and self._upd.get("state") != "unsupported"
 
     @property
     def installed_version(self) -> str | None:

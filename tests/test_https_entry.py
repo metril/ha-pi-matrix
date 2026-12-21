@@ -9,7 +9,7 @@ from custom_components.pi_matrix.entity import _device_kwargs, main_device_info
 from .certs import self_signed
 from .fake_pi import TOKEN
 from .ha import MockConfigEntry
-from .https_util import serve_with
+from .https_util import serve_with, served_fp
 from .test_coordinator import until
 
 
@@ -25,6 +25,7 @@ async def test_entry_connects_over_https_and_links_to_it(
             "host": "127.0.0.1",
             "port": fake_pi.port,
             "verify_ssl": False,
+            "fingerprint": await served_fp(fake_pi),
             "token": TOKEN,
         },
     )

@@ -49,8 +49,8 @@ _KEYED = {
 class PiMatrixRuntime:
     coordinator: PiMatrixCoordinator
     client: PiMatrixClient
+    living_window: LivingWindow
     info_pages: InfoPages | None = None
-    living_window: LivingWindow | None = None
 
 
 def _stable(caps: Mapping[str, Any]) -> dict[str, Any]:
@@ -196,7 +196,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _check_restart(self, event: Mapping[str, Any]) -> None:
         """A new boot id means the unit restarted, maybe with a new software version: read
-        its capabilities again and reload the entry if the settings protocol changed."""
+        its capabilities again and reload the entry if the capabilities changed."""
         boot_id = event["data"].get("boot_id")
         previous, self._boot_id = self._boot_id, boot_id
         if previous is None or boot_id is None or boot_id == previous:

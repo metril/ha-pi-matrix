@@ -37,7 +37,6 @@ async def async_get_config_entry_diagnostics(
             "options": sorted(entry.options),
             "loaded": False,
         }
-    lw = runtime.living_window
     return {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
         # Option values are entity ids and labels from the user's installation: keys only.
@@ -47,5 +46,5 @@ async def async_get_config_entry_diagnostics(
         ),
         "connected": runtime.coordinator.connected,
         "data": async_redact_data(runtime.coordinator.data or {}, TO_REDACT),
-        "living_window": async_redact_data(lw.settings, TO_REDACT) if lw else None,
+        "living_window": async_redact_data(runtime.living_window.settings, TO_REDACT),
     }

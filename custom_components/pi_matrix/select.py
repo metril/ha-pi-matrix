@@ -31,12 +31,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data.coordinator
-    entities: list[SelectEntity] = [
-        PlaylistSelect(coordinator),
-    ]
-    if entry.runtime_data.living_window is not None:
-        entities.append(LwWorldSelect(coordinator))
-    async_add_entities(entities)
+    async_add_entities([PlaylistSelect(coordinator), LwWorldSelect(coordinator)])
 
 
 class PlaylistSelect(PiMatrixEntity, SelectEntity):
