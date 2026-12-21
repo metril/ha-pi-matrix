@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.67"
+    "version": "0.1.69"
   },
   "servers": [
     {
@@ -123,6 +123,78 @@
             }
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/auth/tokens/tls": {
+      "post": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Create a token that may only read, replace or reset the HTTPS certificate (for a\ncertificate manager). The secret is returned once. Needs a full token.",
+        "operationId": "create_tls_token",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TlsTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TlsTokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token is scoped to /system/tls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
             "content": {
               "application/json": {
                 "schema": {
@@ -3052,6 +3124,194 @@
           },
           "503": {
             "description": "helper unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/system/tls": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The certificate the unit serves on HTTPS.",
+        "operationId": "get_tls",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TlsInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Replace the certificate. Takes effect for new connections at once. The certificate must be\nvalid now, match the key and cover at least one name the unit answers to (its hostname,\n`<hostname>.local`, `<hostname>.<search domain>`, `network.allowed_hosts`, its IPs). On any\nfailure the old certificate stays.",
+        "operationId": "put_tls",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TlsUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TlsInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "More than 64 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Go back to a freshly generated self-signed certificate.",
+        "operationId": "delete_tls",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TlsInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/system/tls/certificate": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The public certificate chain in use, PEM (for a client that must trust a self-signed unit).",
+        "operationId": "get_tls_certificate",
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-pem-file": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
             "content": {
               "application/json": {
                 "schema": {
@@ -8118,6 +8378,14 @@
           "full"
         ]
       },
+      "Scope": {
+        "type": "string",
+        "description": "What a token may do. `Tls` tokens (for a certificate manager) may only call `/system/tls`.",
+        "enum": [
+          "full",
+          "tls"
+        ]
+      },
       "Settings": {
         "type": "object",
         "properties": {
@@ -8756,13 +9024,95 @@
           }
         }
       },
+      "TlsInfo": {
+        "type": "object",
+        "description": "Public facts about the certificate in use.",
+        "required": [
+          "fingerprint_sha256",
+          "not_after",
+          "names",
+          "self_signed",
+          "issuer"
+        ],
+        "properties": {
+          "fingerprint_sha256": {
+            "type": "string",
+            "description": "SHA-256 of the leaf certificate (DER), lowercase hex."
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "DNS names and IP addresses the leaf certificate covers."
+          },
+          "not_after": {
+            "type": "string",
+            "description": "End of validity, RFC 3339 (UTC)."
+          },
+          "self_signed": {
+            "type": "boolean",
+            "description": "True while the certificate is the one the unit made itself."
+          }
+        }
+      },
+      "TlsTokenRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Label for the token, 1-64 characters"
+          }
+        }
+      },
+      "TlsTokenResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Handle for `DELETE /auth/tokens/{id}`."
+          },
+          "token": {
+            "type": "string",
+            "description": "Shown once. 64 hex characters; may call only `/system/tls`."
+          }
+        }
+      },
+      "TlsUpload": {
+        "type": "object",
+        "required": [
+          "fullchain",
+          "key"
+        ],
+        "properties": {
+          "fullchain": {
+            "type": "string",
+            "description": "Leaf certificate first, then intermediates (PEM)."
+          },
+          "key": {
+            "type": "string",
+            "description": "Private key of the leaf (PEM, PKCS#8, PKCS#1 or SEC1)."
+          }
+        }
+      },
       "TokenInfo": {
         "type": "object",
         "description": "A paired client as listed by `GET /auth/tokens`. Never carries the token or its hash.",
         "required": [
           "id",
           "name",
-          "created_unix"
+          "created_unix",
+          "scope"
         ],
         "properties": {
           "created_unix": {
@@ -8785,6 +9135,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope",
+            "description": "`full` (everything) or `tls` (certificate upload only)."
           }
         }
       },

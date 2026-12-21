@@ -42,7 +42,7 @@ async def start_user(hass, pi):
     )
     assert r["step_id"] == "user"
     return await hass.config_entries.flow.async_configure(
-        r["flow_id"], {"host": pi.host, "port": pi.port}
+        r["flow_id"], {"host": pi.host, "port": pi.port, "ssl": False}
     )
 
 
@@ -52,7 +52,13 @@ async def test_user_pair_creates_entry(hass: HomeAssistant, fake_pi):
     assert ("POST", "/pair/start", None) in fake_pi.calls
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": CODE})
     assert r["type"] is FlowResultType.CREATE_ENTRY
-    assert r["data"] == {"host": "127.0.0.1", "port": fake_pi.port, "token": TOKEN}
+    assert r["data"] == {
+        "host": "127.0.0.1",
+        "port": fake_pi.port,
+        "ssl": False,
+        "verify_ssl": True,
+        "token": TOKEN,
+    }
     assert r["result"].unique_id == "unit-0001"
     assert r["title"] == "pi-matrix-test"
 
@@ -217,11 +223,17 @@ async def test_reconfigure_updates_address(hass: HomeAssistant, fake_pi):
     r = await entry.start_reconfigure_flow(hass)
     assert r["step_id"] == "reconfigure"
     r = await hass.config_entries.flow.async_configure(
-        r["flow_id"], {"host": fake_pi.host, "port": fake_pi.port}
+        r["flow_id"], {"host": fake_pi.host, "port": fake_pi.port, "ssl": False}
     )
     assert r["type"] is FlowResultType.ABORT
     assert r["reason"] == "reconfigure_successful"
-    assert entry.data == {"host": fake_pi.host, "port": fake_pi.port, "token": TOKEN}
+    assert entry.data == {
+        "host": fake_pi.host,
+        "port": fake_pi.port,
+        "ssl": False,
+        "verify_ssl": True,
+        "token": TOKEN,
+    }
 
 
 async def test_reconfigure_different_unit(hass: HomeAssistant, fake_pi):

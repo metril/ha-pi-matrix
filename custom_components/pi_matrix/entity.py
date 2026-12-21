@@ -3,7 +3,6 @@
 from collections.abc import Awaitable
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
@@ -18,7 +17,8 @@ from .api import (
     RateLimited,
     TooLarge,
 )
-from .const import DEFAULT_PORT, DOMAIN
+from .connection import conn_of
+from .const import DOMAIN
 from .coordinator import PiMatrixCoordinator
 from .errors import ha_error, invalid
 
@@ -75,15 +75,14 @@ def _device_kwargs(info: DeviceInfo) -> dict[str, Any]:
 
 def main_device_info(c: PiMatrixCoordinator) -> DeviceInfo:
     """The unit's own device."""
-    data = c.config_entry.data
-    host, port = data.get(CONF_HOST), data.get(CONF_PORT, DEFAULT_PORT)
+    conn = conn_of(c.config_entry.data, c.config_entry.options)
     return DeviceInfo(
         identifiers={(DOMAIN, c.unit_id)},
         name=c.config_entry.title,
         manufacturer="pi-matrix",
         model="HUB75 controller",
         sw_version=sw_version(c.data),
-        configuration_url=f"http://{host}:{port}/",
+        configuration_url=f"{conn.scheme}://{conn.host}:{conn.port}/",
     )
 
 
