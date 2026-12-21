@@ -103,10 +103,10 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
         """
         if not self._lw_device:
             return None
+        # A nameless entity (the Living Window switch) takes the device name alone.
         name = self.suggested_object_id
-        if not name:
-            return None
-        return f"{self.coordinator.config_entry.title} Living Window {name}"
+        prefix = f"{self.coordinator.config_entry.title} Living Window"
+        return f"{prefix} {name}" if name else prefix
 
     @property
     def device_info(self) -> DeviceInfo | ChildDeviceInfo:

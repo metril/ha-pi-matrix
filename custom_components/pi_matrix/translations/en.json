@@ -107,9 +107,6 @@
       }
     },
     "switch": {
-      "living_window": {
-        "name": "Enabled"
-      },
       "lw_night_mode": {
         "name": "Night mode"
       }
