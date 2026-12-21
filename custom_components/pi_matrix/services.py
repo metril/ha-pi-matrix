@@ -1,4 +1,4 @@
-"""Actions: send_notification, show_image, show_page, set_page_data, step, pause."""
+"""Actions: send_notification, show_image, show_page, set_page_data, step, pause, adjust_pause."""
 
 import asyncio
 import ipaddress
@@ -246,6 +246,28 @@ PAUSE_SCHEMA = vol.Schema(
 )
 
 
+def _one_of_delta_minutes(data: dict[str, Any]) -> dict[str, Any]:
+    if ("delta_minutes" in data) == ("minutes" in data):
+        raise vol.Invalid("give exactly one of delta_minutes or minutes")
+    return data
+
+
+ADJUST_PAUSE_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            **ENTRY,
+            vol.Optional("delta_minutes"): vol.All(
+                vol.Coerce(int), vol.Range(min=-1440, max=1440), vol.NotIn([0])
+            ),
+            vol.Optional("minutes"): vol.All(
+                vol.Coerce(int), vol.Range(min=0, max=1440)
+            ),
+        }
+    ),
+    _one_of_delta_minutes,
+)
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     async def send_notification(call: ServiceCall) -> None:
@@ -293,6 +315,18 @@ def async_setup_services(hass: HomeAssistant) -> None:
         except PiMatrixError as err:
             raise to_ha_error(err, entry.runtime_data.coordinator) from err
 
+    async def adjust_pause(call: ServiceCall) -> None:
+        # The unit announces the new end over the WebSocket; no refresh is needed.
+        entry = _entry(hass, call)
+        client = entry.runtime_data.client
+        try:
+            if "delta_minutes" in call.data:
+                await client.display_adjust_pause(call.data["delta_minutes"])
+            else:
+                await client.display_pause(True, call.data["minutes"])
+        except PiMatrixError as err:
+            raise to_ha_error(err, entry.runtime_data.coordinator) from err
+
     hass.services.async_register(
         DOMAIN, "send_notification", send_notification, NOTIFY_SCHEMA
     )
@@ -301,3 +335,6 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, "set_page_data", set_page_data, DATA_SCHEMA)
     hass.services.async_register(DOMAIN, "step", step, STEP_SCHEMA)
     hass.services.async_register(DOMAIN, "pause", pause, PAUSE_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, "adjust_pause", adjust_pause, ADJUST_PAUSE_SCHEMA
+    )

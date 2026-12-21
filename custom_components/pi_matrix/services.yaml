@@ -130,3 +130,22 @@ pause:
           min: 1
           max: 1440
           unit_of_measurement: min
+adjust_pause:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: pi_matrix
+    delta_minutes:
+      selector:
+        number:
+          min: -1440
+          max: 1440
+          unit_of_measurement: min
+    minutes:
+      selector:
+        number:
+          min: 0
+          max: 1440
+          unit_of_measurement: min
