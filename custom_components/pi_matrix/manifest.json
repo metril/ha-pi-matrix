@@ -9,6 +9,6 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/metril/ha-pi-matrix/issues",
   "requirements": [],
-  "version": "0.2.2",
+  "version": "0.2.3",
   "zeroconf": ["_pi-matrix._tcp.local."]
 }

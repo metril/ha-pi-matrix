@@ -1226,6 +1226,7 @@ class StepReq(TypedDict):
 class UpdateStatus(TypedDict):
     app: ChannelStatus
     auto: bool
+    last_check_ok: NotRequired[bool | None]
     os: ChannelStatus
 
 

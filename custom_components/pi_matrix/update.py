@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .api import Conflict, PiMatrixError
+from .api import Conflict, NotSupported, PiMatrixError
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator
 from .entity import PiMatrixEntity, sw_version, to_ha_error, update_channel
 from .errors import ha_error
@@ -107,6 +107,20 @@ class ChannelUpdate(PiMatrixEntity, UpdateEntity):
             if isinstance(device, dr.DeviceEntry) and device.sw_version != version:
                 registry.async_update_device(device.id, sw_version=version)
         super()._handle_coordinator_update()
+
+    async def async_update(self) -> None:
+        """`homeassistant.update_entity`: have the unit check for releases now.
+
+        The reply is the new update status; it is applied to both update entities. Units
+        older than 0.1.73 lack the endpoint and keep their usual push-fed state.
+        """
+        try:
+            status = await self.coordinator.client.check_update()
+        except NotSupported:
+            return
+        except PiMatrixError as err:
+            raise to_ha_error(err, self.coordinator) from err
+        self.coordinator.async_set_key("update", status)
 
     async def async_install(
         self, version: str | None, backup: bool, **kwargs: Any

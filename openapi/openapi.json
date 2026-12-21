@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.72"
+    "version": "0.1.73"
   },
   "servers": [
     {
@@ -3468,6 +3468,40 @@
           },
           "503": {
             "description": "Not a real OS image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/system/update/check": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Check for a new release now. A request arriving during a running check joins it; a failed check comes back\nas the status with `error` set on each channel, not as an HTTP error.",
+        "operationId": "post_update_check",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          },
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
@@ -9229,6 +9263,13 @@
           "auto": {
             "type": "boolean",
             "description": "Install updates nightly (OS first, then app)."
+          },
+          "last_check_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the last release check worked; absent before any check."
           },
           "os": {
             "$ref": "#/components/schemas/ChannelStatus"

@@ -100,6 +100,7 @@ class FakePi:
         }
         self.curve = [{"percent": 20, "temp_c": 40.0}, {"percent": 100, "temp_c": 70.0}]
         self.calls: list[tuple[str, str, Any]] = []
+        self.check_status: dict[str, Any] = {}
         self.token = TOKEN
         self.code = CODE
         self.unit_id = "unit-0001"
@@ -349,6 +350,13 @@ class FakePi:
             )
             await self.push({"type": "power_settings", "data": body})
             return web.json_response(body)
+        if path == "/system/update/check":
+            self.state["update"] = {
+                **self.state["update"],
+                **self.check_status,
+                "last_check_ok": True,
+            }
+            return web.json_response(self.state["update"])
         if path == "/system/update":
             if method == "POST":
                 return web.Response(status=202)
