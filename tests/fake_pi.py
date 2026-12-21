@@ -1,6 +1,7 @@
 """In-process fake of the Pi HTTP/WebSocket API for tests."""
 
 import asyncio
+import itertools
 from typing import Any
 
 from aiohttp import WSMsgType, web
@@ -84,6 +85,7 @@ class FakePi:
         self.revoked = False
         self.push_delay = 0.0
         self.ws_attempts = 0
+        self.stream_closed = asyncio.Event()
         self._fail: dict[str, list[tuple[int, Any]]] = {}
         self._gates: dict[str, asyncio.Event] = {}
         self._ws: list[web.WebSocketResponse] = []
@@ -293,6 +295,8 @@ class FakePi:
             return web.json_response({"id": 1}, status=202)
         if path == "/preview":
             return web.Response(body=b"\x89PNG", content_type="image/png")
+        if path == "/preview/stream":
+            return await self._preview_stream(request)
         if path in ("/system/reboot", "/system/shutdown"):
             return web.Response(status=202)
         if path == "/power" and method == "PUT":
@@ -308,6 +312,24 @@ class FakePi:
             await self.push({"type": "update", "data": self.state["update"]})
             return web.json_response({"auto": body["auto"]})
         return web.json_response({"error": "not found"}, status=404)
+
+    async def _preview_stream(self, request: web.Request) -> web.StreamResponse:
+        resp = web.StreamResponse(
+            headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame"}
+        )
+        await resp.prepare(request)
+        try:
+            # Two parts at once, then a keepalive part like the unit's heartbeat.
+            for n in itertools.chain((b"one", b"two"), itertools.repeat(b"beat")):
+                await resp.write(
+                    b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n%s\r\n"
+                    % (len(n), n)
+                )
+                if n == b"two" or n == b"beat":
+                    await asyncio.sleep(0.05)
+        finally:
+            self.stream_closed.set()
+        return resp
 
     def _lw(self, path: str, method: str, body: Any) -> web.StreamResponse:
         if path == "/lw/settings":

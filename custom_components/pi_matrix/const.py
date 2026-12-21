@@ -87,6 +87,8 @@ CONF_PROOF_SUPPORTED = "proof_supported"
 
 # Entities moved to the unit's web UI only: their registry entries are removed at setup.
 REMOVED_ENTITY_KEYS: dict[str, tuple[str, ...]] = {
+    # Replaced by the preview camera.
+    "image": ("preview",),
     "select": (
         "lw_temp_unit",
         "lw_media_player",
