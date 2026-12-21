@@ -114,14 +114,14 @@ async def test_refresh_does_not_overwrite_a_newer_write(hass: HomeAssistant, fak
     assert lw.settings["temp_unit"] == "f"
 
 
-async def test_set_time_notifies_listeners(hass: HomeAssistant, fake_pi):
+async def test_settings_patch_notifies_listeners(hass: HomeAssistant, fake_pi):
     fake_pi.lw_settings = {"enabled": True}
     entry = await start(hass, fake_pi, {})
     seen = []
     entry.runtime_data.coordinator.async_add_listener(
         lambda: seen.append(1), frozenset({"lw"})
     )
-    await entry.runtime_data.living_window.async_set_time(["a.example"], [], True)
+    await entry.runtime_data.living_window.async_patch_settings({"temp_unit": "f"})
     assert seen
 
 

@@ -4,13 +4,11 @@ import asyncio
 from datetime import datetime, timedelta
 
 import pytest
-import voluptuous as vol
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from custom_components.pi_matrix.api import PiMatrixError
 from custom_components.pi_matrix.living_window import (
     CALENDAR_EVERY,
     DEBOUNCE_S,
@@ -195,11 +193,7 @@ async def goto(hass, entry, *path):
 
 
 async def save(hass, res):
-    """From any menu level, go back to the top menu and save."""
-    if res["step_id"] == "living_window":
-        res = await hass.config_entries.options.async_configure(
-            res["flow_id"], {"next_step_id": "init"}
-        )
+    """Save from the menu."""
     assert res["type"] == "menu" and res["step_id"] == "init", res
     return await hass.config_entries.options.async_configure(
         res["flow_id"], {"next_step_id": "save"}
@@ -314,187 +308,6 @@ async def test_switch_and_select(hass: HomeAssistant, fake_pi, forecasts):
     )
 
 
-async def test_options_flow_time_servers(hass: HomeAssistant, fake_pi, forecasts):
-    fake_pi.lw_settings = {
-        "enabled": False,
-        "time": {"primary": ["a.test"], "backup": [], "dhcp_backups": True},
-    }
-    entry = await start(hass, fake_pi)
-    res = await goto(hass, entry, "system")
-    assert res["type"] == "form" and res["step_id"] == "system"
-    keys = {str(k) for k in res["data_schema"].schema}
-    assert keys == {"lw_time_primary", "lw_time_backup", "lw_dhcp_backups"}
-
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"], {"lw_time_primary": list("abcde")}
-    )
-    assert res["errors"] == {"lw_time_primary": "too_many_primary"}
-
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"],
-        {
-            "lw_time_primary": ["n1.test"],
-            "lw_time_backup": ["n2.test", "n3.test"],
-            "lw_dhcp_backups": False,
-        },
-    )
-    assert res["type"] == "menu" and res["step_id"] == "init"
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"], {"next_step_id": "living_window"}
-    )
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"], {"next_step_id": "lw_basics"}
-    )
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"], {"lw_weather": WX}
-    )
-    assert res["step_id"] == "living_window"
-    res = await save(hass, res)
-    assert res["type"] == "create_entry"
-    assert res["data"] == {"lw_weather": WX, "lw_media_players": []}
-    assert fake_pi.lw_settings["time"] == {
-        "primary": ["n1.test"],
-        "backup": ["n2.test", "n3.test"],
-        "dhcp_backups": False,
-    }
-    assert fake_pi.lw_settings["enabled"] is False
-    await hass.async_block_till_done()
-
-
-async def test_options_flow_mosaic_gallery_round_trip(
-    hass: HomeAssistant, fake_pi, forecasts
-):
-    fake_pi.lw_settings = {
-        "enabled": True,
-        "time": {"primary": [], "backup": [], "dhcp_backups": True},
-    }
-    entry = await start(hass, fake_pi)
-    res = await goto(hass, entry, "living_window", "lw_mosaic")
-    keys = {str(k) for k in res["data_schema"].schema}
-    assert {
-        "lw_mosaic_url",
-        "lw_mosaic_group",
-        "lw_mosaic_endpoint",
-        "lw_mosaic_key",
-        "lw_gallery_palette",
-        "lw_gallery_dither",
-        "lw_gallery_portrait",
-        "lw_gallery_auto_levels",
-        "lw_image_hosts",
-    } <= keys
-    # The key field is a password selector.
-    sel = next(
-        v for k, v in res["data_schema"].schema.items() if str(k) == "lw_mosaic_key"
-    )
-    assert sel.config["type"] == "password"
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"], {"lw_image_hosts": list("abcdefghi")}
-    )
-    assert res["errors"] == {"lw_image_hosts": "too_many_hosts"}
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"],
-        {
-            "lw_mosaic_url": "http://mosaic.invalid:8000/",
-            "lw_mosaic_group": "grp1",
-            "lw_mosaic_endpoint": "pi-matrix",
-            "lw_mosaic_key": "sk_secret_value",
-            "lw_gallery_palette": "fixed",
-            "lw_gallery_dither": "floyd_steinberg",
-            "lw_gallery_portrait": "skip",
-            "lw_gallery_auto_levels": False,
-            "lw_image_hosts": ["cdn.invalid"],
-        },
-    )
-    res = await save(hass, res)
-    assert res["type"] == "create_entry"
-    # Neither the key nor the unit-side settings are kept in the entry options.
-    assert "sk_secret_value" not in str(res["data"])
-    assert not any(k.startswith(("lw_mosaic", "lw_gallery")) for k in res["data"])
-    s = fake_pi.lw_settings
-    assert s["enabled"] is True
-    assert s["mosaic"] == {
-        "base_url": "http://mosaic.invalid:8000",
-        "group_id": "grp1",
-        "endpoint_id": "pi-matrix",
-        "has_api_key": True,
-    }
-    assert fake_pi.lw_key == "sk_secret_value"
-    assert s["gallery"] == {
-        "palette": "fixed",
-        "dither": "floyd_steinberg",
-        "portrait": "skip",
-        "auto_levels": False,
-    }
-    assert s["images"]["allowed_hosts"] == ["cdn.invalid"]
-    await hass.async_block_till_done()
-
-    # Reopen: current values are the defaults, a blank key keeps the stored one, no write.
-    res = await goto(hass, entry, "living_window", "lw_mosaic")
-    defaults = {
-        str(k): k.default()
-        for k in res["data_schema"].schema
-        if k.default is not vol.UNDEFINED
-    }
-    assert defaults["lw_mosaic_group"] == "grp1"
-    assert defaults["lw_gallery_palette"] == "fixed"
-    assert defaults["lw_gallery_portrait"] == "skip"
-    assert defaults["lw_gallery_auto_levels"] is False
-    n = len([c for c in fake_pi.calls if c[0] == "PUT" and c[1] == "/lw/settings"])
-    res = await hass.config_entries.options.async_configure(res["flow_id"], {})
-    res = await save(hass, res)
-    assert res["type"] == "create_entry"
-    assert (
-        len([c for c in fake_pi.calls if c[0] == "PUT" and c[1] == "/lw/settings"]) == n
-    )
-    assert fake_pi.lw_key == "sk_secret_value"
-    # A new key replaces it; the endpoint name is editable.
-    res = await goto(hass, entry, "living_window", "lw_mosaic")
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"],
-        {"lw_mosaic_key": "sk_new", "lw_mosaic_endpoint": "kitchen"},
-    )
-    res = await save(hass, res)
-    assert res["type"] == "create_entry"
-    assert fake_pi.lw_key == "sk_new"
-    assert fake_pi.lw_settings["mosaic"]["endpoint_id"] == "kitchen"
-    await hass.async_block_till_done()
-
-
-async def test_options_flow_mosaic_sends_nothing_while_disabled(
-    hass: HomeAssistant, fake_pi, forecasts
-):
-    entry = await start(hass, fake_pi)  # enabled is False
-    res = await goto(hass, entry, "living_window")
-    assert res["type"] == "menu"
-    assert "lw_mosaic" not in res["menu_options"]
-    res = await save(hass, res)
-    assert res["type"] == "create_entry"
-    assert "mosaic" not in fake_pi.lw_settings
-    assert fake_pi.lw_key == ""
-    await hass.async_block_till_done()
-
-
-async def test_options_flow_invalid_server(hass: HomeAssistant, fake_pi, forecasts):
-    entry = await start(hass, fake_pi)
-    res = await goto(hass, entry, "system")
-    orig = fake_pi._lw
-
-    def boom(path, method, body):
-        if method == "PUT":
-            import aiohttp.web as w
-
-            return w.json_response(
-                {"field": "time.primary", "message": "bad"}, status=422
-            )
-        return orig(path, method, body)
-
-    fake_pi._lw = boom
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"], {"lw_time_primary": ["bad host"]}
-    )
-    assert res["errors"] == {"base": "invalid_time_server"}
-
-
 async def test_units_follow_core_config(hass: HomeAssistant, fake_pi):
     fake_pi.lw_settings["enabled"] = True
     await start(hass, fake_pi)
@@ -542,7 +355,7 @@ async def test_world_select(hass: HomeAssistant, fake_pi):
 
 async def test_media_players_option(hass: HomeAssistant, fake_pi):
     entry = await start(hass, fake_pi)
-    res = await goto(hass, entry, "living_window", "lw_basics")
+    res = await goto(hass, entry, "lw_basics")
     assert "lw_media_players" in {str(k) for k in res["data_schema"].schema}
 
 
@@ -577,81 +390,6 @@ async def test_world_select_reflects_fixed_world(hass: HomeAssistant, fake_pi):
     world = "select.matrix_living_window_world"
     await until(hass, lambda: hass.states.get(world).attributes.get("options"))
     assert hass.states.get(world).state == "harbor"
-
-
-async def test_options_flow_rotation(hass: HomeAssistant, fake_pi, forecasts):
-    fake_pi.lw_settings = {
-        "enabled": False,
-        "rotation": {
-            "mode": "fixed",
-            "fixed_world": "lakeside",
-            "pool": ["lakeside", "harbor"],
-            "seasons": {"winter": ["harbor"], "spring": [], "summer": [], "autumn": []},
-        },
-    }
-    entry = await start(hass, fake_pi)
-    res = await goto(hass, entry, "living_window", "rotation")
-    assert res["step_id"] == "rotation"
-    keys = {str(k) for k in res["data_schema"].schema}
-    assert {"rotation_mode", "rotation_pool", "rotation_autumn"} <= keys
-    base = {
-        "rotation_mode": "fixed",
-        "rotation_fixed_world": "lakeside",
-        "rotation_pool": ["lakeside", "harbor"],
-        "rotation_winter": ["harbor"],
-        "rotation_spring": [],
-        "rotation_summer": [],
-        "rotation_autumn": [],
-    }
-    puts = lambda: [
-        c for c in fake_pi.calls if c[0] == "PUT" and c[1] == "/lw/settings"
-    ]
-    n = len(puts())
-    res2 = await hass.config_entries.options.async_configure(
-        res["flow_id"], {**base, "rotation_pool": ["harbor"] * 21}
-    )
-    assert res2["errors"] == {"rotation_pool": "too_many_worlds"}
-    res2 = await hass.config_entries.options.async_configure(res["flow_id"], base)
-    assert res2["step_id"] == "living_window"
-    assert len(puts()) == n  # unchanged: no write
-    assert fake_pi.lw_settings["enabled"] is False
-    await hass.async_block_till_done()
-
-    res = await goto(hass, entry, "living_window", "rotation")
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"],
-        {
-            **base,
-            "rotation_mode": "season",
-            "rotation_spring": ["harbor"],
-            "rotation_summer": ["harbor"],
-            "rotation_autumn": ["lakeside"],
-        },
-    )
-    assert res["step_id"] == "living_window"
-    rot = fake_pi.lw_settings["rotation"]
-    assert rot["mode"] == "season" and rot["seasons"]["summer"] == ["harbor"]
-    assert fake_pi.lw_settings["enabled"] is False
-    await hass.async_block_till_done()
-
-
-async def test_options_flow_rotation_fetch_error_returns_to_menu(
-    hass: HomeAssistant, fake_pi, forecasts, monkeypatch
-):
-    entry = await start(hass, fake_pi)
-    res = await goto(hass, entry, "living_window")
-
-    async def boom():
-        raise PiMatrixError("down")
-
-    monkeypatch.setattr(entry.runtime_data.client, "lw_catalog", boom)
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"], {"next_step_id": "rotation"}
-    )
-    assert res["type"] == "menu" and res["step_id"] == "living_window"
-    res = await save(hass, res)
-    assert res["type"] == "create_entry"
-    await hass.async_block_till_done()
 
 
 ROLES = {
@@ -800,43 +538,6 @@ async def test_disabled_forwards_nothing(
     assert calls(fake_pi, "PATCH", "/lw/state") == []
     assert [c for c in fake_pi.calls if c[0] == "PUT" and c[1] == "/lw/settings"] == []
     assert calendar_events == []
-
-
-async def test_options_flow_roles(hass: HomeAssistant, fake_pi, forecasts):
-    entry = await start(hass, fake_pi, {"lw_alarm": "alarm_control_panel.test_old"})
-    res = await goto(hass, entry, "living_window", "lw_roles")
-    assert res["step_id"] == "lw_roles"
-    keys = {str(k) for k in res["data_schema"].schema}
-    assert {"lw_washer_state", "lw_circuits", "lw_calendars"} <= keys
-    res2 = await hass.config_entries.options.async_configure(
-        res["flow_id"], {"lw_circuits": ["sensor.x"] * 9}
-    )
-    assert res2["errors"] == {"lw_circuits": "too_many_entities_role"}
-    res2 = await hass.config_entries.options.async_configure(
-        res["flow_id"],
-        {
-            "lw_dryer": "input_boolean.test_dryer",
-            "lw_ups": ["sensor.test_ups_a"],
-            "lw_circuits": [],
-        },
-    )
-    assert res2["step_id"] == "lw_labels"
-    assert [str(k) for k in res2["data_schema"].schema] == ["sensor.test_ups_a"]
-    res3 = await hass.config_entries.options.async_configure(
-        res2["flow_id"], {"sensor.test_ups_a": "toolong"}
-    )
-    assert res3["errors"] == {"sensor.test_ups_a": "label_too_long"}
-    res2 = await hass.config_entries.options.async_configure(
-        res3["flow_id"], {"sensor.test_ups_a": " rk "}
-    )
-    assert res2["step_id"] == "living_window", res2.get("errors")
-    res2 = await save(hass, res2)
-    assert res2["type"] == "create_entry"
-    assert res2["data"]["lw_labels"] == {"sensor.test_ups_a": "RK"}
-    assert res2["data"]["lw_dryer"] == "input_boolean.test_dryer"
-    assert res2["data"]["lw_ups"] == ["sensor.test_ups_a"]
-    assert "lw_alarm" not in res2["data"]  # cleared
-    await hass.async_block_till_done()
 
 
 async def test_options_flow_keeps_roles_without_edit(
@@ -1125,10 +826,11 @@ async def test_options_flow_lux_sensor_selector(
     hass: HomeAssistant, fake_pi, forecasts
 ):
     entry = await start(hass, fake_pi, {})
-    res = await goto(hass, entry, "living_window", "lw_roles")
+    res = await goto(hass, entry, "lw_basics")
     key = next(k for k in res["data_schema"].schema if str(k) == "lw_lux_sensor")
     cfg = res["data_schema"].schema[key].config
-    assert cfg["domain"] == ["sensor"] and cfg["device_class"] == ["illuminance"]
+    assert cfg["domain"] == ["sensor"]
+    assert cfg["filter"] == [{"domain": ["sensor"], "device_class": ["illuminance"]}]
     res = await hass.config_entries.options.async_configure(
         res["flow_id"], {"lw_lux_sensor": LUX}
     )
@@ -1640,16 +1342,19 @@ async def test_printer_and_vacuum_nothing_while_disabled(
 
 async def test_options_flow_printer_and_vacuum_roles(hass: HomeAssistant, fake_pi):
     entry = await start(hass, fake_pi, {})
-    res = await goto(hass, entry, "living_window", "lw_roles")
-    schema = res["data_schema"].schema
-    keys = {str(k): v for k, v in schema.items()}
-    assert set(P_) | set(V_) <= set(keys)
+    res = await goto(hass, entry, "lw_printer")
+    keys = {str(k): v for k, v in res["data_schema"].schema.items()}
+    assert set(keys) >= set(P_)
     assert keys["lw_printer_thumbnail"].config["domain"] == ["image"]
-    assert keys["lw_vacuum"].config["domain"] == ["vacuum"]
     assert keys["lw_printer_state"].config["domain"] == ["sensor"]
+    res = await hass.config_entries.options.async_configure(res["flow_id"], P_)
     res = await hass.config_entries.options.async_configure(
-        res["flow_id"], {**P_, **V_}
+        res["flow_id"], {"next_step_id": "lw_vacuum"}
     )
+    keys = {str(k): v for k, v in res["data_schema"].schema.items()}
+    assert set(keys) >= set(V_)
+    assert keys["lw_vacuum"].config["domain"] == ["vacuum"]
+    res = await hass.config_entries.options.async_configure(res["flow_id"], V_)
     res = await save(hass, res)
     assert res["data"]["lw_printer_thumbnail"] == "image.test_pr_thumb"
     assert res["data"]["lw_vacuum_dock_error"] == "sensor.test_vac_dock_error"
@@ -1872,7 +1577,7 @@ async def test_ride_nothing_while_disabled(hass: HomeAssistant, fake_pi):
 
 async def test_options_flow_ride_roles(hass: HomeAssistant, fake_pi):
     entry = await start(hass, fake_pi, {})
-    res = await goto(hass, entry, "living_window", "lw_roles")
+    res = await goto(hass, entry, "lw_ride")
     keys = {str(k): v for k, v in res["data_schema"].schema.items()}
     assert set(R_) <= set(keys)
     assert keys["lw_ride_active"].config["domain"] == ["input_boolean", "binary_sensor"]

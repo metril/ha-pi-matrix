@@ -246,8 +246,14 @@ async def test_options_flow(hass, fake_pi):
     assert res["type"] == "menu" and res["step_id"] == "init"
     assert res["menu_options"] == [
         "pages",
-        "living_window",
-        "system",
+        "lw_basics",
+        "lw_laundry",
+        "lw_air",
+        "lw_energy",
+        "lw_house",
+        "lw_printer",
+        "lw_vacuum",
+        "lw_ride",
         "save",
     ]
     res = await hass.config_entries.options.async_configure(
