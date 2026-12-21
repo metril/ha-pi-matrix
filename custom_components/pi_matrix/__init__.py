@@ -2,7 +2,7 @@
 
 import asyncio
 
-from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN, Platform
+from homeassistant.const import CONF_HOST, CONF_TOKEN, CONF_VERIFY_SSL, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
@@ -18,12 +18,14 @@ from homeassistant.helpers.aiohttp_client import (
     async_get_clientsession,
 )
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.util.ssl import client_context
 
 from .api import AuthError, CannotConnect, PiMatrixClient, PiMatrixError, WrongHost
+from .connection import conn_of
 from .const import (
+    CONF_FINGERPRINT,
     CONF_INFO_ENTITIES,
     CONF_PROOF_SUPPORTED,
-    DEFAULT_PORT,
     DOMAIN,
     REMOVED_ENTITY_KEYS,
     SETUP_TIMEOUT,
@@ -57,6 +59,67 @@ PLATFORMS: list[Platform] = [
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
+_REPINNING = f"{DOMAIN}_repinning"
+
+
+def _issue_ids(entry: PiMatrixConfigEntry) -> tuple[str, str]:
+    return f"https_required_{entry.entry_id}", f"fingerprint_changed_{entry.entry_id}"
+
+
+async def _fingerprint_changed(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> None:
+    """The unit presents another certificate than the one trusted on first use. If it now
+    verifies against the system CAs for the configured host name (a CertForge certificate
+    replaced the self-signed one), switch the entry to verification. Otherwise ask the user."""
+    busy: set[str] = hass.data.setdefault(_REPINNING, set())
+    if entry.entry_id in busy:
+        return
+    busy.add(entry.entry_id)
+    try:
+        conn = conn_of(entry.data, entry.options)
+        probe = PiMatrixClient(
+            async_get_clientsession(hass),
+            conn.host,
+            conn.port,
+            entry.data[CONF_TOKEN],
+            resolver=hass.data.get(DATA_RESOLVER),
+            use_ssl=True,
+            verify_ssl=True,
+            ssl_context=client_context(),
+        )
+        try:
+            trusted = await probe.holds_token() is True
+        except PiMatrixError:
+            trusted = False
+        finally:
+            await probe.close()
+        _, issue = _issue_ids(entry)
+        if trusted:
+            data = {k: v for k, v in entry.data.items() if k != CONF_FINGERPRINT}
+            hass.config_entries.async_update_entry(
+                entry,
+                data={**data, CONF_VERIFY_SSL: True},
+                options={
+                    k: v
+                    for k, v in entry.options.items()
+                    if k not in (CONF_VERIFY_SSL, CONF_FINGERPRINT)
+                },
+            )
+            ir.async_delete_issue(hass, DOMAIN, issue)
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+        else:
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                issue,
+                is_fixable=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key="fingerprint_changed",
+                translation_placeholders={"name": entry.title, "host": conn.host},
+            )
+    finally:
+        busy.discard(entry.entry_id)
+
+
 def _client(
     hass: HomeAssistant, entry: PiMatrixConfigEntry, remember_proof: bool = True
 ) -> PiMatrixClient:
@@ -69,14 +132,51 @@ def _client(
             entry, data={**entry.data, CONF_PROOF_SUPPORTED: True}
         )
 
+    conn = conn_of(entry.data, entry.options)
+
+    @callback
+    def pinned(fingerprint: str) -> None:
+        # Trust on first use: keep the certificate seen at the first proven connection.
+        hass.config_entries.async_update_entry(
+            entry,
+            data={**entry.data, CONF_FINGERPRINT: fingerprint},
+            options={k: v for k, v in entry.options.items() if k != CONF_FINGERPRINT},
+        )
+
+    @callback
+    def changed(got: str) -> None:
+        # Not tied to the entry: a failed setup cancels the entry's own tasks.
+        hass.async_create_background_task(
+            _fingerprint_changed(hass, entry), "pi_matrix fingerprint"
+        )
+
+    @callback
+    def https_required() -> None:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            _issue_ids(entry)[0],
+            is_fixable=False,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="https_required",
+            translation_placeholders={"name": entry.title, "host": conn.host},
+        )
+
     return PiMatrixClient(
         session,
-        entry.data[CONF_HOST],
-        entry.data.get(CONF_PORT, DEFAULT_PORT),
+        conn.host,
+        conn.port,
         entry.data[CONF_TOKEN],
+        use_ssl=conn.ssl,
+        verify_ssl=conn.verify,
+        ssl_context=client_context() if conn.ssl and conn.verify else None,
         resolver=hass.data.get(DATA_RESOLVER),  # the one the shared session uses (mDNS)
         proof_supported=bool(entry.data.get(CONF_PROOF_SUPPORTED)),
         on_proof_supported=remember if remember_proof else None,
+        fingerprint=conn.fingerprint,
+        on_fingerprint=pinned,
+        on_fingerprint_changed=changed,
+        on_https_required=https_required,
     )
 
 
@@ -106,6 +206,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
         await client.close()
         raise ConfigEntryNotReady(str(err)) from err
     entry.async_on_unload(client.close)
+    # Connected and (if pinned or verified) the certificate is the right one.
+    for issue in _issue_ids(entry):
+        ir.async_delete_issue(hass, DOMAIN, issue)
 
     coordinator = PiMatrixCoordinator(hass, entry, client, caps)
     coordinator.async_start()

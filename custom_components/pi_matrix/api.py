@@ -9,6 +9,7 @@ import logging
 import re
 import secrets
 import socket
+import ssl as ssl_lib
 from collections import defaultdict
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
@@ -56,6 +57,22 @@ class PiMatrixError(Exception):
 
 class CannotConnect(PiMatrixError):
     """Pi unreachable or timed out."""
+
+
+class CertificateError(CannotConnect):
+    """The unit's HTTPS certificate was refused (untrusted, expired or for another name)."""
+
+
+class FingerprintChanged(CertificateError):
+    """The unit's certificate is not the one pinned when it was first trusted."""
+
+    def __init__(self, got: str) -> None:
+        super().__init__(f"certificate fingerprint changed to {got}")
+        self.got = got
+
+
+class HttpsRequired(CannotConnect):
+    """The unit redirects plain HTTP to HTTPS: this entry has to be switched to HTTPS."""
 
 
 class AuthError(PiMatrixError):
@@ -195,13 +212,79 @@ def merge_patch(target: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str
     return out
 
 
-def build_base(host: str, port: int) -> str:
-    """`http://host:port/api/v1`, refusing hosts that would alter the request target."""
+def _conn_error(err: BaseException) -> CannotConnect:
+    """`CannotConnect`, or its `CertificateError` flavour for a failed TLS handshake."""
+    text = str(err) or type(err).__name__
+    if isinstance(err, aiohttp.ServerFingerprintMismatch):
+        return FingerprintChanged(err.got.hex())
+    if isinstance(err, aiohttp.ClientSSLError | ssl_lib.SSLError):
+        return CertificateError(text)
+    return CannotConnect(text)
+
+
+_REDIRECTS = (301, 302, 303, 307, 308)
+
+
+class _Redirected(Exception):
+    """A redirect was about to be followed (the session refuses to)."""
+
+    def __init__(self, resp: aiohttp.ClientResponse) -> None:
+        super().__init__("redirect")
+        self.resp = resp
+
+
+def _no_redirects() -> aiohttp.TraceConfig:
+    """Trace config that turns any redirect into `_Redirected` (needed for `ws_connect`, which
+    cannot be told not to follow them)."""
+
+    async def refuse(
+        session: aiohttp.ClientSession,
+        ctx: Any,
+        params: aiohttp.TraceRequestRedirectParams,
+    ) -> None:
+        raise _Redirected(params.response)
+
+    cfg = aiohttp.TraceConfig()
+    cfg.on_request_redirect.append(refuse)
+    return cfg
+
+
+async def fetch_fingerprint(ip: str, port: int) -> str:
+    """SHA-256 (hex) of the certificate the server at `ip` presents, without trusting it. The
+    caller pins what it gets, so every later request is held to this very certificate."""
+    ctx = ssl_lib.SSLContext(ssl_lib.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl_lib.CERT_NONE
+    try:
+        async with asyncio.timeout(REQUEST_TIMEOUT):
+            _, writer = await asyncio.open_connection(ip, port, ssl=ctx)
+    except (OSError, TimeoutError) as err:
+        raise CannotConnect(str(err) or type(err).__name__) from err
+    try:
+        obj = writer.get_extra_info("ssl_object")
+        der = obj.getpeercert(binary_form=True) if obj else None
+    finally:
+        writer.close()
+    if not der:
+        raise CannotConnect("no certificate presented")
+    return hashlib.sha256(der).hexdigest()
+
+
+def build_base(host: str, port: int, https: bool = False) -> str:
+    """`http(s)://host:port/api/v1`, refusing hosts that would alter the request target.
+
+    The URL keeps the configured name even though connections go to the pinned address, so
+    TLS uses that name for SNI and for checking the certificate.
+    """
     host = host.strip().strip("[]")
     if not host or _BAD_HOST.search(host):
         raise InvalidHost(host)
     try:
-        return str(URL.build(scheme="http", host=host, port=port, path=API_BASE))
+        return str(
+            URL.build(
+                scheme="https" if https else "http", host=host, port=port, path=API_BASE
+            )
+        )
     except ValueError as err:
         raise InvalidHost(host) from err
 
@@ -237,9 +320,31 @@ class PiMatrixClient:
         resolver: AbstractResolver | None = None,
         proof_supported: bool = False,
         on_proof_supported: Callable[[], None] | None = None,
+        use_ssl: bool = False,
+        verify_ssl: bool = True,
+        ssl_context: ssl_lib.SSLContext | None = None,
+        fingerprint: str | None = None,
+        on_fingerprint: Callable[[str], None] | None = None,
+        on_fingerprint_changed: Callable[[str], None] | None = None,
+        on_https_required: Callable[[], None] | None = None,
     ) -> None:
         self._session = session
-        self._base = build_base(host, port)
+        self._base = build_base(host, port, use_ssl)
+        # Certificate checking for every connection: off, the given context, or the default.
+        # Without verification a unit is trusted on first use: its certificate fingerprint is
+        # recorded at the first proven connection and required from then on.
+        self._use_ssl = use_ssl
+        self._ssl: ssl_lib.SSLContext | bool | aiohttp.Fingerprint = (
+            (aiohttp.Fingerprint(bytes.fromhex(fingerprint)) if fingerprint else False)
+            if use_ssl and not verify_ssl
+            else (ssl_context or True)
+        )
+        self._tofu = use_ssl and not verify_ssl and not fingerprint
+        # Fingerprint the unit presented on the last connection (verification off).
+        self.peer_fingerprint: str | None = None
+        self._on_fingerprint = on_fingerprint
+        self._on_fingerprint_changed = on_fingerprint_changed
+        self._on_https_required = on_https_required
         url = URL(self._base)
         self._host = url.host or ""
         self._port = url.port or port
@@ -267,8 +372,42 @@ class PiMatrixClient:
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._token}"} if self._token else {}
 
+    async def learn_fingerprint(self) -> str:
+        """Trust on first use for a flow: the certificate the host presents right now. Use it
+        as `fingerprint` for the requests that follow."""
+        ip = (await self._candidates())[0]
+        self.peer_fingerprint = await fetch_fingerprint(ip, self._port)
+        return self.peer_fingerprint
+
+    def _wrap(self, err: BaseException) -> CannotConnect:
+        out = _conn_error(err)
+        if isinstance(out, FingerprintChanged) and self._on_fingerprint_changed:
+            self._on_fingerprint_changed(out.got)
+        return out
+
+    def _no_redirect(self, resp: aiohttp.ClientResponse | None, status: int) -> None:
+        """Never follow a redirect (the bearer must not leave the proven connection). A
+        plain-HTTP entry whose unit sends us to HTTPS needs switching: say so."""
+        if status not in _REDIRECTS:
+            return
+        loc = resp.headers.get("Location", "") if resp is not None else ""
+        try:
+            target = URL(loc)
+        except ValueError:
+            target = URL()
+        if (
+            not self._use_ssl
+            and target.scheme == "https"
+            and (target.host or "").lower() == self._host.lower()
+        ):
+            if self._on_https_required:
+                self._on_https_required()
+            raise HttpsRequired("this unit now requires HTTPS")
+        raise CannotConnect(f"unexpected redirect (HTTP {status})")
+
     async def _raise(self, resp: aiohttp.ClientResponse) -> None:
         s = resp.status
+        self._no_redirect(resp, s)
         if s < 400:
             return
         body = await _body(resp)
@@ -316,6 +455,8 @@ class PiMatrixClient:
                 params=params,
                 headers=self._headers,
                 timeout=aiohttp.ClientTimeout(total=timeout),
+                ssl=self._ssl,
+                allow_redirects=False,
             ) as resp:
                 if resp.status in allow:
                     return None
@@ -326,7 +467,7 @@ class PiMatrixClient:
         except (aiohttp.ClientError, TimeoutError) as err:
             if session is self._own:
                 self._retire()
-            raise CannotConnect(str(err) or type(err).__name__) from err
+            raise self._wrap(err) from err
         finally:
             if leased is not None:
                 await self._release(leased)
@@ -415,31 +556,39 @@ class PiMatrixClient:
             raise CannotConnect(f"{self._host} did not resolve")
         return out
 
-    async def _challenge_at(self, ip: str, token: str) -> bool | None:
+    async def _challenge_at(
+        self, ip: str, token: str, fp: str | None = None
+    ) -> bool | None:
         """Challenge the unit at `ip` over an unauthenticated connection to exactly that
-        address. True: proven. False: answered wrongly. None: no such endpoint."""
+        address. True: proven. False: answered wrongly. None: no such endpoint. `fp` holds the
+        connection to one certificate (trust on first use)."""
+        ssl_arg = aiohttp.Fingerprint(bytes.fromhex(fp)) if fp else self._ssl
         nonce = secrets.token_hex(16)
         url = URL(self._base + "/auth/challenge")
         try:
             async with (
                 aiohttp.ClientSession(
                     connector=aiohttp.TCPConnector(
-                        resolver=PinnedResolver([ip]), force_close=True
-                    )
+                        resolver=PinnedResolver([ip]), force_close=True, ssl=ssl_arg
+                    ),
+                    trace_configs=[_no_redirects()],
                 ) as session,
                 session.get(
                     url,
                     params={"nonce": nonce},
                     timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
+                    ssl=ssl_arg,
+                    allow_redirects=False,
                 ) as resp,
             ):
+                self._no_redirect(resp, resp.status)
                 if resp.status == 404:
                     return None
                 if resp.status != 200:  # 429, 5xx...: no answer, not a wrong host
                     raise CannotConnect(f"challenge answered HTTP {resp.status}")
                 res = await _body(resp)
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CannotConnect(str(err) or type(err).__name__) from err
+            raise self._wrap(err) from err
         proofs = res.get("proofs") if isinstance(res, dict) else None
         if not isinstance(proofs, list) or not all(isinstance(p, str) for p in proofs):
             return False
@@ -449,29 +598,30 @@ class PiMatrixClient:
             for p in proofs
         )
 
-    async def _probe(self, token: str) -> tuple[str | None, bool | None]:
-        """(address, result) of challenging each candidate in order: the first to prove wins;
-        else False if any answered wrongly, None if any lacked the endpoint. Raises
-        `CannotConnect` when none answered."""
+    async def _probe(self, token: str) -> tuple[str | None, bool | None, str | None]:
+        """(address, result, fingerprint) of challenging each candidate in order: the first to
+        prove wins; else False if any answered wrongly, None if any lacked the endpoint.
+        Raises `CannotConnect` when none answered."""
         wrong = False
-        legacy: str | None = None
+        legacy: tuple[str, str | None] | None = None
         err: CannotConnect | None = None
         for ip in await self._candidates():
             try:
-                res = await self._challenge_at(ip, token)
+                fp = await fetch_fingerprint(ip, self._port) if self._tofu else None
+                res = await self._challenge_at(ip, token, fp)
             except CannotConnect as e:
                 err = e
                 continue
             if res:
-                return ip, True
+                return ip, True, fp
             if res is None:
-                legacy = legacy or ip
+                legacy = legacy or (ip, fp)
             else:
                 wrong = True
         if wrong:
-            return None, False
+            return None, False, None
         if legacy:
-            return legacy, None
+            return legacy[0], None, legacy[1]
         raise err or CannotConnect("no address answered")
 
     async def holds_token(self, token: str | None = None) -> bool | None:
@@ -480,7 +630,9 @@ class PiMatrixClient:
         token = token or self._token
         if not token:
             return False
-        return (await self._probe(token))[1]
+        _, res, fp = await self._probe(token)
+        self.peer_fingerprint = fp or self.peer_fingerprint
+        return res
 
     async def prove(self) -> aiohttp.ClientSession | None:
         """Pin the first address of the host that proves it holds our token; until then no
@@ -489,7 +641,7 @@ class PiMatrixClient:
         async with self._prove_lock:
             if self._own is not None or not self._token:
                 return self._own
-            ip, res = await self._probe(self._token)
+            ip, res, fp = await self._probe(self._token)
             if res is True:
                 if not self.proof_supported:
                     self.proof_supported = True
@@ -501,8 +653,18 @@ class PiMatrixClient:
                 raise WrongHost(f"{self._host} did not prove it holds the token")
             assert ip is not None
             self._pin_ip = ip
+            if self._tofu and fp:
+                # Trust on first use: from now on only this certificate is accepted.
+                self._tofu = False
+                self.peer_fingerprint = fp
+                self._ssl = aiohttp.Fingerprint(bytes.fromhex(fp))
+                if self._on_fingerprint:
+                    self._on_fingerprint(fp)
             session = self._own = aiohttp.ClientSession(
-                connector=aiohttp.TCPConnector(resolver=PinnedResolver([ip]))
+                connector=aiohttp.TCPConnector(
+                    resolver=PinnedResolver([ip]), ssl=self._ssl
+                ),
+                trace_configs=[_no_redirects()],
             )
         await self._close_retired()
         return session
@@ -640,11 +802,13 @@ class PiMatrixClient:
                     timeout=aiohttp.ClientTimeout(
                         total=None, connect=10, sock_connect=10, sock_read=15
                     ),
+                    ssl=self._ssl,
+                    allow_redirects=False,
                 )
             except (aiohttp.ClientError, TimeoutError) as err:
                 if session is self._own:
                     self._retire()
-                raise CannotConnect(str(err) or type(err).__name__) from err
+                raise self._wrap(err) from err
             try:
                 if resp.status == 503:
                     yield None
@@ -703,8 +867,9 @@ class PiMatrixClient:
         # failing request never tears it down and its end never breaks a request.
         session = aiohttp.ClientSession(
             connector=aiohttp.TCPConnector(
-                resolver=PinnedResolver([self._pin_ip or ""])
-            )
+                resolver=PinnedResolver([self._pin_ip or ""]), ssl=self._ssl
+            ),
+            trace_configs=[_no_redirects()],
         )
         try:
             async for event in self._events(session):
@@ -720,13 +885,17 @@ class PiMatrixClient:
                     headers=self._headers,
                     heartbeat=None,
                     timeout=aiohttp.ClientWSTimeout(ws_close=REQUEST_TIMEOUT),
+                    ssl=self._ssl,
                 )
         except aiohttp.WSServerHandshakeError as err:
             if err.status == 401:
                 raise AuthError from err
             raise CannotConnect(str(err) or type(err).__name__) from err
+        except _Redirected as err:
+            self._no_redirect(err.resp, err.resp.status)
+            raise CannotConnect("unexpected redirect") from err
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CannotConnect(str(err) or type(err).__name__) from err
+            raise self._wrap(err) from err
         try:
             while True:
                 # The Pi pings every 30 s; aiohttp pongs and the read timeout
