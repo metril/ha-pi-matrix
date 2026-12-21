@@ -11,7 +11,7 @@
         },
         "data_description": {
           "host": "Hostname or IPv4 address of the pi-matrix.",
-          "port": "HTTP port of the pi-matrix API (default 8080)."
+          "port": "HTTP port of the pi-matrix API (default 80)."
         }
       },
       "zeroconf_confirm": {
@@ -41,7 +41,7 @@
         },
         "data_description": {
           "host": "Hostname or IPv4 address of the pi-matrix.",
-          "port": "HTTP port of the pi-matrix API (default 8080)."
+          "port": "HTTP port of the pi-matrix API (default 80)."
         }
       }
     },
