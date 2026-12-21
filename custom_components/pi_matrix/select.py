@@ -108,7 +108,12 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
             except PiMatrixError:
                 pass
         # Built-in lw-* playlists are only offered while Living Window is on.
-        playlists = [p for p in playlists if lw_on or not p.get("builtin")]
+        # Playlists hidden from Home Assistant (`ha` false; absent on older units = shown) are omitted.
+        playlists = [
+            p
+            for p in playlists
+            if (lw_on or not p.get("builtin")) and p.get("ha", True) is not False
+        ]
         have = {p["id"] for p in playlists}
         self._labels = _labels(playlists + [p for p in extra if p["id"] not in have])
         self._loaded = True

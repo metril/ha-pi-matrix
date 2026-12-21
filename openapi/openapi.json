@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.70"
+    "version": "0.1.72"
   },
   "servers": [
     {
@@ -1234,7 +1234,7 @@
             }
           },
           "507": {
-            "description": "Media quota full",
+            "description": "Not enough free space",
             "content": {
               "application/json": {
                 "schema": {
@@ -1692,7 +1692,7 @@
             }
           },
           "507": {
-            "description": "Page limit reached",
+            "description": "Library full",
             "content": {
               "application/json": {
                 "schema": {
@@ -2054,7 +2054,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Playlist"
+                "$ref": "#/components/schemas/PlaylistIn"
               }
             }
           },
@@ -2109,7 +2109,7 @@
             }
           },
           "507": {
-            "description": "Playlist limit reached",
+            "description": "Library full",
             "content": {
               "application/json": {
                 "schema": {
@@ -2881,7 +2881,7 @@
         ],
         "operationId": "restore",
         "requestBody": {
-          "description": "A tar from GET /system/backup, or a legacy (format 1) JSON backup; at most 80 MiB",
+          "description": "A tar from GET /system/backup, or a legacy (format 1) JSON backup; at most 128 MiB",
           "content": {
             "application/x-tar": {
               "schema": {
@@ -2910,7 +2910,7 @@
             }
           },
           "413": {
-            "description": "Over 80 MiB",
+            "description": "Over 128 MiB, or the restored media exceed the 128 MiB cap",
             "content": {
               "application/json": {
                 "schema": {
@@ -3865,6 +3865,15 @@
           "queued"
         ],
         "properties": {
+          "item_remaining_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Milliseconds left of the current playlist item, as of this status (frozen while paused).\nOnly playlists report it. It is not republished as it counts down: clients count on from\nthe moment the status arrived, and a new status comes with every page change or pause change.",
+            "minimum": 0
+          },
           "notification": {
             "type": [
               "integer",
@@ -4511,40 +4520,10 @@
         "type": "object",
         "required": [
           "upload_bytes",
-          "media_items",
-          "media_bytes",
-          "pages",
-          "playlists",
-          "playlist_items",
           "notifications"
         ],
         "properties": {
-          "media_bytes": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
-          },
-          "media_items": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
           "notifications": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "pages": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "playlist_items": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "playlists": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -7494,6 +7473,15 @@
             "format": "int64",
             "minimum": 0
           },
+          "free_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bytes still available for uploads (free space on the data volume minus the reserve\nthat uploads leave unused, never negative); absent if unreadable.",
+            "minimum": 0
+          },
           "items": {
             "type": "integer",
             "format": "int32",
@@ -8138,6 +8126,40 @@
           "items"
         ],
         "properties": {
+          "ha": {
+            "type": "boolean",
+            "description": "Listed in Home Assistant's playlist select. Playlists saved before this field existed count as shown."
+          },
+          "id": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistItem"
+            }
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaylistIn": {
+        "type": "object",
+        "description": "Playlist as sent to `PUT /playlists/{id}`.",
+        "required": [
+          "id",
+          "name",
+          "items"
+        ],
+        "properties": {
+          "ha": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Listed in Home Assistant's playlist select. Absent: an existing playlist keeps its\nvalue and a new one is listed."
+          },
           "id": {
             "type": "string"
           },
