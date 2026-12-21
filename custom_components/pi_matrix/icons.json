@@ -29,7 +29,7 @@
         "default": "mdi:weather-night"
       }
     },
-    "image": {
+    "camera": {
       "preview": {
         "default": "mdi:television-guide"
       }

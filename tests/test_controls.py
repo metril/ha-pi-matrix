@@ -223,13 +223,6 @@ async def test_library_burst_coalesced(hass: HomeAssistant, fake_pi):
     fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
     entry = await setup(hass, fake_pi)
     c = entry.runtime_data.coordinator
-    writes = []
-    hass.bus.async_listen(
-        "state_changed",
-        lambda e: (
-            writes.append(e) if e.data["entity_id"] == "image.matrix_preview" else None
-        ),
-    )
     await until(hass, lambda: calls(fake_pi, "GET", "/playlists"))
     for _ in range(5):  # let the other first reads (info pages) land
         await asyncio.sleep(0.02)
@@ -239,9 +232,8 @@ async def test_library_burst_coalesced(hass: HomeAssistant, fake_pi):
         await fake_pi.push({"type": "library", "data": {"revision": rev}})
     await until(hass, lambda: c.data["library_revision"] == 11)
     assert len(calls(fake_pi, "GET", "/playlists")) == n  # debounced
-    assert not writes
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=16))
-    await until(hass, lambda: len(writes) == 1)  # image throttled to 15 s
+    await hass.async_block_till_done()
     assert len(calls(fake_pi, "GET", "/playlists")) == n
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
     await until(hass, lambda: len(calls(fake_pi, "GET", "/playlists")) == n + 1)

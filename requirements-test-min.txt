@@ -2,5 +2,8 @@
 # Installed on top of the dev tools by the ha-test-min CI job, never together with pytest-homeassistant.
 pytest-homeassistant-custom-component==0.13.363
 pytest-xdist
+# homeassistant.components.camera imports these.
+numpy
+PyTurboJPEG==1.8.3
 # habluetooth 10.0.0 (2026-12-20) dropped util.recover_adapter, which HA 2026.9 test fixtures patch.
 habluetooth==9.0.0
