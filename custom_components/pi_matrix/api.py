@@ -632,7 +632,9 @@ class PiMatrixClient:
                     self._base + "/preview/stream",
                     params={"format": fmt, "scale": scale},
                     headers=self._headers,
-                    timeout=aiohttp.ClientTimeout(total=None, sock_read=15),
+                    timeout=aiohttp.ClientTimeout(
+                        total=None, connect=10, sock_connect=10, sock_read=15
+                    ),
                 )
             except (aiohttp.ClientError, TimeoutError) as err:
                 if session is self._own:
