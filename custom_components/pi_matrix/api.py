@@ -10,7 +10,6 @@ import re
 import secrets
 import socket
 import ssl as ssl_lib
-from collections import defaultdict
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from typing import Any, cast
@@ -41,7 +40,13 @@ from .api_models import (
     StepDir,
     StepTarget,
 )
-from .const import API_BASE, DEFAULT_PORT, REQUEST_TIMEOUT, WS_IDLE_TIMEOUT
+from .const import (
+    API_BASE,
+    DEFAULT_PORT,
+    MIN_APP_VERSION,
+    REQUEST_TIMEOUT,
+    WS_IDLE_TIMEOUT,
+)
 
 _LOGGER = logging.getLogger(__name__)
 AUTH_CLOSE = {1008, 4401}
@@ -69,10 +74,6 @@ class FingerprintChanged(CertificateError):
     def __init__(self, got: str) -> None:
         super().__init__(f"certificate fingerprint changed to {got}")
         self.got = got
-
-
-class HttpsRequired(CannotConnect):
-    """The unit redirects plain HTTP to HTTPS: this entry has to be switched to HTTPS."""
 
 
 class AuthError(PiMatrixError):
@@ -153,10 +154,6 @@ class WrongHost(CannotConnect):
     """The host answered but did not prove it holds our token."""
 
 
-class Unsupported(PiMatrixError):
-    """The unit has no such endpoint (an older version)."""
-
-
 def peer_addrs(peer: Any) -> list[str]:
     """The `SocketAddr` display forms of a connection's peer, as the unit would print it.
 
@@ -192,24 +189,17 @@ def seg(value: str) -> str:
     return quote(value, safe="")
 
 
-def merge_patch(target: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str, Any]:
-    """RFC 7396 JSON merge patch: objects merge, null deletes, anything else replaces.
+def app_too_old(version: str) -> bool:
+    """Whether a unit's app version (`/health`) is older than `MIN_APP_VERSION`. An
+    unreadable version counts as too old."""
 
-    Like the unit, a tagged object whose `type` changes replaces the old one whole.
-    """
-    out = dict(target)
-    if "type" in patch and "type" in out and patch["type"] != out["type"]:
-        out = {}
-    for k, v in patch.items():
-        if v is None:
-            out.pop(k, None)
-        elif isinstance(v, Mapping) and isinstance(out.get(k), Mapping):
-            out[k] = merge_patch(out[k], v)
-        elif isinstance(v, Mapping):
-            out[k] = merge_patch({}, v)
-        else:
-            out[k] = v
-    return out
+    def parts(v: str) -> tuple[int, ...]:
+        return tuple(int(p) for p in v.split("-")[0].split("."))
+
+    try:
+        return parts(version) < parts(MIN_APP_VERSION)
+    except ValueError:
+        return True
 
 
 def _conn_error(err: BaseException) -> CannotConnect:
@@ -270,8 +260,8 @@ async def fetch_fingerprint(ip: str, port: int) -> str:
     return hashlib.sha256(der).hexdigest()
 
 
-def build_base(host: str, port: int, https: bool = False) -> str:
-    """`http(s)://host:port/api/v1`, refusing hosts that would alter the request target.
+def build_base(host: str, port: int) -> str:
+    """`https://host:port/api/v1`, refusing hosts that would alter the request target.
 
     The URL keeps the configured name even though connections go to the pinned address, so
     TLS uses that name for SNI and for checking the certificate.
@@ -280,11 +270,7 @@ def build_base(host: str, port: int, https: bool = False) -> str:
     if not host or _BAD_HOST.search(host):
         raise InvalidHost(host)
     try:
-        return str(
-            URL.build(
-                scheme="https" if https else "http", host=host, port=port, path=API_BASE
-            )
-        )
+        return str(URL.build(scheme="https", host=host, port=port, path=API_BASE))
     except ValueError as err:
         raise InvalidHost(host) from err
 
@@ -318,33 +304,27 @@ class PiMatrixClient:
         token: str | None = None,
         *,
         resolver: AbstractResolver | None = None,
-        proof_supported: bool = False,
-        on_proof_supported: Callable[[], None] | None = None,
-        use_ssl: bool = False,
         verify_ssl: bool = True,
         ssl_context: ssl_lib.SSLContext | None = None,
         fingerprint: str | None = None,
         on_fingerprint: Callable[[str], None] | None = None,
         on_fingerprint_changed: Callable[[str], None] | None = None,
-        on_https_required: Callable[[], None] | None = None,
     ) -> None:
         self._session = session
-        self._base = build_base(host, port, use_ssl)
+        self._base = build_base(host, port)
         # Certificate checking for every connection: off, the given context, or the default.
         # Without verification a unit is trusted on first use: its certificate fingerprint is
         # recorded at the first proven connection and required from then on.
-        self._use_ssl = use_ssl
         self._ssl: ssl_lib.SSLContext | bool | aiohttp.Fingerprint = (
             (aiohttp.Fingerprint(bytes.fromhex(fingerprint)) if fingerprint else False)
-            if use_ssl and not verify_ssl
+            if not verify_ssl
             else (ssl_context or True)
         )
-        self._tofu = use_ssl and not verify_ssl and not fingerprint
+        self._tofu = not verify_ssl and not fingerprint
         # Fingerprint the unit presented on the last connection (verification off).
         self.peer_fingerprint: str | None = None
         self._on_fingerprint = on_fingerprint
         self._on_fingerprint_changed = on_fingerprint_changed
-        self._on_https_required = on_https_required
         url = URL(self._base)
         self._host = url.host or ""
         self._port = url.port or port
@@ -361,12 +341,6 @@ class PiMatrixClient:
         ] = {}  # requests in flight per session
         self._closed = False
         self._prove_lock = asyncio.Lock()
-        # Once a unit has proven it can be challenged, a 404 is never accepted again.
-        self.proof_supported = proof_supported
-        self._on_proof_supported = on_proof_supported
-        # Set from /capabilities: the unit takes partial settings bodies (merge patch).
-        self.settings_patch = False
-        self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     @property
     def _headers(self) -> dict[str, str]:
@@ -385,29 +359,14 @@ class PiMatrixClient:
             self._on_fingerprint_changed(out.got)
         return out
 
-    def _no_redirect(self, resp: aiohttp.ClientResponse | None, status: int) -> None:
-        """Never follow a redirect (the bearer must not leave the proven connection). A
-        plain-HTTP entry whose unit sends us to HTTPS needs switching: say so."""
-        if status not in _REDIRECTS:
-            return
-        loc = resp.headers.get("Location", "") if resp is not None else ""
-        try:
-            target = URL(loc)
-        except ValueError:
-            target = URL()
-        if (
-            not self._use_ssl
-            and target.scheme == "https"
-            and (target.host or "").lower() == self._host.lower()
-        ):
-            if self._on_https_required:
-                self._on_https_required()
-            raise HttpsRequired("this unit now requires HTTPS")
-        raise CannotConnect(f"unexpected redirect (HTTP {status})")
+    def _no_redirect(self, status: int) -> None:
+        """Never follow a redirect (the bearer must not leave the proven connection)."""
+        if status in _REDIRECTS:
+            raise CannotConnect(f"unexpected redirect (HTTP {status})")
 
     async def _raise(self, resp: aiohttp.ClientResponse) -> None:
         s = resp.status
-        self._no_redirect(resp, s)
+        self._no_redirect(s)
         if s < 400:
             return
         body = await _body(resp)
@@ -556,11 +515,9 @@ class PiMatrixClient:
             raise CannotConnect(f"{self._host} did not resolve")
         return out
 
-    async def _challenge_at(
-        self, ip: str, token: str, fp: str | None = None
-    ) -> bool | None:
+    async def _challenge_at(self, ip: str, token: str, fp: str | None = None) -> bool:
         """Challenge the unit at `ip` over an unauthenticated connection to exactly that
-        address. True: proven. False: answered wrongly. None: no such endpoint. `fp` holds the
+        address. True: proven. False: answered wrongly or has no challenge endpoint. `fp` holds the
         connection to one certificate (trust on first use)."""
         ssl_arg = aiohttp.Fingerprint(bytes.fromhex(fp)) if fp else self._ssl
         nonce = secrets.token_hex(16)
@@ -581,9 +538,9 @@ class PiMatrixClient:
                     allow_redirects=False,
                 ) as resp,
             ):
-                self._no_redirect(resp, resp.status)
+                self._no_redirect(resp.status)
                 if resp.status == 404:
-                    return None
+                    return False
                 if resp.status != 200:  # 429, 5xx...: no answer, not a wrong host
                     raise CannotConnect(f"challenge answered HTTP {resp.status}")
                 res = await _body(resp)
@@ -598,12 +555,11 @@ class PiMatrixClient:
             for p in proofs
         )
 
-    async def _probe(self, token: str) -> tuple[str | None, bool | None, str | None]:
+    async def _probe(self, token: str) -> tuple[str | None, bool, str | None]:
         """(address, result, fingerprint) of challenging each candidate in order: the first to
-        prove wins; else False if any answered wrongly, None if any lacked the endpoint.
-        Raises `CannotConnect` when none answered."""
+        prove wins; else False if any answered wrongly. Raises `CannotConnect` when none
+        answered."""
         wrong = False
-        legacy: tuple[str, str | None] | None = None
         err: CannotConnect | None = None
         for ip in await self._candidates():
             try:
@@ -614,19 +570,14 @@ class PiMatrixClient:
                 continue
             if res:
                 return ip, True, fp
-            if res is None:
-                legacy = legacy or (ip, fp)
-            else:
-                wrong = True
+            wrong = True
         if wrong:
             return None, False, None
-        if legacy:
-            return legacy[0], None, legacy[1]
         raise err or CannotConnect("no address answered")
 
-    async def holds_token(self, token: str | None = None) -> bool | None:
+    async def holds_token(self, token: str | None = None) -> bool:
         """True: a unit at the host proves it holds `token` (default: ours). False: units
-        answered and none does. None: no challenge endpoint. Outages raise `CannotConnect`."""
+        answered and none does. Outages raise `CannotConnect`."""
         token = token or self._token
         if not token:
             return False
@@ -636,20 +587,12 @@ class PiMatrixClient:
 
     async def prove(self) -> aiohttp.ClientSession | None:
         """Pin the first address of the host that proves it holds our token; until then no
-        request carrying the bearer is made. A unit without the challenge endpoint is
-        pinned unproven only if it has never been seen to support it."""
+        request carrying the bearer is made."""
         async with self._prove_lock:
             if self._own is not None or not self._token:
                 return self._own
             ip, res, fp = await self._probe(self._token)
-            if res is True:
-                if not self.proof_supported:
-                    self.proof_supported = True
-                    if self._on_proof_supported:
-                        self._on_proof_supported()
-            elif res is None and not self.proof_supported:
-                pass  # a legacy unit
-            else:
+            if not res:
                 raise WrongHost(f"{self._host} did not prove it holds the token")
             assert ip is not None
             self._pin_ip = ip
@@ -683,7 +626,6 @@ class PiMatrixClient:
         caps = await self._req(
             "GET", "/capabilities", expect=dict, require=("unit_id",)
         )
-        self.settings_patch = caps.get("settings_patch") is True
         return caps
 
     async def state(self) -> FullState:
@@ -692,27 +634,13 @@ class PiMatrixClient:
     async def patch_settings(
         self, key: str, patch: Mapping[str, Any]
     ) -> dict[str, Any]:
-        """Change some fields of `panel`, `strip`, `power_settings` or `fan:N`.
-
-        A unit that takes merge patches gets just `patch` (null deletes a key). An older
-        unit replaces the whole object on PUT, so its current object is read, patched and
-        written back, one writer at a time per resource.
-        """
+        """Change some fields of `panel`, `strip`, `power_settings` or `fan:N` (a JSON merge
+        patch: null deletes a key)."""
         if key.startswith("fan:"):
             path = f"/fans/{int(key[4:])}"
         else:
             path = _SETTINGS_PATHS[key]
-        if self.settings_patch:
-            return await self._req("PUT", path, json_body=dict(patch), expect=dict)
-        async with self._locks[key]:
-            if key.startswith("fan:"):
-                cur = await self._req("GET", path, expect=dict)
-            else:
-                cur = (await self.state()).get(key) or {}
-            body = merge_patch(cur, patch)
-            if key == "panel" and "brightness_cap" not in patch:
-                body.pop("brightness_cap", None)
-            return await self._req("PUT", path, json_body=body, expect=dict)
+        return await self._req("PUT", path, json_body=dict(patch), expect=dict)
 
     async def pages(self) -> list[dict[str, Any]]:
         return await self._req("GET", "/pages", expect=list)
@@ -892,8 +820,9 @@ class PiMatrixClient:
                 raise AuthError from err
             raise CannotConnect(str(err) or type(err).__name__) from err
         except _Redirected as err:
-            self._no_redirect(err.resp, err.resp.status)
-            raise CannotConnect("unexpected redirect") from err
+            raise CannotConnect(
+                f"unexpected redirect (HTTP {err.resp.status})"
+            ) from err
         except (aiohttp.ClientError, TimeoutError) as err:
             raise self._wrap(err) from err
         try:

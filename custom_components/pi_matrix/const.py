@@ -1,8 +1,9 @@
 """Constants for the pi-matrix integration."""
 
 DOMAIN = "pi_matrix"
-DEFAULT_PORT = 80
-DEFAULT_SSL_PORT = 443
+DEFAULT_PORT = 443
+# Oldest unit software (app version) this integration works with: the first with HTTPS.
+MIN_APP_VERSION = "0.1.68"
 # SHA-256 (hex) of the certificate trusted on first use, for entries that do not verify.
 CONF_FINGERPRINT = "fingerprint"
 ZEROCONF_TYPE = "_pi-matrix._tcp.local."
@@ -80,78 +81,7 @@ CONF_LW_GAL_DITHER = "lw_gallery_dither"
 CONF_LW_GAL_PORTRAIT = "lw_gallery_portrait"
 CONF_LW_GAL_AUTO_LEVELS = "lw_gallery_auto_levels"
 CONF_LW_IMAGE_HOSTS = "lw_image_hosts"
-LW_MIN_API = 2
 MAX_TIME_PRIMARY = 4
 MAX_TIME_BACKUP = 8
 MAX_IMAGE_HOSTS = 8
 MAX_ROTATION_WORLDS = 20
-
-CONF_PROOF_SUPPORTED = "proof_supported"
-
-# Entities moved to the unit's web UI only: their registry entries are removed at setup.
-REMOVED_ENTITY_KEYS: dict[str, tuple[str, ...]] = {
-    # Replaced by the preview camera.
-    "image": ("preview",),
-    "select": (
-        "lw_temp_unit",
-        "lw_media_player",
-        "lw_gallery_landscape",
-        "lw_gallery_bar_fill",
-        "lw_gallery_focus",
-        "lw_gallery_dither",
-        "lw_gallery_motion",
-        "lw_gallery_crop_aspect",
-        "lw_gallery_style",
-        "lw_gallery_downscale",
-        "lw_gallery_tone_map",
-        "lw_gallery_look",
-        "lw_clock_colon",
-        "strip_sample_region",
-        "strip_sample_method",
-    ),
-    "switch": (
-        "auto_update",
-        "power_limiter",
-        "panel_reinit",
-        "lw_adaptive_floor",
-        "lw_ptp",
-        "lw_clock_h12",
-        "lw_clock_lead0",
-        "lw_clock_seconds",
-    ),
-    "button": (
-        "lw_gallery_reset",
-        "lw_test_card",
-        "lw_next_scene",
-        "lw_pause_events",
-        "lw_resume_events",
-    ),
-    "sensor": ("lw_events_paused_until",),
-    "number": (
-        "brightness_cap",
-        "lw_lux_low",
-        "lw_lux_high",
-        "lw_gallery_landscape_threshold",
-        "lw_gallery_bar_darken",
-        "lw_gallery_dither_strength",
-        "lw_gallery_min_hold_s",
-        "lw_gallery_motion_speed",
-        "lw_gallery_brightness",
-        "lw_gallery_contrast",
-        "lw_gallery_saturation",
-        "lw_gallery_warmth",
-        "lw_gallery_tint",
-        "lw_gallery_sharpen",
-        "lw_gallery_colors",
-        "lw_gallery_auto_levels_strength",
-        "lw_gallery_highlight_rolloff",
-        "lw_gallery_display_black_l",
-        "lw_gallery_reflectance",
-        "lw_gallery_peak",
-        "lw_dryer_typical_min",
-        "lw_ride_ftp_w",
-        "strip_saturation",
-        "strip_smoothing",
-        "lw_pause_minutes",
-    ),
-}

@@ -7,8 +7,10 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.pi_matrix.const import DOMAIN
 
+from .certs import self_signed
 from .fake_pi import FakePi
 from .ha import CLOCK, T0
+from .https_util import _ignore_failed_handshakes
 
 
 @pytest.fixture(autouse=True)
@@ -38,8 +40,10 @@ def mono_clock(monkeypatch):
 
 
 @pytest_asyncio.fixture
-async def fake_pi(hass):
+async def fake_pi(hass, tmp_path):
+    _ignore_failed_handshakes()
     pi = FakePi()
+    pi.ssl_context = self_signed(["127.0.0.1"], tmp_path)
     await pi.start()
     yield pi
     # Unload first: a live entry would still be talking to the fake while it shuts down.

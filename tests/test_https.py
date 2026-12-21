@@ -48,30 +48,21 @@ def https_client(fake_pi, session, host=NAME, **kw):
         fake_pi.port,
         TOKEN,
         resolver=PinnedResolver(["127.0.0.1"]),
-        use_ssl=True,
         **kw,
     )
     return c
 
 
-def test_base_url_scheme():
-    assert build_base("a.example.com", 443, True) == "https://a.example.com/api/v1"
-    assert (
-        build_base("a.example.com", 8443, True) == "https://a.example.com:8443/api/v1"
-    )
-    assert build_base("a.example.com", 80) == "http://a.example.com/api/v1"
-
-
-def test_old_entries_stay_plain_http():
-    c = conn_of({"host": "pi.local", "port": 80, "token": "x"})
-    assert (c.ssl, c.port, c.verify, c.scheme) == (False, 80, True, "http")
+def test_conn_of_reads_the_entry_data_only():
     c = conn_of({"host": "pi.local", "token": "x"})
-    assert c.port == 80
-    c = conn_of({"host": "pi.local", "ssl": True, "token": "x"})
-    assert (c.ssl, c.port) == (True, 443)
-    # Options win over data.
-    c = conn_of({"host": "h", "ssl": True, "verify_ssl": True}, {"verify_ssl": False})
-    assert c.verify is False
+    assert (c.port, c.verify, c.fingerprint) == (443, True, None)
+    c = conn_of({"host": "h", "port": 8443, "verify_ssl": False, "fingerprint": "ab"})
+    assert (c.port, c.verify, c.fingerprint) == (8443, False, "ab")
+
+
+def test_base_url_scheme():
+    assert build_base("a.example.com", 443) == "https://a.example.com/api/v1"
+    assert build_base("a.example.com", 8443) == "https://a.example.com:8443/api/v1"
 
 
 async def test_verifies_the_configured_name_not_the_address(
@@ -121,9 +112,7 @@ async def test_untrusted_issuer_is_refused_unless_verification_is_off(
 
 async def test_pairing_works_before_the_token_is_known(fake_pi, session, tmp_path):
     await serve_with(fake_pi, self_signed([NAME], tmp_path))
-    c = PiMatrixClient(
-        session, "127.0.0.1", fake_pi.port, use_ssl=True, verify_ssl=False
-    )
+    c = PiMatrixClient(session, "127.0.0.1", fake_pi.port, verify_ssl=False)
     assert await c.pair(CODE, "ha") == TOKEN
 
 
@@ -183,7 +172,7 @@ async def test_new_entry_defaults_to_https_with_verification(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     keys = {str(k): k for k in r["data_schema"].schema}
-    assert keys["ssl"].default() is True and keys["verify_ssl"].default() is True
+    assert "ssl" not in keys and keys["verify_ssl"].default() is True
     # A self-signed unit fails verification with a hint instead of a vague error.
     r = await hass.config_entries.flow.async_configure(
         r["flow_id"], {"host": "127.0.0.1", "port": fake_pi.port}
@@ -199,7 +188,6 @@ async def test_new_entry_defaults_to_https_with_verification(
     assert r["data"] == {
         "host": "127.0.0.1",
         "port": fake_pi.port,
-        "ssl": True,
         "verify_ssl": False,
         "fingerprint": r["data"]["fingerprint"],
         "token": TOKEN,
@@ -207,12 +195,11 @@ async def test_new_entry_defaults_to_https_with_verification(
     assert len(r["data"]["fingerprint"]) == 64
 
 
-async def test_default_ports_follow_the_scheme():
+async def test_default_port_is_443():
     from custom_components.pi_matrix.config_flow import _conn_from
 
-    assert _conn_from({"ssl": True, "verify_ssl": True}, "h").port == 443
-    assert _conn_from({"ssl": False, "verify_ssl": True}, "h").port == 80
-    assert _conn_from({"ssl": True, "verify_ssl": True, "port": 8443}, "h").port == 8443
+    assert _conn_from({"verify_ssl": True}, "h").port == 443
+    assert _conn_from({"verify_ssl": True, "port": 8443}, "h").port == 8443
 
 
 async def test_zeroconf_prefers_https_without_verification(
@@ -221,7 +208,7 @@ async def test_zeroconf_prefers_https_without_verification(
     await serve_with(fake_pi, self_signed(["127.0.0.1"], tmp_path))
     # 443 is not ours to bind in a test.
     monkeypatch.setattr(
-        "custom_components.pi_matrix.config_flow.DEFAULT_SSL_PORT", fake_pi.port
+        "custom_components.pi_matrix.config_flow.DEFAULT_PORT", fake_pi.port
     )
     r = await hass.config_entries.flow.async_init(
         DOMAIN,
@@ -231,21 +218,8 @@ async def test_zeroconf_prefers_https_without_verification(
     assert r["step_id"] == "zeroconf_confirm"
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": CODE})
-    assert r["data"]["ssl"] is True and r["data"]["verify_ssl"] is False
+    assert r["data"]["verify_ssl"] is False
     assert r["data"]["port"] == fake_pi.port
-
-
-async def test_zeroconf_falls_back_to_http_for_an_older_unit(
-    hass: HomeAssistant, fake_pi
-):
-    r = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_ZEROCONF},
-        data=zc(port=fake_pi.port),
-    )
-    r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
-    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"code": CODE})
-    assert r["data"]["ssl"] is False and r["data"]["port"] == fake_pi.port
 
 
 async def test_zeroconf_does_not_touch_a_named_https_entry(
@@ -253,7 +227,7 @@ async def test_zeroconf_does_not_touch_a_named_https_entry(
 ):
     await serve_with(fake_pi, self_signed(["127.0.0.1"], tmp_path))
     monkeypatch.setattr(
-        "custom_components.pi_matrix.config_flow.DEFAULT_SSL_PORT", fake_pi.port
+        "custom_components.pi_matrix.config_flow.DEFAULT_PORT", fake_pi.port
     )
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -261,7 +235,6 @@ async def test_zeroconf_does_not_touch_a_named_https_entry(
         data={
             "host": NAME,
             "port": 443,
-            "ssl": True,
             "verify_ssl": True,
             "token": TOKEN,
         },
@@ -276,55 +249,4 @@ async def test_zeroconf_does_not_touch_a_named_https_entry(
     assert entry.data["host"] == NAME and entry.data["port"] == 443
 
 
-async def test_reconfigure_to_https_replaces_connection_options(
-    hass: HomeAssistant, fake_pi, tmp_path
-):
-    await serve_with(fake_pi, self_signed(["127.0.0.1"], tmp_path))
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        unique_id="unit-0001",
-        data={"host": "127.0.0.1", "port": 80, "token": TOKEN},
-        options={"ssl": False, "info_entities": ["sensor.a"]},
-    )
-    entry.add_to_hass(hass)
-    r = await entry.start_reconfigure_flow(hass)
-    r = await hass.config_entries.flow.async_configure(
-        r["flow_id"],
-        {"host": "127.0.0.1", "port": fake_pi.port, "ssl": True, "verify_ssl": False},
-    )
-    assert r["reason"] == "reconfigure_successful"
-    assert entry.data["ssl"] is True and entry.data["verify_ssl"] is False
-    assert entry.options == {"info_entities": ["sensor.a"]}
-
-
 # --- options ---
-
-
-async def test_options_connection_step(hass: HomeAssistant, fake_pi, tmp_path):
-    await serve_with(fake_pi, self_signed(["127.0.0.1"], tmp_path))
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        unique_id="unit-0001",
-        data={"host": "127.0.0.1", "port": fake_pi.port, "token": TOKEN},
-    )
-    entry.add_to_hass(hass)
-    res = await hass.config_entries.options.async_init(entry.entry_id)
-    assert "connection" in res["menu_options"]
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"], {"next_step_id": "connection"}
-    )
-    # Plain HTTP unit settings do not reach an HTTPS server.
-    bad = await hass.config_entries.options.async_configure(
-        res["flow_id"], {"ssl": False, "verify_ssl": True, "port": fake_pi.port}
-    )
-    assert bad["errors"] == {"base": "cannot_connect"}
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"], {"ssl": True, "verify_ssl": False, "port": fake_pi.port}
-    )
-    assert res["step_id"] == "init"
-    res = await hass.config_entries.options.async_configure(
-        res["flow_id"], {"next_step_id": "save"}
-    )
-    assert res["type"] is FlowResultType.CREATE_ENTRY
-    c = conn_of(entry.data, entry.options)
-    assert (c.ssl, c.verify, c.port) == (True, False, fake_pi.port)

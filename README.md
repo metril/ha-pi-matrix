@@ -10,6 +10,10 @@ Home Assistant integration for [pi-matrix](https://github.com/metril/pi-matrix),
 
 HACS > Custom repositories > add `https://github.com/metril/ha-pi-matrix` as an Integration, then install "pi-matrix" and restart Home Assistant.
 
+## Requirements
+
+A pi-matrix unit running app 0.1.68 or newer (HTTPS). An older unit gets a repair issue, and adding it aborts with "unit_too_old".
+
 ## Pairing
 
 Add the "pi-matrix" integration (discovered via `_pi-matrix._tcp`, or enter the host) and enter the code shown on the unit.

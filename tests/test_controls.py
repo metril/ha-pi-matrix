@@ -116,7 +116,7 @@ async def test_playlist_select(hass: HomeAssistant, fake_pi):
         "brightness": 50,
         "content": {"type": "playlist", "id": "c"},
     }
-    await setup(hass, fake_pi)
+    coord = (await setup(hass, fake_pi)).runtime_data.coordinator
     ent = "select.matrix_playlist"
     await until(hass, lambda: len(hass.states.get(ent).attributes["options"]) == 3)
     st = hass.states.get(ent)
@@ -124,13 +124,9 @@ async def test_playlist_select(hass: HomeAssistant, fake_pi):
     assert st.state == "Night"
     fake_pi.playlists["d"] = {"id": "d", "name": "New", "items": []}
     await fake_pi.push({"type": "library", "data": {"revision": 2}})
-    await until(
-        hass,
-        lambda: (
-            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
-            or "New" in hass.states.get(ent).attributes["options"]
-        ),
-    )
+    await until(hass, lambda: coord.data["library_revision"] == 2)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+    await until(hass, lambda: "New" in hass.states.get(ent).attributes["options"])
     assert "New" in hass.states.get(ent).attributes["options"]
     await svc(hass, "select", "select_option", ent, option="Day (b)")
     assert calls(fake_pi, "PUT", "/panel")[-1]["content"] == {
@@ -218,34 +214,8 @@ async def test_back_to_back_calls_both_stick(hass: HomeAssistant, fake_pi):
     await until(hass, lambda: not fake_pi._tasks)
 
 
-async def test_library_burst_coalesced(hass: HomeAssistant, fake_pi):
-    fake_pi.settings_patch = False  # an older unit: 30 s select debounce
-    fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
-    entry = await setup(hass, fake_pi)
-    c = entry.runtime_data.coordinator
-    await until(hass, lambda: calls(fake_pi, "GET", "/playlists"))
-    for _ in range(5):  # let the other first reads (info pages) land
-        await asyncio.sleep(0.02)
-        await hass.async_block_till_done()
-    n = len(calls(fake_pi, "GET", "/playlists"))
-    for rev in range(2, 12):
-        await fake_pi.push({"type": "library", "data": {"revision": rev}})
-    await until(hass, lambda: c.data["library_revision"] == 11)
-    assert len(calls(fake_pi, "GET", "/playlists")) == n  # debounced
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=16))
-    await hass.async_block_till_done()
-    assert len(calls(fake_pi, "GET", "/playlists")) == n
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
-    await until(hass, lambda: len(calls(fake_pi, "GET", "/playlists")) == n + 1)
-    await hass.config_entries.async_unload(entry.entry_id)
-    await hass.async_block_till_done()
-
-
-@pytest.mark.parametrize(("patch_caps", "wait"), [(True, 3), (False, 31)])
-async def test_playlist_select_debounce_by_unit_capability(
-    hass: HomeAssistant, fake_pi, patch_caps, wait
-):
-    fake_pi.settings_patch = patch_caps
+async def test_playlist_select_debounce(hass: HomeAssistant, fake_pi):
+    wait = 3
     fake_pi.playlists = {"a": {"id": "a", "name": "Day", "items": []}}
     entry = await setup(hass, fake_pi)
     await until(hass, lambda: calls(fake_pi, "GET", "/playlists"))
@@ -315,21 +285,6 @@ async def test_select_refreshes_after_revision_reset(hass: HomeAssistant, fake_p
     await hass.async_block_till_done()
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=62))
     await until(hass, lambda: "Ride" in hass.states.get(ent).attributes["options"])
-
-
-async def test_light_ignores_stale_cache_on_a_legacy_unit(hass: HomeAssistant, fake_pi):
-    """Without `settings_patch` the current object is read fresh before the full PUT."""
-    fake_pi.settings_patch = False
-    a = {"type": "page", "id": "a"}
-    b = {"type": "playlist", "id": "b"}
-    fake_pi.state["panel"] = {"on": False, "brightness": 50, "content": a}
-    await setup(hass, fake_pi)
-    fake_pi.state["panel"] = {**fake_pi.state["panel"], "content": b}
-    await svc(hass, "light", "turn_on", "light.matrix_panel")
-    assert calls(fake_pi, "PUT", "/panel")[-1]["content"] == b
-    fake_pi.state["panel"] = {**fake_pi.state["panel"], "content": a}
-    await svc(hass, "light", "turn_off", "light.matrix_panel")
-    assert calls(fake_pi, "PUT", "/panel")[-1]["content"] == a
 
 
 async def test_step_buttons(hass: HomeAssistant, fake_pi):
@@ -477,33 +432,3 @@ async def test_paused_until_sensor(hass: HomeAssistant, fake_pi):
         {"type": "display", "data": {"source": "content", "queued": 0, "paused": False}}
     )
     await until(hass, lambda: hass.states.get(eid).state == "unknown")
-
-
-async def test_old_lw_pause_entities_are_removed_from_the_registry(
-    hass: HomeAssistant, fake_pi
-):
-    from homeassistant.helpers import entity_registry as er
-
-    from .test_coordinator import make_entry
-
-    fake_pi.api_version = 2
-    fake_pi.state["boot_id"] = "boot-1"
-    entry = make_entry(hass, port=fake_pi.port)
-    ents = er.async_get(hass)
-    old = {
-        ents.async_get_or_create(
-            platform, "pi_matrix", f"unit-0001_{key}", config_entry=entry
-        ).entity_id
-        for platform, key in (
-            ("button", "lw_pause_events"),
-            ("button", "lw_resume_events"),
-            ("number", "lw_pause_minutes"),
-            ("sensor", "lw_events_paused_until"),
-        )
-    }
-    assert len(old) == 4
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    assert all(ents.async_get(e) is None for e in old)
-    assert all(hass.states.get(e) is None for e in old)
-    assert hass.states.get("button.matrix_pause") is not None

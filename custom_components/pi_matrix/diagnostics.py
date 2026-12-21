@@ -45,7 +45,6 @@ async def async_get_config_entry_diagnostics(
         "capabilities": async_redact_data(
             dict(runtime.coordinator.capabilities), TO_REDACT
         ),
-        "settings_patch": runtime.coordinator.settings_patch,
         "connected": runtime.coordinator.connected,
         "data": async_redact_data(runtime.coordinator.data or {}, TO_REDACT),
         "living_window": async_redact_data(lw.settings, TO_REDACT) if lw else None,

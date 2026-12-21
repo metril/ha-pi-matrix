@@ -84,9 +84,6 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.client = client
         self.capabilities = capabilities
         self.unit_id: str = capabilities["unit_id"]
-        # A current unit takes partial settings bodies and pushes `lw_settings`/`lw_ride`
-        # events; an older one needs read-modify-write and polling. One flag covers both.
-        self.settings_patch = bool(dict(capabilities).get("settings_patch"))
         self.connected = False
         # Length of the next Pause press in minutes; 0 = no limit. Lives in Home Assistant only.
         self.pause_minutes = 0
