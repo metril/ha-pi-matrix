@@ -15,6 +15,16 @@ from .ha import MockConfigEntry
 
 
 @pytest.fixture(autouse=True)
+def flow_port(request, monkeypatch):
+    """Discovery reaches units on the default HTTPS port: point that at the fake unit."""
+    if "fake_pi" in request.fixturenames:
+        monkeypatch.setattr(
+            "custom_components.pi_matrix.config_flow.DEFAULT_PORT",
+            request.getfixturevalue("fake_pi").port,
+        )
+
+
+@pytest.fixture(autouse=True)
 def no_setup(monkeypatch):
     """Keep entry setup out of the flow tests."""
 
@@ -42,7 +52,7 @@ async def start_user(hass, pi):
     )
     assert r["step_id"] == "user"
     return await hass.config_entries.flow.async_configure(
-        r["flow_id"], {"host": pi.host, "port": pi.port, "ssl": False}
+        r["flow_id"], {"host": pi.host, "port": pi.port, "verify_ssl": False}
     )
 
 
@@ -55,8 +65,8 @@ async def test_user_pair_creates_entry(hass: HomeAssistant, fake_pi):
     assert r["data"] == {
         "host": "127.0.0.1",
         "port": fake_pi.port,
-        "ssl": False,
-        "verify_ssl": True,
+        "verify_ssl": False,
+        "fingerprint": r["data"]["fingerprint"],
         "token": TOKEN,
     }
     assert r["result"].unique_id == "unit-0001"
@@ -136,7 +146,12 @@ async def test_zeroconf_ip_change_updates_host(hass: HomeAssistant, fake_pi):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="unit-0001",
-        data={"host": "192.0.2.9", "port": 80, "token": TOKEN},
+        data={
+            "host": "192.0.2.9",
+            "port": fake_pi.port,
+            "token": TOKEN,
+            "verify_ssl": False,
+        },
     )
     entry.add_to_hass(hass)
     r = await hass.config_entries.flow.async_init(
@@ -183,7 +198,7 @@ def reauth_entry(hass, pi, unit="unit-0001"):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=unit,
-        data={"host": pi.host, "port": pi.port, "token": "old"},
+        data={"host": pi.host, "port": pi.port, "token": "old", "verify_ssl": False},
     )
     entry.add_to_hass(hass)
     return entry
@@ -200,7 +215,6 @@ async def test_reauth_replaces_token(hass: HomeAssistant, fake_pi):
     assert r["reason"] == "reauth_successful"
     assert entry.data["token"] == TOKEN
     assert entry.data["host"] == "127.0.0.1"
-    assert entry.data["proof_supported"] is False  # fresh pairing is the trust anchor
 
 
 async def test_reauth_different_unit(hass: HomeAssistant, fake_pi):
@@ -217,21 +231,26 @@ async def test_reconfigure_updates_address(hass: HomeAssistant, fake_pi):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="unit-0001",
-        data={"host": "192.0.2.9", "port": 80, "token": TOKEN},
+        data={
+            "host": "192.0.2.9",
+            "port": fake_pi.port,
+            "token": TOKEN,
+            "verify_ssl": False,
+        },
     )
     entry.add_to_hass(hass)
     r = await entry.start_reconfigure_flow(hass)
     assert r["step_id"] == "reconfigure"
     r = await hass.config_entries.flow.async_configure(
-        r["flow_id"], {"host": fake_pi.host, "port": fake_pi.port, "ssl": False}
+        r["flow_id"], {"host": fake_pi.host, "port": fake_pi.port, "verify_ssl": False}
     )
     assert r["type"] is FlowResultType.ABORT
     assert r["reason"] == "reconfigure_successful"
     assert entry.data == {
         "host": fake_pi.host,
         "port": fake_pi.port,
-        "ssl": False,
-        "verify_ssl": True,
+        "verify_ssl": False,
+        "fingerprint": entry.data["fingerprint"],
         "token": TOKEN,
     }
 
@@ -265,11 +284,11 @@ async def test_malformed_code_not_sent(hass: HomeAssistant, fake_pi):
     assert ("POST", "/pair") not in [(c[0], c[1]) for c in fake_pi.calls]
 
 
-def loaded_entry(hass, connected=True):
+def loaded_entry(hass, port, connected=True):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="unit-0001",
-        data={"host": "192.0.2.9", "port": 80, "token": TOKEN},
+        data={"host": "192.0.2.9", "port": port, "token": TOKEN, "verify_ssl": False},
     )
     entry.add_to_hass(hass)
     return entry
@@ -295,7 +314,7 @@ def test_challenge_proof_vector():
 async def test_zeroconf_repoints_a_unit_that_proves_the_token(
     hass: HomeAssistant, fake_pi
 ):
-    entry = loaded_entry(hass, connected=True)
+    entry = loaded_entry(hass, fake_pi.port, connected=True)
     r = await discover(hass, fake_pi)
     assert r["reason"] == "already_configured"
     assert entry.data["host"] == "127.0.0.1"
@@ -306,39 +325,44 @@ async def test_zeroconf_repoints_a_unit_that_proves_the_token(
 
 async def test_zeroconf_does_not_repoint_on_wrong_proof(hass: HomeAssistant, fake_pi):
     fake_pi.proof_token = "b" * 64
-    entry = loaded_entry(hass, connected=False)
+    entry = loaded_entry(hass, fake_pi.port, connected=False)
     r = await discover(hass, fake_pi)
     assert r["reason"] == "already_configured"
     assert entry.data["host"] == "192.0.2.9"
-    assert entry.data["port"] == 80
+    assert entry.data["port"] == fake_pi.port
 
 
 async def test_zeroconf_rejects_a_relayed_proof(hass: HomeAssistant, fake_pi):
     # A spoofer forwards the nonce to the real unit, which answers for its own address.
-    fake_pi.proof_addr = "192.0.2.50:80"
-    entry = loaded_entry(hass, connected=False)
+    fake_pi.proof_addr = "192.0.2.50:443"
+    entry = loaded_entry(hass, fake_pi.port, connected=False)
     r = await discover(hass, fake_pi)
     assert r["reason"] == "already_configured"
     assert entry.data["host"] == "192.0.2.9"
-    assert entry.data["port"] == 80
+    assert entry.data["port"] == fake_pi.port
 
 
 async def test_zeroconf_does_not_repoint_a_unit_without_the_endpoint(
     hass: HomeAssistant, fake_pi
 ):
     fake_pi.challenge = False
-    entry = loaded_entry(hass, connected=False)
+    entry = loaded_entry(hass, fake_pi.port, connected=False)
     r = await discover(hass, fake_pi)
     assert r["reason"] == "already_configured"
     assert entry.data["host"] == "192.0.2.9"
-    assert entry.data["port"] == 80
+    assert entry.data["port"] == fake_pi.port
 
 
 async def test_zeroconf_same_address_asks_nothing(hass: HomeAssistant, fake_pi):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="unit-0001",
-        data={"host": "127.0.0.1", "port": fake_pi.port, "token": TOKEN},
+        data={
+            "host": "127.0.0.1",
+            "port": fake_pi.port,
+            "token": TOKEN,
+            "verify_ssl": False,
+        },
     )
     entry.add_to_hass(hass)
     r = await discover(hass, fake_pi)
@@ -369,7 +393,12 @@ async def test_reconfigure_refuses_unproven_host(hass: HomeAssistant, fake_pi):
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id="unit-0001",
-        data={"host": "192.0.2.9", "port": 80, "token": TOKEN},
+        data={
+            "host": "192.0.2.9",
+            "port": fake_pi.port,
+            "token": TOKEN,
+            "verify_ssl": False,
+        },
     )
     entry.add_to_hass(hass)
     r = await entry.start_reconfigure_flow(hass)
@@ -385,14 +414,21 @@ async def test_user_flow_does_not_repoint_on_unproven_host(
     hass: HomeAssistant, fake_pi
 ):
     fake_pi.proof_token = "b" * 64
-    entry = loaded_entry(hass)
+    entry = loaded_entry(hass, fake_pi.port)
     r = await start_user(hass, fake_pi)
     assert r["type"] is FlowResultType.ABORT
     assert entry.data["host"] == "192.0.2.9"
 
 
 async def test_user_flow_repoints_on_proven_host(hass: HomeAssistant, fake_pi):
-    entry = loaded_entry(hass)
+    entry = loaded_entry(hass, fake_pi.port)
     r = await start_user(hass, fake_pi)
     assert r["type"] is FlowResultType.ABORT
     assert entry.data["host"] == fake_pi.host
+
+
+async def test_unit_too_old_aborts_the_flow(hass: HomeAssistant, fake_pi):
+    fake_pi.version = "0.1.67"
+    r = await start_user(hass, fake_pi)
+    assert r["type"] is FlowResultType.ABORT
+    assert r["reason"] == "unit_too_old"

@@ -6,7 +6,6 @@ import pytest
 from homeassistant.components import camera
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
 
 from .test_controls import calls
 from .test_coordinator import fast_backoff, setup, until  # noqa: F401
@@ -67,25 +66,3 @@ async def test_offline_unit_gives_no_picture(hass: HomeAssistant, fake_pi):
     await fake_pi.stop()
     with pytest.raises(HomeAssistantError):
         await camera.async_get_image(hass, EID)
-
-
-async def test_image_entity_is_retired(hass: HomeAssistant, fake_pi):
-    from custom_components.pi_matrix.const import DOMAIN
-
-    reg = er.async_get(hass)
-    entry = await setup(hass, fake_pi)
-    unit = entry.runtime_data.coordinator.unit_id
-    await hass.config_entries.async_unload(entry.entry_id)
-    reg.async_get_or_create(
-        "image",
-        DOMAIN,
-        f"{unit}_preview",
-        config_entry=entry,
-        suggested_object_id="matrix_preview",
-    )
-    assert reg.async_get("image.matrix_preview")
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    assert reg.async_get("image.matrix_preview") is None
-    assert hass.states.get("image.matrix_preview") is None
-    assert reg.async_get(EID) is not None

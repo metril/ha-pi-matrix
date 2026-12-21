@@ -16,7 +16,6 @@ from custom_components.pi_matrix.living_window import (
     DEBOUNCE_S,
     FULL_EVERY,
     KEEPALIVE_EVERY,
-    RIDE_END_READ_S,
     RIDE_KEEPALIVE_EVERY,
 )
 from custom_components.pi_matrix.lw_blocks import (
@@ -158,9 +157,8 @@ async def catalog_loaded(hass, entry):
         await hass.async_block_till_done()
 
 
-async def start(hass, fake_pi, options=None, api=2, enable=False, legacy=False):
-    """Set up the entry; `legacy` makes the fake an older unit (no `settings_patch`)."""
-    fake_pi.settings_patch = not legacy
+async def start(hass, fake_pi, options=None, api=2, enable=False):
+    """Set up the entry."""
     fake_pi.api_version = api
     fake_pi.state["boot_id"] = "boot-1"
     entry = make_entry(hass, port=fake_pi.port)
@@ -269,14 +267,6 @@ async def test_periodic_and_boot_id_pushes(hass: HomeAssistant, fake_pi, forecas
     assert entry.runtime_data.living_window is not None
 
 
-async def test_not_started_on_old_api(hass: HomeAssistant, fake_pi, forecasts):
-    hass.states.async_set(WX, "sunny")
-    entry = await start(hass, fake_pi, OPTS, api=1)
-    assert entry.runtime_data.living_window is None
-    assert not [c for c in fake_pi.calls if c[1].startswith("/lw/")]
-    assert hass.states.get("switch.matrix_living_window_enabled") is None
-
-
 async def test_no_forwarder_without_entities(hass: HomeAssistant, fake_pi):
     fake_pi.lw_settings["enabled"] = True
     entry = await start(hass, fake_pi)
@@ -286,16 +276,6 @@ async def test_no_forwarder_without_entities(hass: HomeAssistant, fake_pi):
     # A current unit sends its settings in the `full` event: nothing to read.
     assert entry.runtime_data.living_window.enabled is True
     assert not calls(fake_pi, "GET", "/lw/settings")
-
-
-async def test_no_forwarder_without_entities_legacy_unit_reads_settings(
-    hass: HomeAssistant, fake_pi
-):
-    fake_pi.lw_settings["enabled"] = True
-    entry = await start(hass, fake_pi, legacy=True)
-    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
-    assert entry.runtime_data.living_window.enabled is True
-    assert calls(fake_pi, "GET", "/lw/settings")
 
 
 async def test_switch_and_select(hass: HomeAssistant, fake_pi, forecasts):
@@ -1808,7 +1788,7 @@ async def test_ride_keepalive_every_4_s_while_active_and_est_ftp_sensor(
 ):
     fake_pi.lw_settings["enabled"] = True
     set_ride(hass)
-    await start(hass, fake_pi, R_, legacy=True)
+    await start(hass, fake_pi, R_)
     await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
     put = calls(fake_pi, "PUT", "/lw/state")[0]["ride"]
     assert put["active"] is True and put["speed_kph"] == 32.3
@@ -1818,8 +1798,7 @@ async def test_ride_keepalive_every_4_s_while_active_and_est_ftp_sensor(
         await until(hass, lambda i=i: len(patches(fake_pi, "ride")) >= n + i)
     assert all(b["active"] is True for b in patches(fake_pi, "ride")[n:])
 
-    # The estimate is read when the ride ends and shows on the sensor.
-    fake_pi.lw_est_ftp = 214
+    # The unit pushes the estimate when the ride ends and it shows on the sensor.
     set_ride(
         hass,
         "off",
@@ -1832,8 +1811,7 @@ async def test_ride_keepalive_every_4_s_while_active_and_est_ftp_sensor(
     await until(hass, lambda: patches(fake_pi, "ride")[-1]["active"] is False)
     last = patches(fake_pi, "ride")[-1]
     assert (last["distance_km"], last["kcal"]) == (21.2, 612.0)
-    fire(hass, DEBOUNCE_S + RIDE_END_READ_S + 0.5)
-    await until(hass, lambda: calls(fake_pi, "GET", "/lw/state"))
+    await fake_pi.set_est_ftp(214)
     reg = er.async_get(hass)
     eid = reg.async_get_entity_id("sensor", "pi_matrix", "unit-0001_lw_ride_est_ftp_w")
     assert eid
@@ -1852,7 +1830,7 @@ async def test_ride_keepalive_on_every_4_s_tick_with_send_latency(
     """The keepalive's own send must not make the next tick skip (the unit drops it at 10 s)."""
     fake_pi.lw_settings["enabled"] = True
     set_ride(hass)
-    entry = await start(hass, fake_pi, R_, legacy=True)
+    entry = await start(hass, fake_pi, R_)
     await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
     await settle(hass)
     lw = entry.runtime_data.living_window
@@ -1898,39 +1876,6 @@ async def test_options_flow_ride_roles(hass: HomeAssistant, fake_pi):
     res = await save(hass, res)
     assert res["data"]["lw_ride_active"] == "input_boolean.test_riding"
     await hass.async_block_till_done()
-
-
-async def test_ride_est_read_only_on_the_true_to_false_transition(
-    hass: HomeAssistant, fake_pi
-):
-    fake_pi.lw_settings["enabled"] = True
-    set_ride(hass, "off")
-    await start(hass, fake_pi, R_, legacy=True)
-    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
-    await settle(hass)
-    base = len(calls(fake_pi, "GET", "/lw/state"))
-    # Inactive PATCHes (finals changing) without a ride before them: no read-back.
-    set_ride(hass, "off", final_calories=("500", {}))
-    fire(hass, DEBOUNCE_S + 0.1)
-    await until(hass, lambda: patches(fake_pi, "ride"))
-    fire(hass, DEBOUNCE_S + RIDE_END_READ_S + 0.5)
-    await hass.async_block_till_done()
-    assert len(calls(fake_pi, "GET", "/lw/state")) == base
-    # A ride that ends: exactly one read.
-    set_ride(hass, "on")
-    fire(hass, DEBOUNCE_S + 0.1)
-    await until(hass, lambda: patches(fake_pi, "ride")[-1]["active"] is True)
-    set_ride(hass, "off")
-    fire(hass, DEBOUNCE_S + 0.1)
-    await until(hass, lambda: patches(fake_pi, "ride")[-1]["active"] is False)
-    fire(hass, DEBOUNCE_S + RIDE_END_READ_S + 0.5)
-    await until(hass, lambda: len(calls(fake_pi, "GET", "/lw/state")) == base + 1)
-    # More inactive PATCHes after it: still one.
-    set_ride(hass, "off", final_calories=("600", {}))
-    fire(hass, DEBOUNCE_S + 0.1)
-    fire(hass, DEBOUNCE_S + RIDE_END_READ_S + 0.5)
-    await hass.async_block_till_done()
-    assert len(calls(fake_pi, "GET", "/lw/state")) == base + 1
 
 
 async def test_night_mode_switch(hass: HomeAssistant, fake_pi):
@@ -1983,40 +1928,6 @@ async def test_existing_lw_entity_id_not_renamed(hass: HomeAssistant, fake_pi):
         ents.async_get_entity_id("switch", "pi_matrix", "unit-0001_living_window")
         == "switch.custom_name"
     )
-
-
-async def test_unit_side_settings_change_is_picked_up(
-    hass: HomeAssistant, fake_pi, monkeypatch
-):
-    from custom_components.pi_matrix import living_window as lwmod
-
-    now = [1000.0]
-    monkeypatch.setattr(lwmod, "_mono", lambda: now[0])
-    entry = await start(hass, fake_pi, legacy=True)
-    await settle(hass)  # the first settings read has finished
-    sw = "switch.matrix_living_window_enabled"
-    assert hass.states.get(sw).state == "off"
-    fake_pi.lw_settings["enabled"] = True  # changed on the unit
-    coord = entry.runtime_data.coordinator
-    # inside the throttle window: nothing is read
-    now[0] += lwmod.SETTINGS_REFRESH_S - 1
-    coord.async_update_listeners()
-    await hass.async_block_till_done()
-    assert hass.states.get(sw).state == "off"
-    now[0] += 2
-    coord.async_update_listeners()
-    await until(hass, lambda: hass.states.get(sw).state == "on")
-    # a failing read keeps the last value
-    fake_pi.lw_settings["enabled"] = False
-    now[0] += lwmod.SETTINGS_REFRESH_S + 1
-
-    async def boom():
-        raise PiMatrixError("down")
-
-    monkeypatch.setattr(entry.runtime_data.living_window._client, "lw_settings", boom)
-    coord.async_update_listeners()
-    await hass.async_block_till_done()
-    assert hass.states.get(sw).state == "on"
 
 
 async def test_enabled_from_elsewhere_resets_slots_and_pushes(

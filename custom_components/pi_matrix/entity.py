@@ -51,14 +51,11 @@ def to_ha_error(
 
 
 def update_channel(data: dict[str, Any] | None, target: str) -> dict[str, Any] | None:
-    """The `app` or `os` part of the update status.
-
-    Units from before the app channel report one flat status, which is the OS.
-    """
+    """The `app` or `os` part of the update status (None while the unit reports neither)."""
     upd = (data or {}).get("update") or {}
     if "app" in upd or "os" in upd:
         return upd.get(target) or {}
-    return upd if target == "os" else None
+    return None
 
 
 def sw_version(data: dict[str, Any] | None) -> str | None:
@@ -75,14 +72,14 @@ def _device_kwargs(info: DeviceInfo) -> dict[str, Any]:
 
 def main_device_info(c: PiMatrixCoordinator) -> DeviceInfo:
     """The unit's own device."""
-    conn = conn_of(c.config_entry.data, c.config_entry.options)
+    conn = conn_of(c.config_entry.data)
     return DeviceInfo(
         identifiers={(DOMAIN, c.unit_id)},
         name=c.config_entry.title,
         manufacturer="pi-matrix",
         model="HUB75 controller",
         sw_version=sw_version(c.data),
-        configuration_url=f"{conn.scheme}://{conn.host}:{conn.port}/",
+        configuration_url=f"https://{conn.host}:{conn.port}/",
     )
 
 
