@@ -61,5 +61,10 @@
         "default": "mdi:pause-circle-outline"
       }
     }
+  },
+  "services": {
+    "adjust_pause": {
+      "service": "mdi:timer-edit-outline"
+    }
   }
 }

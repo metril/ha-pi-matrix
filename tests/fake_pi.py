@@ -2,6 +2,7 @@
 
 import asyncio
 import itertools
+import time
 from typing import Any
 
 from aiohttp import WSMsgType, web
@@ -288,9 +289,24 @@ class FakePi:
             return web.json_response({"target": "page", "page": "a"})
         if path == "/display/pause" and method == "POST":
             self.pauses.append(body)
-            return web.json_response(
-                {"source": "content", "queued": 0, "paused": body["on"]}
-            )
+            now = int(time.time())
+            d = self.state["display"]
+            end = d.get("paused_until")
+            if not body["on"]:
+                d = {"paused": False}
+            elif "delta_minutes" in body:
+                if d.get("paused") and end:
+                    left = end - now + body["delta_minutes"] * 60
+                    d = {**d, "paused_until": now + min(max(left, 60), 86400)}
+            else:
+                d = {"paused": True}
+                if body.get("minutes"):
+                    d["paused_until"] = now + body["minutes"] * 60
+            d = {"source": "content", "queued": 0, **d}
+            if d != self.state["display"]:
+                self.state["display"] = d
+                await self.push({"type": "display", "data": d})
+            return web.json_response(d)
         if path == "/notifications" and method == "POST":
             return web.json_response({"id": 1}, status=202)
         if path == "/preview":

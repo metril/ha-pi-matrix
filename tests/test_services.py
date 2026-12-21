@@ -1,16 +1,19 @@
 """Action tests."""
 
+import time
+
 import pytest
 import voluptuous as vol
 from aiohttp import web
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.util import dt as dt_util
 
 from custom_components.pi_matrix import services
 from custom_components.pi_matrix.const import DOMAIN
 
 from .test_controls import calls
-from .test_coordinator import fast_backoff, setup  # noqa: F401
+from .test_coordinator import fast_backoff, setup, until  # noqa: F401
 
 
 @pytest.fixture
@@ -322,3 +325,46 @@ async def test_pause_service(hass, fake_pi):
         await call(hass, "pause", entry, minutes=0)
     with pytest.raises(vol.Invalid):
         await call(hass, "pause", entry, minutes=1441)
+
+
+async def test_adjust_pause_service(hass, fake_pi):
+    entry = await setup(hass, fake_pi)
+    eid = "sensor.matrix_paused_until"
+    # Not paused: the unit does nothing.
+    await call(hass, "adjust_pause", entry, delta_minutes=15)
+    assert fake_pi.pauses[-1] == {"on": True, "delta_minutes": 15}
+    assert not fake_pi.state["display"].get("paused")
+    # Absolute: starts a pause; 0 means no limit.
+    await call(hass, "adjust_pause", entry, minutes=30)
+    assert fake_pi.pauses[-1] == {"on": True, "minutes": 30}
+    await until(hass, lambda: hass.states.get(eid).state != "unknown")
+    first = hass.states.get(eid).state
+    await call(hass, "adjust_pause", entry, delta_minutes=15)
+    await until(hass, lambda: hass.states.get(eid).state != first)
+    delta = (
+        dt_util.parse_datetime(hass.states.get(eid).state)
+        - dt_util.parse_datetime(first)
+    ).total_seconds()
+    assert delta == 900
+    # Clamped to 1 minute left.
+    await call(hass, "adjust_pause", entry, delta_minutes=-1440)
+    left = fake_pi.state["display"]["paused_until"] - time.time()
+    assert 55 <= left <= 61
+    await call(hass, "adjust_pause", entry, minutes=0)
+    assert fake_pi.pauses[-1] == {"on": True}
+    await until(hass, lambda: hass.states.get(eid).state == "unknown")
+    # No limit: a delta changes nothing.
+    await call(hass, "adjust_pause", entry, delta_minutes=15)
+    assert "paused_until" not in fake_pi.state["display"]
+    # The pause length setting is never touched.
+    assert not any(c[0] == "PUT" for c in fake_pi.calls)
+    for bad in (
+        {},
+        {"delta_minutes": 0},
+        {"delta_minutes": 1441},
+        {"minutes": 1441},
+        {"minutes": -1},
+        {"delta_minutes": 5, "minutes": 5},
+    ):
+        with pytest.raises(vol.Invalid):
+            await call(hass, "adjust_pause", entry, **bad)

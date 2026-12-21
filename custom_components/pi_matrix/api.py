@@ -610,6 +610,11 @@ class PiMatrixClient:
             body["minutes"] = minutes
         return await self._req("POST", "/display/pause", json_body=body)
 
+    async def display_adjust_pause(self, delta_minutes: int) -> DisplayStatus:
+        """Move the end of a running timed pause; the unit ignores it otherwise."""
+        body: dict[str, Any] = {"on": True, "delta_minutes": delta_minutes}
+        return await self._req("POST", "/display/pause", json_body=body)
+
     async def preview(self) -> bytes:
         return await self._req("GET", "/preview", raw=True)
 
