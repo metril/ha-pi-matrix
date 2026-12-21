@@ -598,6 +598,7 @@ class PanelSize(TypedDict):
 
 
 class PauseReq(TypedDict):
+    delta_minutes: NotRequired[int | None]
     minutes: NotRequired[int | None]
     on: bool
 
