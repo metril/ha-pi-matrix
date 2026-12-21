@@ -43,7 +43,6 @@ from .api_models import (
 from .const import (
     API_BASE,
     DEFAULT_PORT,
-    MIN_APP_VERSION,
     REQUEST_TIMEOUT,
     WS_IDLE_TIMEOUT,
 )
@@ -189,19 +188,6 @@ def seg(value: str) -> str:
     return quote(value, safe="")
 
 
-def app_too_old(version: str) -> bool:
-    """Whether a unit's app version (`/health`) is older than `MIN_APP_VERSION`. An
-    unreadable version counts as too old."""
-
-    def parts(v: str) -> tuple[int, ...]:
-        return tuple(int(p) for p in v.split("-")[0].split("."))
-
-    try:
-        return parts(version) < parts(MIN_APP_VERSION)
-    except ValueError:
-        return True
-
-
 def _conn_error(err: BaseException) -> CannotConnect:
     """`CannotConnect`, or its `CertificateError` flavour for a failed TLS handshake."""
     text = str(err) or type(err).__name__
@@ -307,23 +293,22 @@ class PiMatrixClient:
         verify_ssl: bool = True,
         ssl_context: ssl_lib.SSLContext | None = None,
         fingerprint: str | None = None,
-        on_fingerprint: Callable[[str], None] | None = None,
         on_fingerprint_changed: Callable[[str], None] | None = None,
     ) -> None:
         self._session = session
         self._base = build_base(host, port)
         # Certificate checking for every connection: off, the given context, or the default.
-        # Without verification a unit is trusted on first use: its certificate fingerprint is
-        # recorded at the first proven connection and required from then on.
+        # Without verification the unit's certificate fingerprint must be given (the flows
+        # record it); without one only the pairing/challenge probes run, pinned to the
+        # certificate they just saw.
         self._ssl: ssl_lib.SSLContext | bool | aiohttp.Fingerprint = (
             (aiohttp.Fingerprint(bytes.fromhex(fingerprint)) if fingerprint else False)
             if not verify_ssl
             else (ssl_context or True)
         )
-        self._tofu = not verify_ssl and not fingerprint
+        self._unpinned = not verify_ssl and not fingerprint
         # Fingerprint the unit presented on the last connection (verification off).
         self.peer_fingerprint: str | None = None
-        self._on_fingerprint = on_fingerprint
         self._on_fingerprint_changed = on_fingerprint_changed
         url = URL(self._base)
         self._host = url.host or ""
@@ -517,8 +502,8 @@ class PiMatrixClient:
 
     async def _challenge_at(self, ip: str, token: str, fp: str | None = None) -> bool:
         """Challenge the unit at `ip` over an unauthenticated connection to exactly that
-        address. True: proven. False: answered wrongly or has no challenge endpoint. `fp` holds the
-        connection to one certificate (trust on first use)."""
+        address. True: proven. False: answered wrongly. `fp` holds the
+        connection to one certificate."""
         ssl_arg = aiohttp.Fingerprint(bytes.fromhex(fp)) if fp else self._ssl
         nonce = secrets.token_hex(16)
         url = URL(self._base + "/auth/challenge")
@@ -539,8 +524,6 @@ class PiMatrixClient:
                 ) as resp,
             ):
                 self._no_redirect(resp.status)
-                if resp.status == 404:
-                    return False
                 if resp.status != 200:  # 429, 5xx...: no answer, not a wrong host
                     raise CannotConnect(f"challenge answered HTTP {resp.status}")
                 res = await _body(resp)
@@ -563,7 +546,7 @@ class PiMatrixClient:
         err: CannotConnect | None = None
         for ip in await self._candidates():
             try:
-                fp = await fetch_fingerprint(ip, self._port) if self._tofu else None
+                fp = await fetch_fingerprint(ip, self._port) if self._unpinned else None
                 res = await self._challenge_at(ip, token, fp)
             except CannotConnect as e:
                 err = e
@@ -591,18 +574,13 @@ class PiMatrixClient:
         async with self._prove_lock:
             if self._own is not None or not self._token:
                 return self._own
-            ip, res, fp = await self._probe(self._token)
+            if self._unpinned:
+                raise PiMatrixError("no certificate fingerprint is pinned")
+            ip, res, _ = await self._probe(self._token)
             if not res:
                 raise WrongHost(f"{self._host} did not prove it holds the token")
             assert ip is not None
             self._pin_ip = ip
-            if self._tofu and fp:
-                # Trust on first use: from now on only this certificate is accepted.
-                self._tofu = False
-                self.peer_fingerprint = fp
-                self._ssl = aiohttp.Fingerprint(bytes.fromhex(fp))
-                if self._on_fingerprint:
-                    self._on_fingerprint(fp)
             session = self._own = aiohttp.ClientSession(
                 connector=aiohttp.TCPConnector(
                     resolver=PinnedResolver([ip]), ssl=self._ssl
@@ -666,7 +644,7 @@ class PiMatrixClient:
     async def revoke_token(self) -> None:
         """Best effort: invalidate this client's token on the unit."""
         try:
-            await self._req("DELETE", "/auth/token", allow=(401, 404), timeout=3)
+            await self._req("DELETE", "/auth/token", allow=(401,), timeout=3)
         except PiMatrixError:
             pass
 

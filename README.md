@@ -12,7 +12,7 @@ HACS > Custom repositories > add `https://github.com/metril/ha-pi-matrix` as an 
 
 ## Requirements
 
-A pi-matrix unit running app 0.1.68 or newer (HTTPS). An older unit gets a repair issue, and adding it aborts with "unit_too_old".
+Requires pi-matrix app 0.1.68 or newer.
 
 ## Pairing
 
@@ -22,7 +22,7 @@ Add the "pi-matrix" integration (discovered via `_pi-matrix._tcp`, or enter the 
 
 - Panel, strip, Living Window and settings controls, plus a camera entity.
 - Two update entities, App and OS. Their release notes link to releases in the [pi-matrix](https://github.com/metril/pi-matrix/releases) repository.
-- Units that report `settings_patch` in `/capabilities` take partial settings bodies (RFC 7396); the integration then sends only the changed fields and does not poll.
+- Settings are sent as partial bodies (RFC 7396): only the changed fields, with no polling.
 
 ## Security
 

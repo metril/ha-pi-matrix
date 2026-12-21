@@ -461,22 +461,16 @@ async def test_diagnostics_unloaded_entry_and_new_redactions(hass: HomeAssistant
     assert "ntp.corp" not in str(red) and "hi" not in str(red)
 
 
-async def test_old_unit_raises_a_repair_and_does_not_load(hass: HomeAssistant, fake_pi):
-    from homeassistant.helpers import issue_registry as ir
+@pytest.mark.parametrize(
+    "extra",
+    [{"ssl": False}, {"port": 80}, {"verify_ssl": False}],
+)
+async def test_outdated_entry_fails_setup_clearly(hass: HomeAssistant, fake_pi, extra):
+    from tests.ha import MockConfigEntry
 
-    fake_pi.version = "0.1.67"
-    entry = await setup(hass, fake_pi)
-    assert entry.state is ConfigEntryState.SETUP_RETRY
-    issue = ir.async_get(hass).async_get_issue(
-        "pi_matrix", f"unit_too_old_{entry.entry_id}"
-    )
-    assert issue is not None and issue.translation_key == "unit_too_old"
+    data = {"host": "127.0.0.1", "port": fake_pi.port, "token": "t", **extra}
+    entry = MockConfigEntry(domain="pi_matrix", unique_id="unit-0001", data=data)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
     assert not calls(fake_pi, "GET", "/state")
-
-
-def test_app_too_old():
-    from custom_components.pi_matrix.api import app_too_old
-
-    assert app_too_old("0.1.67") and app_too_old("") and app_too_old("garbage")
-    assert not app_too_old("0.1.68") and not app_too_old("0.2.0")
-    assert not app_too_old("1.0.0-rc1")

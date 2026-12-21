@@ -11,7 +11,7 @@ from custom_components.pi_matrix import coordinator as coord_mod
 from custom_components.pi_matrix.const import DOMAIN
 
 from .fake_pi import TOKEN
-from .ha import MockConfigEntry
+from .ha import FINGERPRINTS, MockConfigEntry
 
 
 @pytest.fixture(autouse=True)
@@ -20,19 +20,27 @@ def fast_backoff():
         yield
 
 
-def make_entry(hass, host="127.0.0.1", port=1, token=TOKEN):
+def make_entry(hass, host="127.0.0.1", port=1, token=TOKEN, fingerprint=None):
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Matrix",
         unique_id="unit-0001",
-        data={"host": host, "port": port, "token": token, "verify_ssl": False},
+        data={
+            "host": host,
+            "port": port,
+            "token": token,
+            "verify_ssl": False,
+            "fingerprint": fingerprint or FINGERPRINTS.get(port, "aa" * 32),
+        },
     )
     entry.add_to_hass(hass)
     return entry
 
 
 async def setup(hass, fake_pi, **kw):
-    entry = make_entry(hass, port=fake_pi.port, **kw)
+    entry = make_entry(
+        hass, port=fake_pi.port, **{"fingerprint": fake_pi.fingerprint, **kw}
+    )
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
@@ -321,6 +329,7 @@ async def test_proof_uses_peer_address_and_skips_impostor(hass, fake_pi):
             TOKEN,
             resolver=Dns("127.0.0.2", "127.0.0.1"),
             verify_ssl=False,
+            fingerprint=fake_pi.fingerprint,
         )
         try:
             caps = await client.capabilities()
@@ -349,6 +358,7 @@ async def test_impostor_alone_never_sees_the_bearer(hass, fake_pi):
             TOKEN,
             resolver=Dns("127.0.0.2"),
             verify_ssl=False,
+            fingerprint=fake_pi.fingerprint,
         )
         with pytest.raises(WrongHost):
             await client.capabilities()
@@ -364,13 +374,6 @@ async def test_unproven_host_gets_no_bearer_from_setup(hass, fake_pi):
     entry = await setup(hass, fake_pi)
     assert entry.state is ConfigEntryState.SETUP_ERROR  # asks to re-pair
     assert fake_pi.auth_headers
-    assert all(h is None for h in fake_pi.auth_headers)
-
-
-async def test_unit_without_challenge_endpoint_is_refused(hass, fake_pi):
-    fake_pi.challenge = False
-    entry = await setup(hass, fake_pi)
-    assert entry.state is ConfigEntryState.SETUP_ERROR
     assert all(h is None for h in fake_pi.auth_headers)
 
 
@@ -396,8 +399,15 @@ async def test_holds_token_outcomes(hass, fake_pi):
     from custom_components.pi_matrix.api import CannotConnect, PiMatrixClient
 
     s = async_get_clientsession(hass)
-    client = PiMatrixClient(s, "127.0.0.1", fake_pi.port, TOKEN, verify_ssl=False)
-    fake_pi.challenge = False
+    client = PiMatrixClient(
+        s,
+        "127.0.0.1",
+        fake_pi.port,
+        TOKEN,
+        verify_ssl=False,
+        fingerprint=fake_pi.fingerprint,
+    )
+    fake_pi.proof_token = "b" * 64
     assert await client.holds_token() is False
     await fake_pi.stop()
     with _pt.raises(CannotConnect):
@@ -445,6 +455,7 @@ async def test_challenge_non_200_is_an_outage_not_a_wrong_host(hass, fake_pi, st
         fake_pi.port,
         TOKEN,
         verify_ssl=False,
+        fingerprint=fake_pi.fingerprint,
     )
     try:
         with pytest.raises(CannotConnect) as err:
@@ -469,6 +480,7 @@ async def test_retired_session_closes_only_when_idle_and_closed_client_refuses(
         fake_pi.port,
         TOKEN,
         verify_ssl=False,
+        fingerprint=fake_pi.fingerprint,
     )
     session = await client._lease()
     await client.unpin()  # retired while a request is in flight

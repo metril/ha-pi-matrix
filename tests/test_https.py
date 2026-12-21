@@ -37,7 +37,7 @@ def ca():
     return Ca()
 
 
-from .https_util import serve_with
+from .https_util import serve_with, served_fp
 
 
 def https_client(fake_pi, session, host=NAME, **kw):
@@ -103,7 +103,8 @@ async def test_untrusted_issuer_is_refused_unless_verification_is_off(
     with pytest.raises(CertificateError):
         await c.health()
     await c.close()
-    c = https_client(fake_pi, session, verify_ssl=False)
+    fp = await served_fp(fake_pi)
+    c = https_client(fake_pi, session, verify_ssl=False, fingerprint=fp)
     try:
         assert (await c.state())["panel"]["on"] is True
     finally:

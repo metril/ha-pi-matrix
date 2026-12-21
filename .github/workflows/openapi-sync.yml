@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: openapi-sync
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
@@ -22,6 +26,7 @@ jobs:
           sha=$(gh api repos/metril/pi-matrix/commits/main --jq .sha)
           curl -fsSL "https://raw.githubusercontent.com/metril/pi-matrix/$sha/app/openapi.json" -o new.json
           ver=$(jq -r .info.version new.json)
+          [[ $ver =~ ^[0-9A-Za-z.+-]+$ ]] || exit 1
           if cmp -s new.json openapi/openapi.json; then echo "changed=false" >>"$GITHUB_ENV"; exit 0; fi
           mv new.json openapi/openapi.json
           printf 'pi-matrix commit: %s\napp version: %s\n' "$sha" "$ver" >openapi/SOURCE
@@ -42,10 +47,15 @@ jobs:
           git checkout -B openapi-sync
           git add -A openapi custom_components
           git commit -m "Sync openapi.json from pi-matrix (app $ver)"
-          git push --force origin openapi-sync
-          if [ -z "$(gh pr list --head openapi-sync --json number --jq '.[]')" ]; then
+          pushed=false
+          git fetch origin openapi-sync || true
+          if ! { git rev-parse -q --verify origin/openapi-sync >/dev/null && git diff --quiet origin/openapi-sync -- openapi/openapi.json; }; then
+            git push --force origin openapi-sync
+            pushed=true
+          fi
+          if [ -z "$(gh pr list --head openapi-sync --state open --json number --jq '.[]')" ]; then
             gh pr create --head openapi-sync --base main --title "Sync openapi.json from pi-matrix (app $ver)" \
               --body "Automated sync of the unit API document. CI does not start for pushes made with GITHUB_TOKEN, so this run dispatches it on the branch."
           fi
           # Pushes made with GITHUB_TOKEN do not trigger workflows; dispatch ci explicitly (it has workflow_dispatch).
-          gh workflow run ci.yml --ref openapi-sync
+          if [ "$pushed" = true ]; then gh workflow run ci.yml --ref openapi-sync; fi

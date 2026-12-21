@@ -50,18 +50,14 @@ def to_ha_error(
     return ha_error("request_failed", error=err)
 
 
-def update_channel(data: dict[str, Any] | None, target: str) -> dict[str, Any] | None:
-    """The `app` or `os` part of the update status (None while the unit reports neither)."""
-    upd = (data or {}).get("update") or {}
-    if "app" in upd or "os" in upd:
-        return upd.get(target) or {}
-    return None
+def update_channel(data: dict[str, Any] | None, target: str) -> dict[str, Any]:
+    """The `app` or `os` part of the update status."""
+    return ((data or {}).get("update") or {}).get(target) or {}
 
 
 def sw_version(data: dict[str, Any] | None) -> str | None:
-    """Version shown on the device: the app's, or the OS's on a unit without app updates."""
-    chan = update_channel(data, "app") or update_channel(data, "os") or {}
-    return chan.get("installed")
+    """Version shown on the device: the app's."""
+    return update_channel(data, "app").get("installed")
 
 
 def _device_kwargs(info: DeviceInfo) -> dict[str, Any]:
@@ -127,8 +123,7 @@ class PiMatrixEntity(CoordinatorEntity[PiMatrixCoordinator]):
             main = dr.async_get(self.hass).async_get_or_create(
                 config_entry_id=c.config_entry.entry_id, **_device_kwargs(info)
             )
-        # A logical part of the same product: a child device (an older via_device sub-device
-        # with this identifier is converted in place by the registry, keeping its id).
+        # A logical part of the same product: a child device of the unit's device.
         return ChildDeviceInfo(
             identifiers={(DOMAIN, f"{c.unit_id}_living_window")},
             # A child's name is a part name; HA shows and prefixes it with the parent's.
