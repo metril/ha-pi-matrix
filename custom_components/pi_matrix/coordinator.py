@@ -49,8 +49,8 @@ _KEYED = {
 class PiMatrixRuntime:
     coordinator: PiMatrixCoordinator
     client: PiMatrixClient
+    living_window: LivingWindow
     info_pages: InfoPages | None = None
-    living_window: LivingWindow | None = None
 
 
 def _stable(caps: Mapping[str, Any]) -> dict[str, Any]:
@@ -84,9 +84,6 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.client = client
         self.capabilities = capabilities
         self.unit_id: str = capabilities["unit_id"]
-        # A current unit takes partial settings bodies and pushes `lw_settings`/`lw_ride`
-        # events; an older one needs read-modify-write and polling. One flag covers both.
-        self.settings_patch = bool(dict(capabilities).get("settings_patch"))
         self.connected = False
         # Length of the next Pause press in minutes; 0 = no limit. Lives in Home Assistant only.
         self.pause_minutes = 0
@@ -199,7 +196,7 @@ class PiMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _check_restart(self, event: Mapping[str, Any]) -> None:
         """A new boot id means the unit restarted, maybe with a new software version: read
-        its capabilities again and reload the entry if the settings protocol changed."""
+        its capabilities again and reload the entry if the capabilities changed."""
         boot_id = event["data"].get("boot_id")
         previous, self._boot_id = self._boot_id, boot_id
         if previous is None or boot_id is None or boot_id == previous:

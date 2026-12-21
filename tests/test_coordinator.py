@@ -11,7 +11,7 @@ from custom_components.pi_matrix import coordinator as coord_mod
 from custom_components.pi_matrix.const import DOMAIN
 
 from .fake_pi import TOKEN
-from .ha import MockConfigEntry
+from .ha import FINGERPRINTS, MockConfigEntry
 
 
 @pytest.fixture(autouse=True)
@@ -20,19 +20,27 @@ def fast_backoff():
         yield
 
 
-def make_entry(hass, host="127.0.0.1", port=1, token=TOKEN):
+def make_entry(hass, host="127.0.0.1", port=1, token=TOKEN, fingerprint=None):
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Matrix",
         unique_id="unit-0001",
-        data={"host": host, "port": port, "token": token},
+        data={
+            "host": host,
+            "port": port,
+            "token": token,
+            "verify_ssl": False,
+            "fingerprint": fingerprint or FINGERPRINTS.get(port, "aa" * 32),
+        },
     )
     entry.add_to_hass(hass)
     return entry
 
 
 async def setup(hass, fake_pi, **kw):
-    entry = make_entry(hass, port=fake_pi.port, **kw)
+    entry = make_entry(
+        hass, port=fake_pi.port, **{"fingerprint": fake_pi.fingerprint, **kw}
+    )
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
@@ -184,13 +192,12 @@ async def test_update_error_message_never_blank(bare):
     assert str(coord_mod._failed(ValueError("boom"))) == "ValueError: boom"
 
 
-async def test_restart_with_changed_settings_protocol_reloads(
+async def test_restart_without_capability_change_keeps_entry(
     hass: HomeAssistant, fake_pi
 ):
     fake_pi.state["boot_id"] = "boot-1"
     entry = await setup(hass, fake_pi)
     c = entry.runtime_data.coordinator
-    assert c.settings_patch
     # A restart without a protocol change reads the capabilities but keeps the entry.
     fake_pi.state["boot_id"] = "boot-2"
     await fake_pi.drop_ws()
@@ -199,13 +206,6 @@ async def test_restart_with_changed_settings_protocol_reloads(
     )
     await hass.async_block_till_done()
     assert entry.runtime_data.coordinator is c
-    # The unit comes back as an older version: the entry reloads and adopts that.
-    fake_pi.settings_patch = False
-    fake_pi.state["boot_id"] = "boot-3"
-    await fake_pi.drop_ws()
-    await until(hass, lambda: entry.runtime_data.coordinator is not c)
-    assert not entry.runtime_data.coordinator.settings_patch
-    assert not entry.runtime_data.client.settings_patch
 
 
 async def test_restart_with_any_capability_change_reloads(hass: HomeAssistant, fake_pi):
@@ -296,7 +296,7 @@ class Dns:
         self.closed = True
 
 
-async def impostor(port, host="127.0.0.2"):
+async def impostor(port, ssl_context, host="127.0.0.2"):
     """A server on another loopback address that records every request header."""
     from aiohttp import web
 
@@ -310,7 +310,7 @@ async def impostor(port, host="127.0.0.2"):
     app.router.add_route("*", "/{tail:.*}", handle)
     runner = web.AppRunner(app)
     await runner.setup()
-    await web.TCPSite(runner, host, port).start()
+    await web.TCPSite(runner, host, port, ssl_context=ssl_context).start()
     return runner, seen
 
 
@@ -320,7 +320,7 @@ async def test_proof_uses_peer_address_and_skips_impostor(hass, fake_pi):
 
     from custom_components.pi_matrix.api import PiMatrixClient
 
-    runner, seen = await impostor(fake_pi.port)
+    runner, seen = await impostor(fake_pi.port, fake_pi.ssl_context)
     try:
         client = PiMatrixClient(
             async_get_clientsession(hass),
@@ -328,12 +328,13 @@ async def test_proof_uses_peer_address_and_skips_impostor(hass, fake_pi):
             fake_pi.port,
             TOKEN,
             resolver=Dns("127.0.0.2", "127.0.0.1"),
+            verify_ssl=False,
+            fingerprint=fake_pi.fingerprint,
         )
         try:
             caps = await client.capabilities()
             assert caps["unit_id"]
             assert client.pinned == "127.0.0.1"
-            assert client.proof_supported
             assert fake_pi.auth_headers[-1].startswith("Bearer ")  # the real one
             assert all(h is None for h in seen)  # the impostor never did
         finally:
@@ -348,7 +349,7 @@ async def test_impostor_alone_never_sees_the_bearer(hass, fake_pi):
 
     from custom_components.pi_matrix.api import CannotConnect, PiMatrixClient, WrongHost
 
-    runner, seen = await impostor(fake_pi.port)
+    runner, seen = await impostor(fake_pi.port, fake_pi.ssl_context)
     try:
         client = PiMatrixClient(
             async_get_clientsession(hass),
@@ -356,6 +357,8 @@ async def test_impostor_alone_never_sees_the_bearer(hass, fake_pi):
             fake_pi.port,
             TOKEN,
             resolver=Dns("127.0.0.2"),
+            verify_ssl=False,
+            fingerprint=fake_pi.fingerprint,
         )
         with pytest.raises(WrongHost):
             await client.capabilities()
@@ -374,28 +377,6 @@ async def test_unproven_host_gets_no_bearer_from_setup(hass, fake_pi):
     assert all(h is None for h in fake_pi.auth_headers)
 
 
-async def test_proof_supported_persists_and_blocks_downgrade_after_reload(
-    hass, fake_pi
-):
-    entry = await setup(hass, fake_pi)
-    assert entry.state is ConfigEntryState.LOADED
-    assert entry.data["proof_supported"] is True
-    await hass.config_entries.async_unload(entry.entry_id)
-    fake_pi.challenge = False
-    fake_pi.auth_headers.clear()
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    assert entry.state is ConfigEntryState.SETUP_ERROR
-    assert all(h is None for h in fake_pi.auth_headers)
-
-
-async def test_legacy_unit_is_pinned_unproven_until_it_proves_once(hass, fake_pi):
-    fake_pi.challenge = False
-    entry = await setup(hass, fake_pi)
-    assert entry.state is ConfigEntryState.LOADED
-    assert "proof_supported" not in entry.data
-
-
 async def test_reauth_after_grace_of_failed_proof(hass, fake_pi):
     entry = await setup(hass, fake_pi)
     with patch.object(coord_mod, "OUTAGE_GRACE", 0):
@@ -411,34 +392,32 @@ async def test_reauth_after_grace_of_failed_proof(hass, fake_pi):
     assert entry.runtime_data.coordinator.auth_failed
 
 
-async def test_holds_token_tristate(hass, fake_pi):
+async def test_holds_token_outcomes(hass, fake_pi):
     import pytest as _pt
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
     from custom_components.pi_matrix.api import CannotConnect, PiMatrixClient
 
     s = async_get_clientsession(hass)
-    client = PiMatrixClient(s, "127.0.0.1", fake_pi.port, TOKEN)
-    fake_pi.challenge = False
-    assert await client.holds_token() is None
+    client = PiMatrixClient(
+        s,
+        "127.0.0.1",
+        fake_pi.port,
+        TOKEN,
+        verify_ssl=False,
+        fingerprint=fake_pi.fingerprint,
+    )
+    fake_pi.proof_token = "b" * 64
+    assert await client.holds_token() is False
     await fake_pi.stop()
     with _pt.raises(CannotConnect):
         await client.holds_token()
 
 
-async def test_old_unit_without_challenge_still_reconnects(hass, fake_pi):
-    fake_pi.challenge = False
-    entry = await setup(hass, fake_pi)
-    c = entry.runtime_data.coordinator
-    await fake_pi.drop_ws()
-    fake_pi.state["panel"] = {**fake_pi.state["panel"], "brightness": 7}
-    await until(hass, lambda: c.connected and c.data["panel"]["brightness"] == 7)
-
-
 async def test_supported_unit_cannot_downgrade_to_404(hass, fake_pi):
     entry = await setup(hass, fake_pi)
     c = entry.runtime_data.coordinator
-    await until(hass, lambda: c.client.proof_supported)
+    await until(hass, lambda: c.connected)
     fake_pi.challenge = False
     fake_pi.calls.clear()
     await fake_pi.drop_ws()
@@ -471,7 +450,12 @@ async def test_challenge_non_200_is_an_outage_not_a_wrong_host(hass, fake_pi, st
 
     fake_pi.fail_next("/auth/challenge", status, {})
     client = PiMatrixClient(
-        async_get_clientsession(hass), fake_pi.host, fake_pi.port, TOKEN
+        async_get_clientsession(hass),
+        fake_pi.host,
+        fake_pi.port,
+        TOKEN,
+        verify_ssl=False,
+        fingerprint=fake_pi.fingerprint,
     )
     try:
         with pytest.raises(CannotConnect) as err:
@@ -491,7 +475,12 @@ async def test_retired_session_closes_only_when_idle_and_closed_client_refuses(
     from custom_components.pi_matrix.api import CannotConnect, PiMatrixClient
 
     client = PiMatrixClient(
-        async_get_clientsession(hass), fake_pi.host, fake_pi.port, TOKEN
+        async_get_clientsession(hass),
+        fake_pi.host,
+        fake_pi.port,
+        TOKEN,
+        verify_ssl=False,
+        fingerprint=fake_pi.fingerprint,
     )
     session = await client._lease()
     await client.unpin()  # retired while a request is in flight
@@ -504,11 +493,3 @@ async def test_retired_session_closes_only_when_idle_and_closed_client_refuses(
     await client.close()
     with pytest.raises(CannotConnect):
         await client.capabilities()
-
-
-async def test_removal_client_does_not_touch_the_entry(hass, fake_pi):
-    from custom_components.pi_matrix import _client
-
-    entry = make_entry(hass, port=fake_pi.port)
-    assert _client(hass, entry, remember_proof=False)._on_proof_supported is None
-    assert _client(hass, entry)._on_proof_supported is not None

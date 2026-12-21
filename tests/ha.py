@@ -29,3 +29,8 @@ def async_fire_time_changed(hass, datetime_: datetime | None = None, fire_all=Fa
 
 
 __all__ = ["CLOCK", "T0", "MockConfigEntry", "async_fire_time_changed"]
+
+
+FINGERPRINTS: dict[
+    int, str
+] = {}  # fake unit port -> its certificate fingerprint (set by fake_pi)

@@ -27,7 +27,9 @@ async def _close_clients():
 
 
 def client(pi, session, token="a" * 64):
-    c = PiMatrixClient(session, pi.host, pi.port, token)
+    c = PiMatrixClient(
+        session, pi.host, pi.port, token, verify_ssl=False, fingerprint=pi.fingerprint
+    )
     _CLIENTS.append(c)
     return c
 
@@ -113,24 +115,3 @@ async def test_wrong_shape_is_a_bad_response(fake_pi, session):
     fake_pi.fail_next("/capabilities", 200, {"fans": 2})  # no unit_id
     with pytest.raises(BadResponse):
         await client(fake_pi, session).capabilities()
-
-
-async def test_merge_patch_matches_rfc_7396():
-    from custom_components.pi_matrix.api import merge_patch
-
-    cur = {"a": 1, "b": {"c": 2, "d": 3}, "t": {"type": "x", "keep": 1}}
-    out = merge_patch(
-        cur, {"a": None, "b": {"c": 9}, "t": {"type": "y"}, "e": {"f": None}}
-    )
-    assert out == {"b": {"c": 9, "d": 3}, "t": {"type": "y"}, "e": {}}
-    assert cur["b"] == {"c": 2, "d": 3}  # the input is not changed
-
-
-async def test_old_unit_gets_a_read_modify_write(fake_pi, session):
-    fake_pi.settings_patch = False
-    fake_pi.state["strip"] = {"on": True, "brightness": 9}
-    c = client(fake_pi, session)
-    await c.capabilities()
-    assert c.settings_patch is False
-    await c.patch_settings("strip", {"on": False})
-    assert fake_pi.calls[-1] == ("PUT", "/strip", {"on": False, "brightness": 9})

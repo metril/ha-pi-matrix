@@ -4,11 +4,33 @@ import asyncio
 import itertools
 import ssl
 import time
+from collections.abc import Mapping
 from typing import Any
 
 from aiohttp import WSMsgType, web
 
-from custom_components.pi_matrix.api import challenge_proof, merge_patch
+from custom_components.pi_matrix.api import challenge_proof
+
+
+def merge_patch(target: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str, Any]:
+    """RFC 7396 JSON merge patch: objects merge, null deletes, anything else replaces.
+
+    Like the unit, a tagged object whose `type` changes replaces the old one whole.
+    """
+    out = dict(target)
+    if "type" in patch and "type" in out and patch["type"] != out["type"]:
+        out = {}
+    for k, v in patch.items():
+        if v is None:
+            out.pop(k, None)
+        elif isinstance(v, Mapping) and isinstance(out.get(k), Mapping):
+            out[k] = merge_patch(out[k], v)
+        elif isinstance(v, Mapping):
+            out[k] = merge_patch({}, v)
+        else:
+            out[k] = v
+    return out
+
 
 PREFIX = "/api/v1"
 TOKEN = "a" * 64
@@ -42,10 +64,7 @@ class FakePi:
         self.pages: dict[str, dict] = {}
         self.playlists: dict[str, dict] = {}
         self.api_version: int | None = None  # set to 2 for Living Window
-        # The unit contract of a current unit: partial settings PUTs (RFC 7396) plus the
-        # `time`, `lw_settings` and `lw_ride` events. False behaves like an older unit
-        # (PUT replaces the object, no such events).
-        self.settings_patch = True
+        self.version = "0.1.70"  # the unit's app version, as /health reports it
         # False: a unit without `GET /auth/challenge` (404).
         self.challenge = True
         self.auth_headers: list[str | None] = []  # the Authorization of every request
@@ -145,13 +164,11 @@ class FakePi:
     async def set_est_ftp(self, value: int | None) -> None:
         """Change the unit's estimated FTP and announce it like the unit does."""
         self.lw_est_ftp = value
-        if self.settings_patch:
-            await self.push({"type": "lw_ride", "data": {"est_ftp_w": value}})
+        await self.push({"type": "lw_ride", "data": {"est_ftp_w": value}})
 
     def _write(self, old: dict[str, Any], body: Any) -> dict[str, Any]:
-        """A settings PUT: a merge patch on a current unit, a replace on an old one."""
-        body = body or {}
-        return merge_patch(old, body) if self.settings_patch else dict(body)
+        """A settings PUT is a merge patch."""
+        return merge_patch(old, body or {})
 
     async def _late(self, key: str, body: Any) -> None:
         await asyncio.sleep(self.push_delay)
@@ -198,7 +215,7 @@ class FakePi:
             return web.json_response(
                 {
                     "ok": True,
-                    "version": "0.1.0",
+                    "version": self.version,
                     "unit_id": self.unit_id,
                     "hostname": "pi-matrix-test",
                     "setup_mode": False,
@@ -239,8 +256,7 @@ class FakePi:
             }
             if self.api_version is not None:
                 caps["api_version"] = self.api_version
-            if self.settings_patch:
-                caps["settings_patch"] = True
+            caps["settings_patch"] = True
             return web.json_response(caps)
         if path.startswith("/lw/"):
             return self._lw(path, method, body)
@@ -362,8 +378,7 @@ class FakePi:
     def _lw(self, path: str, method: str, body: Any) -> web.StreamResponse:
         if path == "/lw/settings":
             if method in ("PUT", "PATCH"):
-                if self.settings_patch:
-                    body = merge_patch(self.lw_settings, body)
+                body = merge_patch(self.lw_settings, body)
                 rot = body.get("rotation") or {}
                 mode = rot.get("mode", "fixed")
                 lists = {"pool": rot.get("pool")}
@@ -394,10 +409,9 @@ class FakePi:
                 if "mosaic" in body or self.lw_key:
                     body = {**body, "mosaic": m}
                 self.lw_settings = body
-                if self.settings_patch:
-                    self._spawn(
-                        self.push({"type": "lw_settings", "data": self.lw_settings})
-                    )
+                self._spawn(
+                    self.push({"type": "lw_settings", "data": self.lw_settings})
+                )
             return web.json_response(self.lw_settings)
         if path.startswith("/lw/images/") and method == "PUT":
             slot = path.rsplit("/", 1)[1]
@@ -459,7 +473,7 @@ class FakePi:
         await ws.prepare(request)
         self._ws.append(ws)
         full = dict(self.state)
-        if self.settings_patch and self.api_version is not None:
+        if self.api_version is not None:
             full["lw_settings"] = self.lw_settings
         await ws.send_json({"type": "full", "data": full})
         try:

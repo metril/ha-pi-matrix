@@ -2,7 +2,14 @@
 
 import asyncio
 
-from homeassistant.const import CONF_HOST, CONF_TOKEN, CONF_VERIFY_SSL, Platform
+from homeassistant.const import (
+    CONF_HOST,
+    CONF_PORT,
+    CONF_SSL,
+    CONF_TOKEN,
+    CONF_VERIFY_SSL,
+    Platform,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
@@ -11,7 +18,6 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import (
     DATA_RESOLVER,
@@ -20,14 +26,18 @@ from homeassistant.helpers.aiohttp_client import (
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.ssl import client_context
 
-from .api import AuthError, CannotConnect, PiMatrixClient, PiMatrixError, WrongHost
+from .api import (
+    AuthError,
+    CannotConnect,
+    PiMatrixClient,
+    PiMatrixError,
+    WrongHost,
+)
 from .connection import conn_of
 from .const import (
     CONF_FINGERPRINT,
     CONF_INFO_ENTITIES,
-    CONF_PROOF_SUPPORTED,
     DOMAIN,
-    REMOVED_ENTITY_KEYS,
     SETUP_TIMEOUT,
 )
 from .coordinator import PiMatrixConfigEntry, PiMatrixCoordinator, PiMatrixRuntime
@@ -38,7 +48,7 @@ from .info_pages import (
     async_load_created,
     async_remove_store,
 )
-from .living_window import LivingWindow, supported
+from .living_window import LivingWindow
 from .services import async_setup_services
 
 PLATFORMS: list[Platform] = [
@@ -62,8 +72,8 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _REPINNING = f"{DOMAIN}_repinning"
 
 
-def _issue_ids(entry: PiMatrixConfigEntry) -> tuple[str, str]:
-    return f"https_required_{entry.entry_id}", f"fingerprint_changed_{entry.entry_id}"
+def _issue_id(entry: PiMatrixConfigEntry) -> str:
+    return f"fingerprint_changed_{entry.entry_id}"
 
 
 async def _fingerprint_changed(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> None:
@@ -75,14 +85,13 @@ async def _fingerprint_changed(hass: HomeAssistant, entry: PiMatrixConfigEntry) 
         return
     busy.add(entry.entry_id)
     try:
-        conn = conn_of(entry.data, entry.options)
+        conn = conn_of(entry.data)
         probe = PiMatrixClient(
             async_get_clientsession(hass),
             conn.host,
             conn.port,
             entry.data[CONF_TOKEN],
             resolver=hass.data.get(DATA_RESOLVER),
-            use_ssl=True,
             verify_ssl=True,
             ssl_context=client_context(),
         )
@@ -92,17 +101,11 @@ async def _fingerprint_changed(hass: HomeAssistant, entry: PiMatrixConfigEntry) 
             trusted = False
         finally:
             await probe.close()
-        _, issue = _issue_ids(entry)
+        issue = _issue_id(entry)
         if trusted:
             data = {k: v for k, v in entry.data.items() if k != CONF_FINGERPRINT}
             hass.config_entries.async_update_entry(
-                entry,
-                data={**data, CONF_VERIFY_SSL: True},
-                options={
-                    k: v
-                    for k, v in entry.options.items()
-                    if k not in (CONF_VERIFY_SSL, CONF_FINGERPRINT)
-                },
+                entry, data={**data, CONF_VERIFY_SSL: True}
             )
             ir.async_delete_issue(hass, DOMAIN, issue)
             hass.config_entries.async_schedule_reload(entry.entry_id)
@@ -120,28 +123,9 @@ async def _fingerprint_changed(hass: HomeAssistant, entry: PiMatrixConfigEntry) 
         busy.discard(entry.entry_id)
 
 
-def _client(
-    hass: HomeAssistant, entry: PiMatrixConfigEntry, remember_proof: bool = True
-) -> PiMatrixClient:
+def _client(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> PiMatrixClient:
     session = async_get_clientsession(hass)
-
-    @callback
-    def remember() -> None:
-        # Never accept a unit without the challenge endpoint again, across restarts.
-        hass.config_entries.async_update_entry(
-            entry, data={**entry.data, CONF_PROOF_SUPPORTED: True}
-        )
-
-    conn = conn_of(entry.data, entry.options)
-
-    @callback
-    def pinned(fingerprint: str) -> None:
-        # Trust on first use: keep the certificate seen at the first proven connection.
-        hass.config_entries.async_update_entry(
-            entry,
-            data={**entry.data, CONF_FINGERPRINT: fingerprint},
-            options={k: v for k, v in entry.options.items() if k != CONF_FINGERPRINT},
-        )
+    conn = conn_of(entry.data)
 
     @callback
     def changed(got: str) -> None:
@@ -150,33 +134,16 @@ def _client(
             _fingerprint_changed(hass, entry), "pi_matrix fingerprint"
         )
 
-    @callback
-    def https_required() -> None:
-        ir.async_create_issue(
-            hass,
-            DOMAIN,
-            _issue_ids(entry)[0],
-            is_fixable=False,
-            severity=ir.IssueSeverity.ERROR,
-            translation_key="https_required",
-            translation_placeholders={"name": entry.title, "host": conn.host},
-        )
-
     return PiMatrixClient(
         session,
         conn.host,
         conn.port,
         entry.data[CONF_TOKEN],
-        use_ssl=conn.ssl,
         verify_ssl=conn.verify,
-        ssl_context=client_context() if conn.ssl and conn.verify else None,
+        ssl_context=client_context() if conn.verify else None,
         resolver=hass.data.get(DATA_RESOLVER),  # the one the shared session uses (mDNS)
-        proof_supported=bool(entry.data.get(CONF_PROOF_SUPPORTED)),
-        on_proof_supported=remember if remember_proof else None,
         fingerprint=conn.fingerprint,
-        on_fingerprint=pinned,
         on_fingerprint_changed=changed,
-        on_https_required=https_required,
     )
 
 
@@ -186,6 +153,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> bool:
+    data = entry.data
+    if (
+        data.get(CONF_SSL) is False
+        or data.get(CONF_PORT) == 80
+        or (not data.get(CONF_VERIFY_SSL, True) and not data.get(CONF_FINGERPRINT))
+    ):
+        # Made before HTTPS (plain HTTP) or without a pinned certificate: re-pair.
+        raise ConfigEntryError(
+            translation_domain=DOMAIN, translation_key="entry_outdated"
+        )
     try:
         client = _client(hass, entry)
     except PiMatrixError as err:
@@ -196,6 +173,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
         ) from err
     try:
         await client.prove()  # no bearer leaves HA before the host has proven itself
+        await client.health()
         caps = await client.capabilities()
     except (AuthError, WrongHost) as err:
         # The host answered but cannot prove it holds the token: revoked token or another
@@ -207,8 +185,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
         raise ConfigEntryNotReady(str(err)) from err
     entry.async_on_unload(client.close)
     # Connected and (if pinned or verified) the certificate is the right one.
-    for issue in _issue_ids(entry):
-        ir.async_delete_issue(hass, DOMAIN, issue)
+    ir.async_delete_issue(hass, DOMAIN, _issue_id(entry))
 
     coordinator = PiMatrixCoordinator(hass, entry, client, caps)
     coordinator.async_start()
@@ -225,19 +202,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
         await client.close()
         raise ConfigEntryAuthFailed
     coordinator.setup_done = True
-    entry.runtime_data = PiMatrixRuntime(coordinator, client)
+    lw = LivingWindow(hass, coordinator, dict(entry.options))
+    entry.runtime_data = PiMatrixRuntime(coordinator, client, lw)
     entry.async_on_unload(coordinator.async_stop)
     info_pages = InfoPages(hass, coordinator, entry.options.get(CONF_INFO_ENTITIES, []))
     entry.runtime_data.info_pages = info_pages
     info_pages.async_start()
     entry.async_on_unload(info_pages.async_stop)
-    if supported(coordinator):
-        lw = LivingWindow(hass, coordinator, dict(entry.options))
-        entry.runtime_data.living_window = lw
-        lw.async_start()
-        entry.async_on_unload(lw.async_stop)
-    _check_lw_api(hass, entry, coordinator)
-    _remove_retired_entities(hass, entry, coordinator.unit_id)
+    lw.async_start()
+    entry.async_on_unload(lw.async_stop)
     # The Living Window sub-device points at this one, so it must exist first.
     dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id, **_device_kwargs(main_device_info(coordinator))
@@ -246,49 +219,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> 
     return True
 
 
-@callback
-def _remove_retired_entities(
-    hass: HomeAssistant, entry: PiMatrixConfigEntry, unit_id: str
-) -> None:
-    """Drop this entry's registry entries for entities that no longer exist."""
-    registry = er.async_get(hass)
-    for platform, keys in REMOVED_ENTITY_KEYS.items():
-        for key in keys:
-            entity_id = registry.async_get_entity_id(
-                platform, DOMAIN, f"{unit_id}_{key}"
-            )
-            if entity_id is None:
-                continue
-            reg = registry.async_get(entity_id)
-            if reg is not None and reg.config_entry_id == entry.entry_id:
-                registry.async_remove(entity_id)
-
-
-def _check_lw_api(
-    hass: HomeAssistant, entry: PiMatrixConfigEntry, coordinator: PiMatrixCoordinator
-) -> None:
-    """Raise a repair when Living Window is configured but the unit's API is too old."""
-    issue_id = f"lw_api_old_{entry.entry_id}"
-    configured = any(str(k).startswith("lw_") for k in entry.options)
-    if configured and not supported(coordinator):
-        ir.async_create_issue(
-            hass,
-            DOMAIN,
-            issue_id,
-            is_fixable=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key="lw_api_old",
-            translation_placeholders={"name": entry.title},
-        )
-    else:
-        ir.async_delete_issue(hass, DOMAIN, issue_id)
-    entry.async_on_unload(lambda: ir.async_delete_issue(hass, DOMAIN, issue_id))
-
-
 async def async_remove_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) -> None:
     created = await async_load_created(hass, entry.entry_id)
     try:
-        client = _client(hass, entry, remember_proof=False)  # the entry is going away
+        client = _client(hass, entry)
     except PiMatrixError:
         client = None
     if client is not None:
@@ -297,6 +231,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: PiMatrixConfigEntry) ->
             await client.revoke_token()  # best effort: the token dies with the entry
         finally:
             await client.close()
+    for issue in (_issue_id(entry), f"storage_full_{entry.entry_id}"):
+        ir.async_delete_issue(hass, DOMAIN, issue)
     await async_remove_store(hass, entry.entry_id)
 
 

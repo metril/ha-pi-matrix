@@ -20,10 +20,8 @@ if TYPE_CHECKING:
     from .living_window import LivingWindow
 
 PARALLEL_UPDATES = 1
-# Older units bump the library revision on every info-page value push; a unit with
-# `settings_patch` does not (its page data patches are RAM-only).
-DEBOUNCE_S = 30.0
-DEBOUNCE_FAST_S = 2.0
+# Info-page value pushes do not bump the library revision (page data patches are RAM-only).
+DEBOUNCE_S = 2.0
 LW_TOGGLE_S = 2.0  # Living Window turned on or off: its playlists come and go
 
 
@@ -33,12 +31,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data.coordinator
-    entities: list[SelectEntity] = [
-        PlaylistSelect(coordinator),
-    ]
-    if entry.runtime_data.living_window is not None:
-        entities.append(LwWorldSelect(coordinator))
-    async_add_entities(entities)
+    async_add_entities([PlaylistSelect(coordinator), LwWorldSelect(coordinator)])
 
 
 class PlaylistSelect(PiMatrixEntity, SelectEntity):
@@ -76,7 +69,7 @@ class PlaylistSelect(PiMatrixEntity, SelectEntity):
     def _schedule(self, delay: float | None = None) -> None:
         """Coalesce a burst of library events into one refresh."""
         if delay is None:
-            delay = DEBOUNCE_FAST_S if self.coordinator.settings_patch else DEBOUNCE_S
+            delay = DEBOUNCE_S
         if self._timer is None:
             self._timer = async_call_later(self.hass, delay, self._fire)
 

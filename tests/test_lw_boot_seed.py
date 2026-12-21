@@ -10,12 +10,3 @@ async def test_settings_seeded_before_ha_started(hass, fake_pi):
     entry = await start(hass, fake_pi)
     lw = entry.runtime_data.living_window
     assert lw.settings.get("enabled") is True
-
-
-async def test_settings_seeded_before_ha_started_legacy(hass, fake_pi):
-    """An older unit (no pushed settings) is read once at setup too."""
-    fake_pi.lw_settings = {"enabled": True}
-    hass.set_state(CoreState.starting)
-    entry = await start(hass, fake_pi, legacy=True)
-    await hass.async_block_till_done()
-    assert entry.runtime_data.living_window.settings.get("enabled") is True

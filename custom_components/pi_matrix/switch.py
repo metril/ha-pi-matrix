@@ -19,10 +19,9 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data.coordinator
-    if entry.runtime_data.living_window is not None:
-        async_add_entities(
-            [LivingWindowSwitch(coordinator), LwNightModeSwitch(coordinator)]
-        )
+    async_add_entities(
+        [LivingWindowSwitch(coordinator), LwNightModeSwitch(coordinator)]
+    )
 
 
 class LivingWindowSwitch(LwEntity, SwitchEntity):

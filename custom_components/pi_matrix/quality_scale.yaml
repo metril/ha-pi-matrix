@@ -4,7 +4,7 @@ rules:
   action-setup: done
   appropriate-polling:
     status: exempt
-    comment: Local push over a WebSocket. Only a unit that predates the `settings_patch` capability is polled (Living Window settings, at most every 45 s).
+    comment: Local push over a WebSocket. Nothing is polled.
   brands: done
   common-modules: done
   config-flow-test-coverage:
