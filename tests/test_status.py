@@ -166,7 +166,12 @@ async def test_update_error_in_summary(hass: HomeAssistant, fake_pi):
 NESTED = {
     "auto": False,
     "app": {"state": "idle", "installed": "0.2.0", "latest": "0.2.1"},
-    "os": {"state": "idle", "installed": "0.2.0", "latest": "0.3.0"},
+    "os": {
+        "state": "idle",
+        "installed": "0.2.0",
+        "latest": "0.3.0",
+        "release_tag": "v0.2.1",
+    },
 }
 
 
@@ -178,7 +183,8 @@ async def test_app_and_os_entities(hass: HomeAssistant, fake_pi):
     assert app.attributes["latest_version"] == "0.2.1"
     assert app.attributes["release_url"].endswith("/releases/tag/v0.2.1")
     assert os_.attributes["latest_version"] == "0.3.0"
-    assert os_.attributes["release_url"].endswith("/releases/tag/os-v0.3.0")
+    # the OS bundle rides on an app release; its notes are that release's
+    assert os_.attributes["release_url"].endswith("/releases/tag/v0.2.1")
     # the OS entity keeps the id the old "firmware" entity had
     reg = er.async_get(hass)
     assert reg.async_get("update.matrix_os").unique_id.endswith("_firmware")
@@ -256,3 +262,13 @@ async def test_time_source_sensor(hass: HomeAssistant, fake_pi):
     }
     await fake_pi.push({"type": "full", "data": fake_pi.state})
     await until(hass, lambda: hass.states.get(eid).state == "ntp")
+
+
+async def test_os_note_in_release_summary(hass: HomeAssistant, fake_pi):
+    fake_pi.state["update"] = {
+        **NESTED,
+        "os": {**NESTED["os"], "note": "needs a manual install once: rauc install X"},
+    }
+    await setup(hass, fake_pi)
+    summary = s(hass, "update.matrix_os").attributes["release_summary"]
+    assert "Needs a manual install once" in summary
