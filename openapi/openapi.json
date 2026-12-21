@@ -7,7 +7,7 @@
       "name": "GPL-2.0-only",
       "identifier": "GPL-2.0-only"
     },
-    "version": "0.1.65"
+    "version": "0.1.67"
   },
   "servers": [
     {
@@ -2288,6 +2288,87 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/preview/stream": {
+      "get": {
+        "tags": [
+          "preview"
+        ],
+        "summary": "Live preview as `multipart/x-mixed-replace` (boundary `frame`): one JPEG or PNG part\nper changed frame, at most 5 per second, and the last part again after 5 s of\nquiet. Slow readers skip frames. The stream ends on shutdown or token revoke.",
+        "operationId": "get_stream",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`jpeg` (default) or `png`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scale",
+            "in": "query",
+            "description": "Integer 1-8, default 4.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frames after white balance, before the power limit",
+            "content": {
+              "multipart/x-mixed-replace": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Already 4 preview streams open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
