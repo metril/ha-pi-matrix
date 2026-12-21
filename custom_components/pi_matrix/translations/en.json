@@ -587,6 +587,24 @@
           "description": "Resume by itself after this long (1-1440). Leave empty for no limit."
         }
       }
+    },
+    "adjust_pause": {
+      "name": "Adjust pause",
+      "description": "Change a running pause without touching the pause length setting. Give either a change to the time left or a new time from now.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Pi-matrix",
+          "description": "The pi-matrix to use."
+        },
+        "delta_minutes": {
+          "name": "Change by (minutes)",
+          "description": "Add (positive) or remove (negative) minutes from a pause that has a limit; the result stays within 1-1440 minutes. Does nothing if the display is not paused or the pause has no limit."
+        },
+        "minutes": {
+          "name": "Set to (minutes)",
+          "description": "Resume this long from now (1-1440), or 0 for no limit. Starts a pause if the display is not paused."
+        }
+      }
     }
   },
   "selector": {
