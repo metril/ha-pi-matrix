@@ -111,12 +111,7 @@ class InUse(TypedDict):
 
 
 class Limits(TypedDict):
-    media_bytes: int
-    media_items: int
     notifications: int
-    pages: int
-    playlist_items: int
-    playlists: int
     upload_bytes: int
 
 
@@ -529,6 +524,7 @@ class MediaInfo(TypedDict):
 
 class MediaUsage(TypedDict):
     bytes: int
+    free_bytes: NotRequired[int | None]
     items: int
 
 
@@ -841,6 +837,7 @@ type Content = Content1 | Content2 | Content3 | Content4 | Content5 | Content6
 
 
 class DisplayStatus(TypedDict):
+    item_remaining_ms: NotRequired[int | None]
     notification: NotRequired[int | None]
     page: NotRequired[str | None]
     page_count: NotRequired[int | None]
@@ -1186,6 +1183,14 @@ class PanelUpdate(TypedDict):
 
 
 class Playlist(TypedDict):
+    ha: NotRequired[bool]
+    id: str
+    items: list[PlaylistItem]
+    name: str
+
+
+class PlaylistIn(TypedDict):
+    ha: NotRequired[bool | None]
     id: str
     items: list[PlaylistItem]
     name: str
