@@ -245,122 +245,18 @@
     "step": {
       "init": {
         "title": "Pi-matrix options",
-        "description": "Choose what to change. Mosaic, rotation and time servers apply as soon as you submit them; the other choices are stored when you pick Save and close.",
+        "description": "Choose what to change. Changes are stored when you pick Save and close. Mosaic, gallery, world rotation and time servers are set in the unit's web page.",
         "menu_options": {
           "pages": "Data for pages",
-          "living_window": "Living Window",
-          "system": "System",
+          "lw_basics": "Living Window basics",
+          "lw_laundry": "Laundry",
+          "lw_air": "Air",
+          "lw_energy": "Energy",
+          "lw_house": "House and calendar",
+          "lw_printer": "3D printer",
+          "lw_vacuum": "Vacuum",
+          "lw_ride": "Ride",
           "save": "Save and close"
-        }
-      },
-      "rotation": {
-        "title": "World rotation",
-        "description": "Which Living Window worlds are shown. Each list holds up to 20 worlds. Pool: Different each day or loop. Season lists: By season.",
-        "data": {
-          "rotation_mode": "Mode",
-          "rotation_fixed_world": "Fixed world",
-          "rotation_pool": "Pool",
-          "rotation_winter": "Winter worlds",
-          "rotation_spring": "Spring worlds",
-          "rotation_summer": "Summer worlds",
-          "rotation_autumn": "Autumn worlds"
-        },
-        "data_description": {
-          "rotation_mode": "How the world changes, always at the start of a home loop.",
-          "rotation_fixed_world": "Used by One world.",
-          "rotation_pool": "Used by Different each day and Different each loop. Must not be empty in those modes.",
-          "rotation_winter": "Used by By season. Every season list must have at least one world in that mode.",
-          "rotation_spring": "Used by By season. Must not be empty in that mode.",
-          "rotation_summer": "Used by By season. Must not be empty in that mode.",
-          "rotation_autumn": "Used by By season. Must not be empty in that mode."
-        }
-      },
-      "lw_labels": {
-        "title": "Living Window labels",
-        "description": "Optional short labels for each entity, shown on the display. Circuits and UPS: up to 5 characters. Windows: up to 2. Leave empty to use an automatic label."
-      },
-      "lw_roles": {
-        "title": "Living Window entities",
-        "description": "Entities Living Window shows. All are optional; leave empty to hide a card.",
-        "data": {
-          "lw_washer_state": "Washer state",
-          "lw_washer_program": "Washer program",
-          "lw_washer_elapsed": "Washer elapsed time",
-          "lw_washer_remaining": "Washer time remaining",
-          "lw_washer_total": "Washer total duration",
-          "lw_dryer": "Dryer running",
-          "lw_air_indoor": "Indoor PM2.5",
-          "lw_air_outdoor": "Outdoor PM2.5",
-          "lw_air_fan": "Air purifier fan",
-          "lw_house_w": "House power",
-          "lw_circuits": "Circuit power sensors",
-          "lw_ups": "UPS sensors",
-          "lw_on_battery": "Any UPS on battery",
-          "lw_alarm": "Alarm panel",
-          "lw_leaks": "Leak sensors",
-          "lw_garage": "Garage doors",
-          "lw_windows": "Window and opening sensors",
-          "lw_hvac": "HVAC",
-          "lw_calendars": "Calendars",
-          "lw_lux_sensor": "Illuminance sensor",
-          "lw_printer_state": "Printer state",
-          "lw_printer_stage": "Printer stage",
-          "lw_printer_progress": "Printer progress",
-          "lw_printer_remaining": "Printer time remaining",
-          "lw_printer_layer": "Printer current layer",
-          "lw_printer_layers": "Printer total layers",
-          "lw_printer_nozzle": "Printer nozzle temperature",
-          "lw_printer_bed": "Printer bed temperature",
-          "lw_printer_error": "Printer error",
-          "lw_printer_thumbnail": "Printer job thumbnail",
-          "lw_vacuum": "Robot vacuum",
-          "lw_vacuum_status": "Vacuum status",
-          "lw_vacuum_battery": "Vacuum battery",
-          "lw_vacuum_area": "Vacuum cleaned area",
-          "lw_vacuum_time": "Vacuum cleaning time",
-          "lw_vacuum_progress": "Vacuum cleaning progress",
-          "lw_vacuum_room": "Vacuum current room",
-          "lw_vacuum_error": "Vacuum error",
-          "lw_vacuum_dock_error": "Vacuum dock error",
-          "lw_ride_active": "Ride active",
-          "lw_ride_power": "Ride power",
-          "lw_ride_cadence": "Ride cadence",
-          "lw_ride_speed": "Ride speed",
-          "lw_ride_distance": "Ride distance",
-          "lw_ride_calories": "Ride calories",
-          "lw_ride_started": "Ride start time",
-          "lw_ride_peak": "Ride peak power",
-          "lw_ride_final_distance": "Ride final distance",
-          "lw_ride_final_calories": "Ride final calories"
-        },
-        "data_description": {
-          "lw_washer_state": "Enum sensor: off, idle, starting, running, paused, user_paused, ending, finished.",
-          "lw_dryer": "On while the dryer runs.",
-          "lw_air_fan": "Fan with percentage and preset.",
-          "lw_circuits": "Up to 8 power sensors in W; labeled with up to 5 characters taken from their name; rename on the next page.",
-          "lw_ups": "Up to 8 UPS status sensors (OL or OB).",
-          "lw_leaks": "Up to 8.",
-          "lw_garage": "Up to 8.",
-          "lw_windows": "Up to 8; shown by up to 2 letters from their name; rename on the next page.",
-          "lw_calendars": "Up to 8. Events in the next 24 hours are shown.",
-          "lw_lux_sensor": "Optional. Lets the adaptive floor follow room brightness instead of the time of day.",
-          "lw_printer_state": "Enum sensor: prepare, running, pause, finish, failed. Idle shows nothing.",
-          "lw_printer_stage": "Free text such as the current preparation step.",
-          "lw_printer_remaining": "Minutes left (the unit of the sensor is used).",
-          "lw_printer_nozzle": "Converted from the sensor's own unit.",
-          "lw_printer_bed": "Converted from the sensor's own unit.",
-          "lw_printer_thumbnail": "Image entity of the job preview; shown instead of the vase.",
-          "lw_vacuum": "Vacuum entity: docked, cleaning, returning, idle, paused, error.",
-          "lw_vacuum_status": "Enum sensor: cleaning, segment cleaning, returning, charging, emptying the bin, washing the mop, error, paused.",
-          "lw_vacuum_error": "Shown while it is not none or ok.",
-          "lw_vacuum_dock_error": "Shown while it is not none or ok.",
-          "lw_ride_active": "Boolean helper or binary sensor that is on while riding. Only this decides whether a ride is on.",
-          "lw_ride_speed": "Converted to km/h from the sensor's own unit (mph is fine).",
-          "lw_ride_distance": "Converted to km from the sensor's own unit (mi is fine).",
-          "lw_ride_started": "Date and time helper, read only while a ride is on (it need not be reset).",
-          "lw_ride_peak": "Optional. Used as the summary maximum when no power was sampled.",
-          "lw_ride_final_distance": "Optional number helper holding the total when the ride ends, because the live sensor reads unknown by then.",
-          "lw_ride_final_calories": "Optional number helper holding the total when the ride ends."
         }
       },
       "pages": {
@@ -373,84 +269,182 @@
           "info_entities": "Up to 64 entities, shown in the order selected."
         }
       },
-      "living_window": {
-        "title": "Living Window",
-        "description": "Settings for the Living Window display.",
-        "menu_options": {
-          "lw_basics": "Basics",
-          "lw_mosaic": "Mosaic connection and gallery",
-          "rotation": "World rotation",
-          "lw_roles": "Home entities",
-          "init": "Back"
-        }
-      },
       "lw_basics": {
         "title": "Living Window basics",
-        "description": "Home Assistant entities used by Living Window.",
+        "description": "Weather, lights, media players and room light. All are optional.",
         "data": {
           "lw_weather": "Weather entity",
           "lw_lights": "Lights entity",
-          "lw_media_players": "Media players"
+          "lw_media_players": "Media players",
+          "lw_lux_sensor": "Illuminance sensor"
         },
         "data_description": {
           "lw_weather": "Weather shown by Living Window. Optional.",
           "lw_lights": "Light or binary sensor telling Living Window when the lights are on. Optional.",
-          "lw_media_players": "Media players for Living Window, in priority order; the first one playing is shown. Optional."
+          "lw_media_players": "Media players for Living Window, in priority order; the first one playing is shown. Optional.",
+          "lw_lux_sensor": "Optional. Lets the adaptive floor follow room brightness instead of the time of day. Listed: illuminance sensors."
         }
       },
-      "lw_mosaic": {
-        "title": "Mosaic connection and gallery",
-        "description": "Where the photos come from, and how they are shown. Saved on the unit.",
+      "lw_laundry": {
+        "title": "Laundry",
+        "description": "Washer and dryer. All are optional; leave a field empty to hide its card.",
         "data": {
-          "lw_mosaic_url": "Mosaic address",
-          "lw_mosaic_group": "Mosaic group",
-          "lw_mosaic_endpoint": "Display name in the group",
-          "lw_mosaic_key": "Mosaic API key",
-          "lw_gallery_palette": "Gallery palette",
-          "lw_gallery_dither": "Gallery dither",
-          "lw_gallery_portrait": "Portrait photos",
-          "lw_gallery_auto_levels": "Photo auto contrast",
-          "lw_image_hosts": "Other image hosts"
+          "lw_washer_state": "Washer state",
+          "lw_washer_program": "Washer program",
+          "lw_washer_elapsed": "Washer elapsed time",
+          "lw_washer_remaining": "Washer time remaining",
+          "lw_washer_total": "Washer total duration",
+          "lw_dryer": "Dryer running"
         },
         "data_description": {
-          "lw_mosaic_url": "Base address of the Mosaic server: scheme, host and port. Leave empty to turn the gallery feed off. Plain http works only on your own network.",
-          "lw_mosaic_group": "The Mosaic group this panel joins as a display.",
-          "lw_mosaic_endpoint": "A stable name for this panel in the group (letters, digits, - and _).",
-          "lw_mosaic_key": "A Mosaic key for that group. Stored on the pi-matrix only, never shown again. Leave blank to keep the current one.",
-          "lw_gallery_palette": "Fixed uses one shared palette; adaptive picks 24 colours from each photo.",
-          "lw_gallery_dither": "Bayer is a regular pattern; Floyd-Steinberg diffuses the error.",
-          "lw_gallery_portrait": "Crop and fit shows a square crop over a blurred copy of itself; skip keeps the last landscape photo; fit adds black bars; crop takes a wide band.",
-          "lw_gallery_auto_levels": "Stretches each photo's brightness range so flat photos get contrast.",
-          "lw_image_hosts": "Up to 8 more hosts the panel may fetch images from. The Mosaic host is always allowed."
+          "lw_washer_state": "Enum sensor: off, idle, starting, running, paused, user_paused, ending, finished.",
+          "lw_washer_elapsed": "Time the cycle has run. Listed: duration sensors, or sensors with a time unit.",
+          "lw_washer_remaining": "Time left in the cycle. Listed: duration sensors, or sensors with a time unit.",
+          "lw_washer_total": "Length of the whole cycle. Listed: duration sensors, or sensors with a time unit.",
+          "lw_dryer": "On while the dryer runs."
         }
       },
-      "system": {
-        "title": "System",
-        "description": "Time servers used by the unit. Saved on the unit.",
+      "lw_air": {
+        "title": "Air",
+        "description": "Air quality and purifier. All are optional; leave a field empty to hide its card.",
         "data": {
-          "lw_time_primary": "Primary time servers",
-          "lw_time_backup": "Backup time servers",
-          "lw_dhcp_backups": "Also use time servers from DHCP"
+          "lw_air_indoor": "Indoor PM2.5",
+          "lw_air_outdoor": "Outdoor PM2.5",
+          "lw_air_fan": "Air purifier fan"
         },
         "data_description": {
-          "lw_time_primary": "Up to 4 host names or addresses.",
-          "lw_time_backup": "Up to 8 host names or addresses.",
-          "lw_dhcp_backups": "Use servers offered by the network as extra backups."
+          "lw_air_indoor": "PM2.5 sensor in µg/m³. Listed: PM2.5 sensors, or sensors in that unit.",
+          "lw_air_outdoor": "PM2.5 sensor in µg/m³. Listed: PM2.5 sensors, or sensors in that unit.",
+          "lw_air_fan": "Fan with percentage and preset."
         }
+      },
+      "lw_energy": {
+        "title": "Energy",
+        "description": "House power, circuits and UPS. All are optional; leave a field empty to hide its card.",
+        "data": {
+          "lw_house_w": "House power",
+          "lw_circuits": "Circuit power sensors",
+          "lw_ups": "UPS sensors",
+          "lw_on_battery": "Any UPS on battery"
+        },
+        "data_description": {
+          "lw_house_w": "Sensor reading in watts (not converted from kW). Listed: power sensors, or sensors in W.",
+          "lw_circuits": "Up to 8 sensors reading in watts (not converted from kW); labeled with up to 5 characters taken from their name; rename on the next page. Listed: power sensors, or sensors in W.",
+          "lw_ups": "Up to 8 UPS status sensors (OL or OB).",
+          "lw_on_battery": "On while any UPS runs on battery."
+        }
+      },
+      "lw_house": {
+        "title": "House and calendar",
+        "description": "Alarm, leaks, garage, windows, HVAC and calendars. All are optional; leave a field empty to hide its card.",
+        "data": {
+          "lw_alarm": "Alarm panel",
+          "lw_leaks": "Leak sensors",
+          "lw_garage": "Garage doors",
+          "lw_windows": "Window and opening sensors",
+          "lw_hvac": "HVAC",
+          "lw_calendars": "Calendars"
+        },
+        "data_description": {
+          "lw_alarm": "Alarm control panel.",
+          "lw_leaks": "Up to 8. Listed: moisture binary sensors. If one is missing from the list, set its device class with \"Show as\" in the entity's settings.",
+          "lw_garage": "Up to 8. Listed: garage and gate covers, and garage door binary sensors. If one is missing from the list, set its device class with \"Show as\" in the entity's settings.",
+          "lw_windows": "Up to 8; shown by up to 2 letters from their name; rename on the next page. Listed: window, door, opening and garage door binary sensors, and window and door covers. If one is missing from the list, set its device class with \"Show as\" in the entity's settings.",
+          "lw_hvac": "Climate entity, or a binary sensor that is on while heating or cooling.",
+          "lw_calendars": "Up to 8. Events in the next 24 hours are shown."
+        }
+      },
+      "lw_printer": {
+        "title": "3D printer",
+        "description": "All are optional; leave a field empty to hide its card.",
+        "data": {
+          "lw_printer_state": "Printer state",
+          "lw_printer_stage": "Printer stage",
+          "lw_printer_progress": "Printer progress",
+          "lw_printer_remaining": "Printer time remaining",
+          "lw_printer_layer": "Printer current layer",
+          "lw_printer_layers": "Printer total layers",
+          "lw_printer_nozzle": "Printer nozzle temperature",
+          "lw_printer_bed": "Printer bed temperature",
+          "lw_printer_error": "Printer error",
+          "lw_printer_thumbnail": "Printer job thumbnail"
+        },
+        "data_description": {
+          "lw_printer_state": "Enum sensor: prepare, running, pause, finish, failed. Idle shows nothing.",
+          "lw_printer_stage": "Free text such as the current preparation step.",
+          "lw_printer_progress": "Percentage, 0 to 100.",
+          "lw_printer_remaining": "Time left (the sensor's unit is used; minutes if none). Listed: duration sensors, or sensors with a time unit.",
+          "lw_printer_layer": "Number of the layer being printed.",
+          "lw_printer_layers": "Number of layers in the job.",
+          "lw_printer_nozzle": "Converted from the sensor's own unit. Listed: temperature sensors, or sensors in °C, °F or K.",
+          "lw_printer_bed": "Converted from the sensor's own unit. Listed: temperature sensors, or sensors in °C, °F or K.",
+          "lw_printer_error": "Shown while it is not none or ok.",
+          "lw_printer_thumbnail": "Image entity of the job preview; shown instead of the vase."
+        }
+      },
+      "lw_vacuum": {
+        "title": "Vacuum",
+        "description": "All are optional; leave a field empty to hide its card.",
+        "data": {
+          "lw_vacuum": "Robot vacuum",
+          "lw_vacuum_status": "Vacuum status",
+          "lw_vacuum_battery": "Vacuum battery",
+          "lw_vacuum_area": "Vacuum cleaned area",
+          "lw_vacuum_time": "Vacuum cleaning time",
+          "lw_vacuum_progress": "Vacuum cleaning progress",
+          "lw_vacuum_room": "Vacuum current room",
+          "lw_vacuum_error": "Vacuum error",
+          "lw_vacuum_dock_error": "Vacuum dock error"
+        },
+        "data_description": {
+          "lw_vacuum": "Vacuum entity: docked, cleaning, returning, idle, paused, error.",
+          "lw_vacuum_status": "Enum sensor: cleaning, segment cleaning, returning, charging, emptying the bin, washing the mop, error, paused.",
+          "lw_vacuum_battery": "Battery percentage. Listed: battery sensors. Without one, the vacuum's own battery level is used. If one is missing from the list, set its device class with \"Show as\" in the entity's settings.",
+          "lw_vacuum_area": "Area cleaned. Listed: area sensors, or sensors with an area unit.",
+          "lw_vacuum_time": "Time spent cleaning. Listed: duration sensors, or sensors with a time unit.",
+          "lw_vacuum_progress": "Percentage, 0 to 100.",
+          "lw_vacuum_room": "Name of the room being cleaned.",
+          "lw_vacuum_error": "Shown while it is not none or ok.",
+          "lw_vacuum_dock_error": "Shown while it is not none or ok."
+        }
+      },
+      "lw_ride": {
+        "title": "Ride",
+        "description": "All are optional; leave a field empty to hide its card.",
+        "data": {
+          "lw_ride_active": "Ride active",
+          "lw_ride_power": "Ride power",
+          "lw_ride_cadence": "Ride cadence",
+          "lw_ride_speed": "Ride speed",
+          "lw_ride_distance": "Ride distance",
+          "lw_ride_calories": "Ride calories",
+          "lw_ride_started": "Ride start time",
+          "lw_ride_peak": "Ride peak power",
+          "lw_ride_final_distance": "Ride final distance",
+          "lw_ride_final_calories": "Ride final calories"
+        },
+        "data_description": {
+          "lw_ride_active": "Boolean helper or binary sensor that is on while riding. Only this decides whether a ride is on.",
+          "lw_ride_power": "Sensor reading in watts (not converted from kW). Listed: power sensors, or sensors in W.",
+          "lw_ride_cadence": "Pedal cadence in rpm.",
+          "lw_ride_speed": "Converted to km/h from the sensor's own unit (mph is fine). Listed: speed sensors, or sensors with a speed unit.",
+          "lw_ride_distance": "Converted to km from the sensor's own unit (mi is fine). Listed: distance sensors, or sensors with a distance unit.",
+          "lw_ride_calories": "Energy burned in kcal.",
+          "lw_ride_started": "Date and time helper, read only while a ride is on (it need not be reset).",
+          "lw_ride_peak": "Optional. Used as the summary maximum when no power was sampled. In watts. Listed: power sensors, or sensors in W.",
+          "lw_ride_final_distance": "Optional number helper holding the total when the ride ends, because the live sensor reads unknown by then.",
+          "lw_ride_final_calories": "Optional number helper holding the total when the ride ends."
+        }
+      },
+      "lw_labels": {
+        "title": "Living Window labels",
+        "description": "Optional short labels for each entity, shown on the display. Circuits and UPS: up to 5 characters. Windows: up to 2. Leave empty to use an automatic label."
       }
     },
     "error": {
       "too_many_entities": "Select at most 64 entities.",
-      "too_many_primary": "Enter at most 4 primary time servers.",
-      "too_many_backup": "Enter at most 8 backup time servers.",
-      "invalid_time_server": "A time server is not a valid host name or address.",
-      "cannot_connect": "Could not reach the pi-matrix.",
-      "too_many_worlds": "Select at most 20 worlds.",
-      "invalid_rotation": "The rotation settings were rejected. A list used by the chosen mode must not be empty.",
       "too_many_entities_role": "Select at most 8 entities.",
-      "label_too_long": "Label is too long.",
-      "too_many_hosts": "Enter at most 8 image hosts.",
-      "invalid_mosaic": "The pi-matrix did not accept the Mosaic settings."
+      "label_too_long": "Label is too long."
     }
   },
   "services": {
@@ -610,35 +604,6 @@
     }
   },
   "selector": {
-    "rotation_mode": {
-      "options": {
-        "fixed": "One world",
-        "daily_shuffle": "Different each day",
-        "season": "By season",
-        "random_loop": "Different each loop"
-      }
-    },
-    "gallery_palette": {
-      "options": {
-        "fixed": "Fixed",
-        "adaptive": "Adaptive"
-      }
-    },
-    "gallery_portrait": {
-      "options": {
-        "crop_fit": "Crop and fit",
-        "skip": "Skip",
-        "fit": "Fit with bars",
-        "crop": "Wide crop"
-      }
-    },
-    "gallery_dither": {
-      "options": {
-        "bayer": "Bayer",
-        "floyd_steinberg": "Floyd-Steinberg",
-        "none": "None"
-      }
-    },
     "step_direction": {
       "options": {
         "next": "Next",

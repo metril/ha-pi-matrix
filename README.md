@@ -24,6 +24,17 @@ Add the "pi-matrix" integration (discovered via `_pi-matrix._tcp`, or enter the 
 - Two update entities, App and OS. Their release notes link to releases in the [pi-matrix](https://github.com/metril/pi-matrix/releases) repository.
 - Settings are sent as partial bodies (RFC 7396): only the changed fields, with no polling.
 
+## Options
+
+Settings > Devices & services > pi-matrix > Configure. Changes are stored on Save and close.
+
+- Data for pages: entities shown on the panel as pages.
+- Living Window entities, one page per group: basics (weather, lights, media players, room light), laundry, air, energy, house and calendar, 3D printer, vacuum and ride. Circuits, UPS and windows can be given short labels.
+
+The entity pickers list entities by device class or unit where that is reliable; an entity chosen earlier is kept even if it is not listed.
+
+Mosaic, gallery, world rotation and time servers are set in the unit's web page.
+
 ## Security
 
 Assume a trusted LAN. The unit serves HTTPS with its own certificate, which the integration trusts on first use (pinned) or verifies, as chosen when adding the unit. Discovery over mDNS is unauthenticated, so Home Assistant never changes the address of a unit it is currently connected to because of a discovery announcement. Removing the integration revokes its token on the unit (best effort).

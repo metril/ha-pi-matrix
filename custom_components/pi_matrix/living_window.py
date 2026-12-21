@@ -385,20 +385,12 @@ class LivingWindow:
             self._c.async_notify("lw")
         return self.settings
 
-    async def async_patch_settings(
-        self, patch: dict[str, Any], *, require_enabled: bool = False
-    ) -> bool:
-        """Change some fields of the LwSettings (nested dicts merge, null deletes).
-
-        False when `require_enabled` and Living Window is off (nothing is sent).
-        """
+    async def async_patch_settings(self, patch: dict[str, Any]) -> None:
+        """Change some fields of the LwSettings (nested dicts merge, null deletes)."""
         async with self._lock:
-            if require_enabled and not self.settings.get("enabled"):
-                return False
             reply = await self._client.put_lw_settings(patch)
             self._set_settings(dict(reply))
         self._c.async_notify("lw")
-        return True
 
     def block(self, name: str) -> dict[str, Any]:
         return self.settings.get(name) or {}
@@ -414,63 +406,6 @@ class LivingWindow:
         await self.async_patch_settings(changes)
         if on and was is not False:  # False to True is handled when the settings land
             self._spawn(self._push_full())
-
-    def time_settings(self) -> dict[str, Any]:
-        t = self.settings.get("time") or {}
-        return {
-            "primary": list(t.get("primary") or []),
-            "backup": list(t.get("backup") or []),
-            "dhcp_backups": bool(t.get("dhcp_backups", True)),
-        }
-
-    def mosaic_settings(self) -> dict[str, Any]:
-        """Mosaic, gallery and image-host settings as the unit holds them (the key is never returned)."""
-        m = self.settings.get("mosaic") or {}
-        g = self.settings.get("gallery") or {}
-        return {
-            "base_url": m.get("base_url") or "",
-            "group_id": m.get("group_id") or "",
-            "endpoint_id": m.get("endpoint_id") or "pi-matrix",
-            "has_api_key": bool(m.get("has_api_key")),
-            "palette": g.get("palette") or "adaptive",
-            "dither": g.get("dither") or "bayer",
-            "portrait": g.get("portrait") or "crop_fit",
-            "auto_levels": g.get("auto_levels", True),
-            "hosts": list(
-                (self.settings.get("images") or {}).get("allowed_hosts") or []
-            ),
-        }
-
-    async def async_set_mosaic(
-        self,
-        mosaic: dict[str, Any],
-        gallery: dict[str, Any],
-        hosts: list[str],
-        api_key: str = "",
-    ) -> None:
-        """Write the Mosaic client and gallery settings. Sends nothing while Living Window is
-        disabled. A blank key keeps the stored one."""
-        await self.async_patch_settings(
-            {
-                "mosaic": {**mosaic, **({"api_key": api_key} if api_key else {})},
-                "gallery": gallery,
-                "images": {"allowed_hosts": hosts},
-            },
-            require_enabled=True,
-        )
-
-    async def async_set_time(
-        self, primary: list[str], backup: list[str], dhcp_backups: bool
-    ) -> None:
-        await self.async_patch_settings(
-            {
-                "time": {
-                    "primary": primary,
-                    "backup": backup,
-                    "dhcp_backups": dhcp_backups,
-                }
-            }
-        )
 
     def _site_want(self) -> dict[str, Any]:
         cfg = self.hass.config
