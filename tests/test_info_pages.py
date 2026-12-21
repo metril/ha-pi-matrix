@@ -160,24 +160,6 @@ async def test_on_screen_value_sent_at_once_when_floor_has_passed(hass, fake_pi)
     assert patches(fake_pi, "ha_sensor_a")[-1] == {"value": "2"}
 
 
-async def test_preview_refreshes_after_on_screen_value_push(hass, fake_pi):
-    hass.states.async_set("sensor.a", "0", {"friendly_name": "T"})
-    entry = await start(hass, fake_pi, ["sensor.a"])
-    await until(hass, lambda: "ha" in fake_pi.playlists)
-    c = entry.runtime_data.coordinator
-    c.async_set_key("display", {"page": "ha_sensor_a", "queued": 0})
-    fire(hass, 16)
-    await hass.async_block_till_done()
-    ent = hass.states.get("image.matrix_preview")
-    before = ent.state
-    hass.states.async_set("sensor.a", "5", {"friendly_name": "T"})
-    await until(hass, lambda: len(patches(fake_pi, "ha_sensor_a")) == 1)
-    await hass.async_block_till_done()
-    assert hass.states.get("image.matrix_preview").state == before  # throttled
-    fire(hass, 16)
-    await until(hass, lambda: hass.states.get("image.matrix_preview").state != before)
-
-
 async def test_reconcile_patches_when_only_value_differs(hass, fake_pi):
     hass.states.async_set("sensor.a", "1", {"friendly_name": "T"})
     hass.states.async_set("sensor.b", "1", {"friendly_name": "T"})

@@ -67,7 +67,7 @@ EXPECTED = {
         "fan_2_problem",
         "paused",
     },
-    "image": {"preview"},
+    "camera": {"preview"},
     "update": {"app", "firmware"},
 }
 
@@ -143,7 +143,7 @@ async def test_retired_entities_are_removed_from_the_registry(
         for platform, keys in REMOVED_ENTITY_KEYS.items()
         for key in keys
     ]
-    assert len(stale) == 54
+    assert len(stale) == 55
     # Another entry's entity with a removed key, a user-owned lookalike and a kept key stay.
     foreign = ents.async_get_or_create(
         "number", "pi_matrix", "unit-0002_brightness_cap", config_entry=other

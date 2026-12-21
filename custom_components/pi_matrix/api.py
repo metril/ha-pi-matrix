@@ -10,7 +10,8 @@ import re
 import secrets
 import socket
 from collections import defaultdict
-from collections.abc import AsyncGenerator, Callable, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager
 from typing import Any, cast
 from urllib.parse import quote
 
@@ -611,6 +612,43 @@ class PiMatrixClient:
 
     async def preview(self) -> bytes:
         return await self._req("GET", "/preview", raw=True)
+
+    @asynccontextmanager
+    async def preview_stream(
+        self, *, fmt: str = "jpeg", scale: int = 4
+    ) -> AsyncIterator[aiohttp.ClientResponse | None]:
+        """The live multipart preview, or None when the unit has no free stream slot (503).
+
+        The bearer only goes over the pinned, proven connection. Silence for 15 s ends it
+        (the unit re-sends a frame every 5 s).
+        """
+        session = self._session
+        leased: aiohttp.ClientSession | None = None
+        if self._token:
+            session = leased = await self._lease()
+        try:
+            try:
+                resp = await session.get(
+                    self._base + "/preview/stream",
+                    params={"format": fmt, "scale": scale},
+                    headers=self._headers,
+                    timeout=aiohttp.ClientTimeout(total=None, sock_read=15),
+                )
+            except (aiohttp.ClientError, TimeoutError) as err:
+                if session is self._own:
+                    self._retire()
+                raise CannotConnect(str(err) or type(err).__name__) from err
+            try:
+                if resp.status == 503:
+                    yield None
+                    return
+                await self._raise(resp)
+                yield resp
+            finally:
+                resp.release()
+        finally:
+            if leased is not None:
+                await self._release(leased)
 
     async def reboot(self) -> None:
         await self._req("POST", "/system/reboot")

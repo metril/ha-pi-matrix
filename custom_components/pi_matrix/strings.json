@@ -209,7 +209,7 @@
         "name": "Paused"
       }
     },
-    "image": {
+    "camera": {
       "preview": {
         "name": "Preview"
       }
