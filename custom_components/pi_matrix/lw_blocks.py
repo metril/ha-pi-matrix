@@ -226,7 +226,10 @@ def _precip_mm_h(
     """Rain of the forecast hour covering `now`. A trace stays above 0 ("dry")."""
     for f in hourly:
         dt = dt_util.parse_datetime(f["datetime"]) if f.get("datetime") else None
-        if dt is not None and dt <= now < dt + timedelta(hours=1):
+        if dt is None:
+            continue
+        dt = dt_util.as_utc(dt)  # a naive time counts as local
+        if dt <= now < dt + timedelta(hours=1):
             n = _amount(f.get("precipitation"), unit, UnitOfLength.MILLIMETERS)
             if n is None:
                 return None
