@@ -4,10 +4,9 @@
     "title": "pi-matrix",
     "description": "Control API for the pi-matrix LED case. Malformed or invalid request bodies are answered with 422 and a FieldError.",
     "license": {
-      "name": "GPL-2.0-only",
-      "identifier": "GPL-2.0-only"
+      "name": "Proprietary"
     },
-    "version": "0.1.73"
+    "version": "0.1.74"
   },
   "servers": [
     {
@@ -6173,7 +6172,7 @@
             "items": {
               "type": "string"
             },
-            "description": "World ids used by `daily_shuffle` and `random_loop` (1-20, default all).",
+            "description": "World ids used by `daily_shuffle` and `random_loop` (at least one, default all).",
             "default": [
               "skyline",
               "lakeside",
@@ -6243,7 +6242,7 @@
       },
       "LwSeasons": {
         "type": "object",
-        "description": "World lists for `season` mode (each 1-20 world ids).",
+        "description": "World lists for `season` mode (each at least one world id, at most every known world).",
         "properties": {
           "autumn": {
             "type": "array",
@@ -7351,6 +7350,15 @@
             },
             "default": []
           },
+          "precip_mm_h": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Current rain rate, mm/h.",
+            "default": null
+          },
           "temp_c": {
             "type": [
               "number",
@@ -7379,6 +7387,15 @@
                 "type": "null"
               }
             ],
+            "default": null
+          },
+          "visibility_km": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Current visibility, km.",
             "default": null
           },
           "wind_bearing": {
@@ -9342,6 +9359,13 @@
               "type": "number",
               "format": "double"
             }
+          },
+          "sky": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`clear|partly|windy|cloudy|fog|rain|downpour|hail|sleet|snow|lightning|storm`; null when\nthe condition is missing or unknown."
           },
           "temp_c": {
             "type": [

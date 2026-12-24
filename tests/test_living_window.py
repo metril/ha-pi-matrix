@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from homeassistant.core import HomeAssistant, State
@@ -14,6 +15,7 @@ from custom_components.pi_matrix.living_window import (
     DEBOUNCE_S,
     FULL_EVERY,
     KEEPALIVE_EVERY,
+    RAIN_CHECK_EVERY,
     RIDE_KEEPALIVE_EVERY,
 )
 from custom_components.pi_matrix.lw_blocks import (
@@ -95,6 +97,64 @@ def test_weather_normalization():
     assert b["tomorrow"] == {"condition": "sunny", "hi_c": 15.6}
     assert len(b["hourly"]) == 8 and b["hourly"][0]["temp_c"] == 10.0
     assert b["hourly"][0]["wind_mph"] == 10.0 and b["hourly"][0]["precip_prob"] == 40
+
+
+def _hour(h, **kw):
+    return {"datetime": f"2030-06-15T{h:02d}:00:00+00:00", **kw}
+
+
+@pytest.mark.parametrize(
+    ("amount", "unit", "want"),
+    [
+        (2.04, "mm", 2.0),
+        (0.02, "mm", 0.1),  # a trace is not "dry"
+        (0, "mm", 0.0),
+        (0.1, "in", 2.5),
+        (None, "mm", None),
+        ("unknown", "mm", None),
+        (-1, "mm", None),
+        (float("nan"), "mm", None),
+        (1, "furlongs", None),
+    ],
+)
+def test_precip_of_the_current_hour(amount, unit, want):
+    hourly = [
+        _hour(11, precipitation=9),
+        _hour(12, precipitation=amount),
+        _hour(13, precipitation=7),
+    ]
+    now = NOW + timedelta(minutes=59)
+    b = weather_block(wx_state(precipitation_unit=unit), hourly, [], "°C", now)
+    assert b.get("precip_mm_h") == want
+    assert ("precip_mm_h" in b) is (want is not None)
+
+
+def test_precip_omitted_without_a_covering_entry():
+    hourly = [_hour(11, precipitation=1), _hour(13, precipitation=1)]
+    assert "precip_mm_h" not in weather_block(wx_state(), hourly, [], "°C", NOW)
+    hourly = [_hour(12)]
+    assert "precip_mm_h" not in weather_block(wx_state(), hourly, [], "°C", NOW)
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "want"),
+    [
+        (0.84, "km", 0.8),
+        (1.0, "mi", 1.6),
+        (16.09, "km", 16),
+        (10, "mi", 16),
+        (0, "km", 0.0),
+        (None, "km", None),
+        (-1, "km", None),
+        (float("inf"), "km", None),
+        (1, "furlongs", None),
+    ],
+)
+def test_visibility(value, unit, want):
+    st = wx_state(visibility=value, visibility_unit=unit)
+    b = weather_block(st, [], [], "°C", NOW)
+    assert b.get("visibility_km") == want
+    assert ("visibility_km" in b) is (want is not None)
 
 
 def test_unknown_values_are_null():
@@ -1657,3 +1717,46 @@ async def test_enabled_from_elsewhere_resets_slots_and_pushes(
     await until(hass, lambda: len(calls(fake_pi, "PUT", "/lw/state")) > n)
     assert "stale" not in lw._last_sent
     assert lw._art.rev is None and lw._thumb.rev is None
+
+
+async def test_rain_rate_follows_the_hour_without_extra_pushes(
+    hass: HomeAssistant, fake_pi, monkeypatch
+):
+    clock = [NOW.replace(hour=11, minute=59)]
+    # Only the forwarder's clock: freezing time would stall the event loop.
+    monkeypatch.setattr(
+        "custom_components.pi_matrix.living_window.dt_util",
+        SimpleNamespace(utcnow=lambda: clock[0]),
+    )
+    hourly = [
+        _hour(11, precipitation=1),
+        _hour(12, precipitation=1),
+        _hour(13, precipitation=4),
+    ]
+
+    async def handler(call):
+        f = hourly if call.data["type"] == "hourly" else []
+        return {call.data["entity_id"]: {"forecast": f}}
+
+    hass.services.async_register(
+        "weather", "get_forecasts", handler, supports_response="only"
+    )
+    fake_pi.lw_settings["enabled"] = True
+    hass.states.async_set(WX, "rainy")
+    await start(hass, fake_pi, {"lw_weather": WX})
+    await until(hass, lambda: calls(fake_pi, "PUT", "/lw/state"))
+    assert calls(fake_pi, "PUT", "/lw/state")[0]["weather"]["precip_mm_h"] == 1.0
+
+    async def check(hour):
+        clock[0] = NOW.replace(hour=hour, minute=0, second=30)
+        fire(hass, RAIN_CHECK_EVERY.total_seconds() + 1)
+        await hass.async_block_till_done()
+        fire(hass, DEBOUNCE_S + 0.1)
+        await settle(hass)
+
+    await check(12)  # a new entry with the same amount
+    assert calls(fake_pi, "PATCH", "/lw/state") == []
+    await check(13)
+    await until(hass, lambda: calls(fake_pi, "PATCH", "/lw/state"))
+    patches = calls(fake_pi, "PATCH", "/lw/state")
+    assert [p["weather"]["precip_mm_h"] for p in patches] == [4.0]
