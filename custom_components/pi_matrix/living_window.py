@@ -76,6 +76,8 @@ _mono = time.monotonic
 
 DEBOUNCE_S = 1.0
 FULL_EVERY = timedelta(minutes=15)
+# How soon after a change of hour the current rain rate is corrected.
+RAIN_CHECK_EVERY = timedelta(minutes=1)
 KEEPALIVE_EVERY = timedelta(seconds=60)
 KEEPALIVE_BLOCKS = ("energy", "house", "ambient")
 # The unit drops the ride block after 10 s, so it is refreshed every 4 s while a ride is on.
@@ -282,6 +284,10 @@ class LivingWindow:
                     self.hass, self._tick_keepalive, KEEPALIVE_EVERY
                 )
             )
+        if self.weather_id:
+            self._unsubs.append(
+                async_track_time_interval(self.hass, self._tick_rain, RAIN_CHECK_EVERY)
+            )
         self._ups_sib = self._find_ups_siblings()
         self._roles["energy"].extend(
             sid for sib in self._ups_sib.values() for sid in sib.values()
@@ -460,6 +466,15 @@ class LivingWindow:
             await (
                 self._refresh_est()
             )  # once per connect; later changes arrive as events
+
+    @callback
+    def _tick_rain(self, _now: datetime) -> None:
+        """A new forecast hour can change the rain rate with no state change."""
+        sent = self._last_sent.get("weather")
+        if self.enabled is not True or not sent:
+            return
+        if (self._weather() or {}).get("precip_mm_h") != sent.get("precip_mm_h"):
+            self._mark("weather")
 
     @callback
     def _tick_full(self, _now: datetime) -> None:

@@ -199,6 +199,44 @@ def _bearing(v: Any) -> float | None:
     return num(v)
 
 
+def _amount(v: Any, unit: str | None, to: str) -> float | None:
+    """A finite, non-negative distance in `to`; None when unknown (never 0)."""
+    n = num(v)
+    if n is None or not math.isfinite(n) or n < 0:
+        return None
+    if unit and unit != to:
+        try:
+            n = DistanceConverter.convert(n, unit, to)
+        except HomeAssistantError:
+            return None
+    return n
+
+
+def _visibility_km(v: Any, unit: str | None) -> float | None:
+    """Whole km from 5 km up, where the unit no longer cares: no pushes on noise."""
+    n = _amount(v, unit, UnitOfLength.KILOMETERS)
+    if n is None:
+        return None
+    return round(n, 1) if n < 5 else float(round(n))
+
+
+def _precip_mm_h(
+    hourly: list[dict[str, Any]], unit: str | None, now: datetime
+) -> float | None:
+    """Rain of the forecast hour covering `now`. A trace stays above 0 ("dry")."""
+    for f in hourly:
+        dt = dt_util.parse_datetime(f["datetime"]) if f.get("datetime") else None
+        if dt is None:
+            continue
+        dt = dt_util.as_utc(dt)  # a naive time counts as local
+        if dt <= now < dt + timedelta(hours=1):
+            n = _amount(f.get("precipitation"), unit, UnitOfLength.MILLIMETERS)
+            if n is None:
+                return None
+            return max(0.1, round(n, 1)) if n > 0 else 0.0
+    return None
+
+
 def _units(attrs: Any, default_temp: str) -> tuple[str, str]:
     return (
         attrs.get("temperature_unit") or default_temp,
@@ -255,6 +293,12 @@ def weather_block(
         ),
         "wind_bearing": _bearing(a.get("wind_bearing")),
     }
+    vis = _visibility_km(a.get("visibility"), a.get("visibility_unit"))
+    if vis is not None:
+        block["visibility_km"] = vis
+    rain = _precip_mm_h(hourly, a.get("precipitation_unit"), now)
+    if rain is not None:
+        block["precip_mm_h"] = rain
     today = dt_util.as_local(now).date()
     by_day = {d: f for f in daily if (d := _local_date(f)) is not None}
     if (t := by_day.get(today)) is not None:

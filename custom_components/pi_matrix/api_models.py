@@ -491,9 +491,11 @@ class LwWasher(TypedDict):
 class LwWeather(TypedDict):
     condition: NotRequired[str | None]
     hourly: NotRequired[list[LwHourly]]
+    precip_mm_h: NotRequired[float | None]
     temp_c: NotRequired[float | None]
     today: NotRequired[LwToday | None]
     tomorrow: NotRequired[LwTomorrow | None]
+    visibility_km: NotRequired[float | None]
     wind_bearing: NotRequired[float | None]
     wind_mph: NotRequired[float | None]
 
@@ -792,6 +794,7 @@ class WxDerived(TypedDict):
     future_wind_mph: NotRequired[float | None]
     haze: float
     hi_lo_c: NotRequired[list[float] | None]
+    sky: NotRequired[str | None]
     temp_c: NotRequired[float | None]
     wind_mph: NotRequired[float | None]
     wx: NotRequired[str | None]
