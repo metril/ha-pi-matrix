@@ -193,13 +193,6 @@ class LwControlReq4(TypedDict):
     action: Literal["prev_world"]
 
 
-class LwControlReq5(TypedDict):
-    action: Literal["show"]
-    hold_s: NotRequired[int | None]
-    scene: str
-    world: NotRequired[str | None]
-
-
 class LwControlReq6(TypedDict):
     action: Literal["trigger_event"]
     id: NotRequired[str | None]
@@ -219,19 +212,6 @@ class LwControlReq8(TypedDict):
 
 class LwControlReq9(TypedDict):
     action: Literal["release"]
-
-
-type LwControlReq = (
-    LwControlReq1
-    | LwControlReq2
-    | LwControlReq3
-    | LwControlReq4
-    | LwControlReq5
-    | LwControlReq6
-    | LwControlReq7
-    | LwControlReq8
-    | LwControlReq9
-)
 
 
 type LwCropAspect = Literal["1:1", "4:5", "3:4"]
@@ -420,6 +400,22 @@ class LwSite(TypedDict):
     lon: float
 
 
+type LwSky = Literal[
+    "clear",
+    "partly",
+    "windy",
+    "cloudy",
+    "fog",
+    "rain",
+    "downpour",
+    "hail",
+    "sleet",
+    "snow",
+    "lightning",
+    "storm",
+]
+
+
 class LwStatus(TypedDict):
     brightness_scale: float
     est_ftp_w: NotRequired[int | None]
@@ -442,6 +438,9 @@ type LwStyle = Literal["pixel_art", "faithful"]
 
 
 type LwTempUnit = Literal["auto", "c", "f"]
+
+
+type LwTod = Literal["day", "dusk", "night"]
 
 
 class LwToday(TypedDict):
@@ -511,6 +510,7 @@ class LwWorldInfo(TypedDict):
     how: str
     id: str
     name: str
+    style: str
 
 
 class MediaInfo(TypedDict):
@@ -904,6 +904,28 @@ class LwClock(TypedDict):
     h12: NotRequired[bool]
     lead0: NotRequired[bool]
     seconds: NotRequired[bool]
+
+
+class LwControlReq5(TypedDict):
+    action: Literal["show"]
+    hold_s: NotRequired[int | None]
+    scene: str
+    sky: NotRequired[LwSky | None]
+    tod: NotRequired[LwTod | None]
+    world: NotRequired[str | None]
+
+
+type LwControlReq = (
+    LwControlReq1
+    | LwControlReq2
+    | LwControlReq3
+    | LwControlReq4
+    | LwControlReq5
+    | LwControlReq6
+    | LwControlReq7
+    | LwControlReq8
+    | LwControlReq9
+)
 
 
 class LwEnergy(TypedDict):
