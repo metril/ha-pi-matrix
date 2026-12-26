@@ -6,7 +6,7 @@
     "license": {
       "name": "Proprietary"
     },
-    "version": "0.1.74"
+    "version": "0.1.78"
   },
   "servers": [
     {
@@ -3026,6 +3026,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "helper unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4439,7 +4449,7 @@
         "properties": {
           "boot_id": {
             "type": "string",
-            "description": "Changes on every boot; lets clients notice a restart."
+            "description": "Changes on every start of the app; lets clients notice a restart."
           },
           "display": {
             "$ref": "#/components/schemas/DisplayStatus"
@@ -5001,6 +5011,28 @@
               },
               "scene": {
                 "type": "string"
+              },
+              "sky": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LwSky",
+                    "description": "Draw this weather for the hold only (scene `weather`); settings and data are untouched."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tod": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LwTod",
+                    "description": "Draw this time of day for the hold only (scene `weather`)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "world": {
                 "type": [
@@ -6172,7 +6204,7 @@
             "items": {
               "type": "string"
             },
-            "description": "World ids used by `daily_shuffle` and `random_loop` (at least one, default all).",
+            "description": "World ids used by `daily_shuffle` and `random_loop` (at least one, default the classic ones).",
             "default": [
               "skyline",
               "lakeside",
@@ -6571,6 +6603,24 @@
             "description": "-180..180"
           }
         }
+      },
+      "LwSky": {
+        "type": "string",
+        "description": "One of the twelve weathers a preview can ask for.",
+        "enum": [
+          "clear",
+          "partly",
+          "windy",
+          "cloudy",
+          "fog",
+          "rain",
+          "downpour",
+          "hail",
+          "sleet",
+          "snow",
+          "lightning",
+          "storm"
+        ]
       },
       "LwSnapshot": {
         "type": "object",
@@ -7114,6 +7164,15 @@
           }
         }
       },
+      "LwTod": {
+        "type": "string",
+        "description": "Time of day a preview can ask for.",
+        "enum": [
+          "day",
+          "dusk",
+          "night"
+        ]
+      },
       "LwToday": {
         "type": "object",
         "properties": {
@@ -7443,6 +7502,7 @@
           "id",
           "name",
           "how",
+          "style",
           "events"
         ],
         "properties": {
@@ -7462,6 +7522,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "style": {
+            "type": "string",
+            "description": "Art style; `classic` for the first 20 worlds."
           }
         }
       },
