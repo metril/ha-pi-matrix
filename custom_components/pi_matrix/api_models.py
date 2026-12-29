@@ -193,13 +193,6 @@ class LwControlReq4(TypedDict):
     action: Literal["prev_world"]
 
 
-class LwControlReq5(TypedDict):
-    action: Literal["show"]
-    hold_s: NotRequired[int | None]
-    scene: str
-    world: NotRequired[str | None]
-
-
 class LwControlReq6(TypedDict):
     action: Literal["trigger_event"]
     id: NotRequired[str | None]
@@ -219,19 +212,6 @@ class LwControlReq8(TypedDict):
 
 class LwControlReq9(TypedDict):
     action: Literal["release"]
-
-
-type LwControlReq = (
-    LwControlReq1
-    | LwControlReq2
-    | LwControlReq3
-    | LwControlReq4
-    | LwControlReq5
-    | LwControlReq6
-    | LwControlReq7
-    | LwControlReq8
-    | LwControlReq9
-)
 
 
 type LwCropAspect = Literal["1:1", "4:5", "3:4"]
@@ -259,6 +239,15 @@ class LwFloor(TypedDict):
 
 
 type LwFocus = Literal["auto", "center", "top", "upper_third"]
+
+
+type LwGalleryKind = Literal["mosaic", "media"]
+
+
+class LwGalleryRow(TypedDict):
+    enabled: bool
+    id: NotRequired[str | None]
+    kind: LwGalleryKind
 
 
 class LwGarage(TypedDict):
@@ -338,6 +327,12 @@ class LwMosaic(TypedDict):
     endpoint_id: NotRequired[str]
     group_id: NotRequired[str]
     has_api_key: NotRequired[bool]
+
+
+class LwMosaicLive(TypedDict):
+    connected: bool
+    last_error: NotRequired[str | None]
+    state: str
 
 
 class LwMosaicView(TypedDict):
@@ -420,6 +415,22 @@ class LwSite(TypedDict):
     lon: float
 
 
+type LwSky = Literal[
+    "clear",
+    "partly",
+    "windy",
+    "cloudy",
+    "fog",
+    "rain",
+    "downpour",
+    "hail",
+    "sleet",
+    "snow",
+    "lightning",
+    "storm",
+]
+
+
 class LwStatus(TypedDict):
     brightness_scale: float
     est_ftp_w: NotRequired[int | None]
@@ -444,6 +455,9 @@ type LwStyle = Literal["pixel_art", "faithful"]
 type LwTempUnit = Literal["auto", "c", "f"]
 
 
+type LwTod = Literal["day", "dusk", "night"]
+
+
 class LwToday(TypedDict):
     hi_c: NotRequired[float | None]
     lo_c: NotRequired[float | None]
@@ -455,6 +469,11 @@ class LwTomorrow(TypedDict):
 
 
 type LwToneMap = Literal["mantiuk_simple", "reinhard", "aces", "hable"]
+
+
+class LwTrack(TypedDict):
+    artist: str
+    title: str
 
 
 class LwUnits(TypedDict):
@@ -511,6 +530,7 @@ class LwWorldInfo(TypedDict):
     how: str
     id: str
     name: str
+    style: str
 
 
 class MediaInfo(TypedDict):
@@ -535,15 +555,6 @@ type NetInterface = Literal["ethernet", "wifi", "none"]
 
 class NetworkSettings(TypedDict):
     allowed_hosts: NotRequired[list[str]]
-
-
-class NetworkStatus(TypedDict):
-    country: NotRequired[str | None]
-    interface: NetInterface
-    ipv4: NotRequired[str | None]
-    signal_pct: NotRequired[int | None]
-    ssid: NotRequired[str | None]
-    timezone: NotRequired[str | None]
 
 
 type OutputCurve = Literal["linear", "cie1931", "gamma"]
@@ -626,6 +637,9 @@ class PowerStatus(TypedDict):
     scale: float
 
 
+type Primary = Literal["ethernet", "wifi"]
+
+
 type PtpState = Literal[
     "off", "unavailable", "wifi", "no_master", "acquiring", "locking", "ptp", "fallback"
 ]
@@ -702,13 +716,14 @@ type StepDir = Literal["next", "prev"]
 type StepTarget = Literal["auto", "page", "scene", "world"]
 
 
-type StripEffect = Literal["solid", "rainbow", "breathe", "scene"]
+type StripEffect = Literal["solid", "rainbow", "breathe", "scene", "motion"]
 
 
 class StripSettings(TypedDict):
     brightness: NotRequired[int]
     color: NotRequired[Rgb]
     effect: NotRequired[StripEffect]
+    motion_intensity: NotRequired[int]
     on: NotRequired[bool]
     sample_method: NotRequired[SampleMethod]
     sample_region: NotRequired[SampleRegion]
@@ -906,6 +921,28 @@ class LwClock(TypedDict):
     seconds: NotRequired[bool]
 
 
+class LwControlReq5(TypedDict):
+    action: Literal["show"]
+    hold_s: NotRequired[int | None]
+    scene: str
+    sky: NotRequired[LwSky | None]
+    tod: NotRequired[LwTod | None]
+    world: NotRequired[str | None]
+
+
+type LwControlReq = (
+    LwControlReq1
+    | LwControlReq2
+    | LwControlReq3
+    | LwControlReq4
+    | LwControlReq5
+    | LwControlReq6
+    | LwControlReq7
+    | LwControlReq8
+    | LwControlReq9
+)
+
+
 class LwEnergy(TypedDict):
     circuits: NotRequired[list[LwCircuit]]
     history_48: NotRequired[list[float]]
@@ -958,6 +995,12 @@ class LwHouse(TypedDict):
     windows: NotRequired[list[LwWindow]]
 
 
+class LwLive(TypedDict):
+    lux: NotRequired[float | None]
+    media: NotRequired[LwTrack | None]
+    mosaic: NotRequired[LwMosaicLive | None]
+
+
 class LwPtp(TypedDict):
     domain: NotRequired[int]
     enabled: NotRequired[bool]
@@ -970,6 +1013,7 @@ class LwRotation(TypedDict):
     mode: NotRequired[LwRotationMode]
     pool: NotRequired[list[str]]
     seasons: NotRequired[LwSeasons]
+    worlds_in_a_row: NotRequired[int]
 
 
 class LwSnapshot(TypedDict):
@@ -1020,6 +1064,32 @@ class LwTime(TypedDict):
     dhcp_backups: NotRequired[bool]
     primary: NotRequired[list[str]]
     ptp: NotRequired[LwPtp]
+
+
+class NetConnection(TypedDict):
+    connected: bool
+    in_use: bool
+    interface: NetInterface
+    ipv4: NotRequired[str | None]
+    saved_ssid: NotRequired[str | None]
+    signal_pct: NotRequired[int | None]
+    ssid: NotRequired[str | None]
+
+
+class NetPriority(TypedDict):
+    primary: Primary
+
+
+class NetworkStatus(TypedDict):
+    can_choose: bool
+    connections: list[NetConnection]
+    country: NotRequired[str | None]
+    interface: NetInterface
+    ipv4: NotRequired[str | None]
+    primary: Primary
+    signal_pct: NotRequired[int | None]
+    ssid: NotRequired[str | None]
+    timezone: NotRequired[str | None]
 
 
 class Notification(TypedDict):
@@ -1248,13 +1318,25 @@ class Event10(TypedDict):
     type: Literal["update"]
 
 
+class Event15(TypedDict):
+    data: NetworkStatus
+    type: Literal["network"]
+
+
+class Event16(TypedDict):
+    data: LwLive
+    type: Literal["lw_live"]
+
+
 class FullState(TypedDict):
     boot_id: str
     display: DisplayStatus
     fans: NotRequired[FanStatus | None]
     library_revision: int
     lw: NotRequired[LwStatus | None]
+    lw_live: LwLive
     lw_settings: NotRequired[Any]
+    network: NotRequired[NetworkStatus | None]
     panel: PanelSettings
     power: PowerStatus
     power_settings: PowerSettings
@@ -1270,6 +1352,7 @@ class LwSettings(TypedDict):
     enabled: NotRequired[bool]
     floor: NotRequired[LwFloor]
     gallery: NotRequired[LwGallery]
+    gallery_order: NotRequired[list[LwGalleryRow]]
     home_loop: NotRequired[list[LwHomeScene]]
     images: NotRequired[LwImages]
     mosaic: NotRequired[LwMosaic]
@@ -1312,4 +1395,6 @@ type Event = (
     | Event12
     | Event13
     | Event14
+    | Event15
+    | Event16
 )

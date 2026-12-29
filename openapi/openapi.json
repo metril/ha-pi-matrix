@@ -6,7 +6,7 @@
     "license": {
       "name": "Proprietary"
     },
-    "version": "0.1.74"
+    "version": "0.1.83"
   },
   "servers": [
     {
@@ -2836,6 +2836,70 @@
         ]
       }
     },
+    "/system/network/primary": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "put_network_primary",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetPriority"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "description": "OS too old",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "helper unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/system/reboot": {
       "post": {
         "tags": [
@@ -3019,6 +3083,16 @@
             }
           },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "helper unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -3456,7 +3530,7 @@
             }
           },
           "409": {
-            "description": "Already installing, previous update not yet confirmed, or nothing newer",
+            "description": "Already installing, previous update not yet confirmed, nothing newer, or the check before the install failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4271,6 +4345,46 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Same JSON as `GET /system/network`; sent when it changes.",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/NetworkStatus",
+                "description": "Same JSON as `GET /system/network`; sent when it changes."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "network"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Light, now playing or the Mosaic client changed.",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/LwLive",
+                "description": "Light, now playing or the Mosaic client changed."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "lw_live"
+                ]
+              }
+            }
           }
         ],
         "description": "Adjacently tagged (`{\"type\": ..., \"data\": ...}`) because `Fans` carries an Option."
@@ -4434,12 +4548,13 @@
           "library_revision",
           "update",
           "boot_id",
-          "time"
+          "time",
+          "lw_live"
         ],
         "properties": {
           "boot_id": {
             "type": "string",
-            "description": "Changes on every boot; lets clients notice a restart."
+            "description": "Changes on every start of the app; lets clients notice a restart."
           },
           "display": {
             "$ref": "#/components/schemas/DisplayStatus"
@@ -4470,8 +4585,22 @@
               }
             ]
           },
+          "lw_live": {
+            "$ref": "#/components/schemas/LwLive"
+          },
           "lw_settings": {
             "description": "The `GET /lw/settings` view (Mosaic key redacted)."
+          },
+          "network": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NetworkStatus",
+                "description": "Null until the first read after a start."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "panel": {
             "$ref": "#/components/schemas/PanelSettings"
@@ -5002,6 +5131,28 @@
               "scene": {
                 "type": "string"
               },
+              "sky": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LwSky",
+                    "description": "Draw this weather for the hold only (scene `weather`); settings and data are untouched."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tod": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LwTod",
+                    "description": "Draw this time of day for the hold only (scene `weather`)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "world": {
                 "type": [
                   "string",
@@ -5440,6 +5591,36 @@
           }
         }
       },
+      "LwGalleryKind": {
+        "type": "string",
+        "enum": [
+          "mosaic",
+          "media"
+        ]
+      },
+      "LwGalleryRow": {
+        "type": "object",
+        "description": "One row of the Gallery photo order.",
+        "required": [
+          "kind",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Media id (`kind: media` only)."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LwGalleryKind"
+          }
+        }
+      },
       "LwGarage": {
         "type": "object",
         "properties": {
@@ -5692,6 +5873,41 @@
           }
         }
       },
+      "LwLive": {
+        "type": "object",
+        "description": "The Living Window inputs the web UI shows; the rest is in `GET /lw/state`.",
+        "properties": {
+          "lux": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Ambient light, in whole lux."
+          },
+          "media": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwTrack"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mosaic": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LwMosaicLive",
+                "description": "Null while no Mosaic client runs."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "LwLook": {
         "type": "string",
         "description": "Photo look presets, owned by the unit.",
@@ -5821,6 +6037,27 @@
             "type": "boolean",
             "description": "Read-only: whether a key is stored (ignored on a PUT).",
             "default": false
+          }
+        }
+      },
+      "LwMosaicLive": {
+        "type": "object",
+        "required": [
+          "connected",
+          "state"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
           }
         }
       },
@@ -6172,7 +6409,7 @@
             "items": {
               "type": "string"
             },
-            "description": "World ids used by `daily_shuffle` and `random_loop` (at least one, default all).",
+            "description": "World ids used by `daily_shuffle` and `random_loop` (at least one, default the classic ones).",
             "default": [
               "skyline",
               "lakeside",
@@ -6227,6 +6464,13 @@
                 "skyline"
               ]
             }
+          },
+          "worlds_in_a_row": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many different worlds one Weather turn of the Home loop shows in `random_loop`, each\nfor Weather's duration (1-20, default 1). Other modes ignore it.",
+            "default": 1,
+            "minimum": 0
           }
         }
       },
@@ -6372,6 +6616,19 @@
               "warmth": 0.0
             }
           },
+          "gallery_order": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LwGalleryRow"
+            },
+            "description": "What the Gallery scene shows, one row per turn. Empty means one Mosaic row. Omitted from\nsettings.json while default.",
+            "default": [
+              {
+                "enabled": true,
+                "kind": "mosaic"
+              }
+            ]
+          },
           "home_loop": {
             "type": "array",
             "items": {
@@ -6513,7 +6770,8 @@
                   "aurora",
                   "skyline"
                 ]
-              }
+              },
+              "worlds_in_a_row": 1
             }
           },
           "site": {
@@ -6571,6 +6829,24 @@
             "description": "-180..180"
           }
         }
+      },
+      "LwSky": {
+        "type": "string",
+        "description": "One of the twelve weathers a preview can ask for.",
+        "enum": [
+          "clear",
+          "partly",
+          "windy",
+          "cloudy",
+          "fog",
+          "rain",
+          "downpour",
+          "hail",
+          "sleet",
+          "snow",
+          "lightning",
+          "storm"
+        ]
       },
       "LwSnapshot": {
         "type": "object",
@@ -7114,6 +7390,15 @@
           }
         }
       },
+      "LwTod": {
+        "type": "string",
+        "description": "Time of day a preview can ask for.",
+        "enum": [
+          "day",
+          "dusk",
+          "night"
+        ]
+      },
       "LwToday": {
         "type": "object",
         "properties": {
@@ -7164,6 +7449,21 @@
           "aces",
           "hable"
         ]
+      },
+      "LwTrack": {
+        "type": "object",
+        "required": [
+          "title",
+          "artist"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "LwUnits": {
         "type": "object",
@@ -7443,6 +7743,7 @@
           "id",
           "name",
           "how",
+          "style",
           "events"
         ],
         "properties": {
@@ -7462,6 +7763,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "style": {
+            "type": "string",
+            "description": "Art style; `classic` for the first 20 worlds."
           }
         }
       },
@@ -7540,6 +7845,53 @@
           }
         }
       },
+      "NetConnection": {
+        "type": "object",
+        "required": [
+          "interface",
+          "connected",
+          "in_use"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "in_use": {
+            "type": "boolean",
+            "description": "Carries the lowest-metric default route."
+          },
+          "interface": {
+            "$ref": "#/components/schemas/NetInterface"
+          },
+          "ipv4": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saved_ssid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Wi-Fi only: the saved network's name, connected or not. Needs OS 0.7.6."
+          },
+          "signal_pct": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "ssid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "NetInterface": {
         "type": "string",
         "enum": [
@@ -7547,6 +7899,17 @@
           "wifi",
           "none"
         ]
+      },
+      "NetPriority": {
+        "type": "object",
+        "required": [
+          "primary"
+        ],
+        "properties": {
+          "primary": {
+            "$ref": "#/components/schemas/Primary"
+          }
+        }
       },
       "NetworkSettings": {
         "type": "object",
@@ -7565,9 +7928,23 @@
       "NetworkStatus": {
         "type": "object",
         "required": [
-          "interface"
+          "interface",
+          "connections",
+          "primary",
+          "can_choose"
         ],
         "properties": {
+          "can_choose": {
+            "type": "boolean",
+            "description": "Whether this OS can change `primary`."
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetConnection"
+            },
+            "description": "Ethernet, then Wi-Fi."
+          },
           "country": {
             "type": [
               "string",
@@ -7575,13 +7952,17 @@
             ]
           },
           "interface": {
-            "$ref": "#/components/schemas/NetInterface"
+            "$ref": "#/components/schemas/NetInterface",
+            "description": "`interface`, `ssid`, `signal_pct` and `ipv4` describe the connection in use."
           },
           "ipv4": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "primary": {
+            "$ref": "#/components/schemas/Primary"
           },
           "signal_pct": {
             "type": [
@@ -8348,6 +8729,14 @@
           }
         }
       },
+      "Primary": {
+        "type": "string",
+        "description": "The connection that carries traffic when both are up.",
+        "enum": [
+          "ethernet",
+          "wifi"
+        ]
+      },
       "PtpState": {
         "type": "string",
         "enum": [
@@ -8631,6 +9020,7 @@
                 "r": 255
               },
               "effect": "solid",
+              "motion_intensity": 75,
               "on": false,
               "sample_method": "vivid",
               "sample_region": "auto",
@@ -8950,7 +9340,7 @@
           },
           "target": {
             "$ref": "#/components/schemas/StepTarget",
-            "description": "Default `auto`: a showing notification (next dismisses it), else the playlist page, else the Living Window scene."
+            "description": "Default `auto`: a showing notification (next dismisses it), else the playlist page, else\nthe Living Window: the world while the Weather scene shows one, otherwise the scene.\nNothing moves (409) while an alert takes over."
           }
         }
       },
@@ -8970,7 +9360,8 @@
           "solid",
           "rainbow",
           "breathe",
-          "scene"
+          "scene",
+          "motion"
         ]
       },
       "StripSettings": {
@@ -8994,6 +9385,13 @@
           "effect": {
             "$ref": "#/components/schemas/StripEffect",
             "default": "solid"
+          },
+          "motion_intensity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Strength of the movement in effect `motion`, 0-100 (0 = colour only).",
+            "default": 75,
+            "minimum": 0
           },
           "on": {
             "type": "boolean",
@@ -9250,7 +9648,7 @@
       },
       "UpdateSettings": {
         "type": "object",
-        "description": "Nightly (03:xx) automatic OS update.",
+        "description": "Nightly (03:xx) update check and install. Off: releases are looked up only when asked for.",
         "properties": {
           "auto": {
             "type": "boolean",
@@ -9279,14 +9677,14 @@
           },
           "auto": {
             "type": "boolean",
-            "description": "Install updates nightly (OS first, then app)."
+            "description": "Check for and install updates nightly (OS first, then app)."
           },
           "last_check_ok": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "Whether the last release check worked; absent before any check."
+            "description": "Whether the last release check worked; absent before any check. Checks run at night while `auto`\nis on and when asked for, so the channels may hold nothing or old information."
           },
           "os": {
             "$ref": "#/components/schemas/ChannelStatus"
